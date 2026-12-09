@@ -1,6 +1,23 @@
-# 🧪 qakit (v0.1)
+# 🧪 qakit
 
-Portable QA engineering process, skills, and AI client adapters packaged as a single Go binary (`//go:embed`).
+Portable QA engineering process, skills, domain presets, and AI client adapters packaged as a single Go binary (`//go:embed`).
+
+## 📦 Presets
+
+| Preset | Description |
+| :--- | :--- |
+| `ai-overlay` | Portable QA skills (`qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and local `AGENTS.md` overlay. |
+| `web-e2e` | Playwright + TypeScript + Zod scaffold (3-layer API client, Page Objects, `qa-web-e2e` skill). |
+| `perf-k6` | Grafana k6 scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, URL tag cardinality control, and `qa-perf-k6` skill. |
+| `api-only` | Lightweight Node.js + TypeScript + Zod API & contract testing scaffold (`qa-api-testing` skill). |
+
+## 🧩 Attachable Modules (`qakit add`)
+
+| Module | Compatible Presets | What It Adds |
+| :--- | :--- | :--- |
+| `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill, `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter test (for `web-e2e`). |
+| `security-reg` | `ai-overlay`, `api-only`, `web-e2e` | `qa-security-reg` skill and preset-tailored security regression baseline with `QAKIT_SEC_ALLOWLIST` kill switch. |
+| `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
@@ -9,41 +26,45 @@ Portable QA engineering process, skills, and AI client adapters packaged as a si
 - `vibe` — `AGENTS.md`, `.agents/skills/`, `.vibe/agents/*.toml`, `.vibe/prompts/*.md`
 - `codex` — `AGENTS.md`, `.agents/skills/`
 
-Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated when multiple adapters are enabled. `AGENTS.md` is marked `managed: false` in `.qakit.json` and is never overwritten once present.
+Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md` and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`). SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
 
 ## 🚀 Quick Start
 
 ```bash
-# Build
-go build -o qakit ./cmd/qakit
+# Install via Go (or download a release archive from GitHub Releases)
+go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 
 # Check local environment (runtimes + AI CLIs)
-./qakit doctor
-./qakit doctor --check git,go,agy,claude,gemini,vibe,codex
+qakit doctor
+qakit doctor --check git,go,node,k6,agy,claude,gemini,vibe,codex
 
 # Interactive TUI wizard (in a TTY with no flags)
-./qakit init
+qakit init
 
-# Preview installation (flag-first / dry-run)
-./qakit init --preset ai-overlay --adapters all --dry-run
+# Preview or initialize a domain preset (flag-first)
+qakit init --preset web-e2e --adapters all --dry-run
+qakit init --preset web-e2e --adapters agy,claude,codex --dir ./path/to/repo
 
-# Apply to a target repository
-./qakit init --preset ai-overlay --adapters claude,gemini,vibe,codex --dir ./path/to/repo
+# Attach optional modules (with or without leading '+')
+qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run
+qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo
 
 # Check drift against .qakit.json (read-only, non-zero exit on drift for CI)
-./qakit status --dir ./path/to/repo
+qakit status --dir ./path/to/repo
 
-# Safely update managed files later (checks SHA-256 in .qakit.json)
-./qakit sync --dir ./path/to/repo --dry-run
-./qakit sync --dir ./path/to/repo
+# Safely update managed files and prune unmodified orphans
+qakit sync --dir ./path/to/repo --dry-run
+qakit sync --dir ./path/to/repo
 
 # CI / plain ASCII output (or set NO_COLOR=1)
-./qakit doctor --plain
+qakit status --plain
 ```
 
 ## 🛡️ Quality Gates
 
 ```bash
+go vet ./...
+golangci-lint run ./...
 go test -race -count=2 ./...
 ```
 
