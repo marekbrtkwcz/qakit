@@ -4,7 +4,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const Version = "0.1.0"
+// Version is overridden at build time via -ldflags "-X github.com/marekbrtkwcz/qakit/internal/cli.Version=...".
+var Version = "0.1.0"
 
 var globalPlain bool
 

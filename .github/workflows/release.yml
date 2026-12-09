@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Cross-Platform Binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run quality gate before release
+        run: |
+          go vet ./...
+          go test -race -count=2 ./...
+
+      - name: Build release archives
+        env:
+          TAG: ${{ github.ref_name }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          VERSION="${TAG#v}"
+          LDFLAGS="-s -w -X github.com/marekbrtkwcz/qakit/internal/cli.Version=${VERSION}"
+
+          for target in "windows/amd64" "linux/amd64" "darwin/amd64" "darwin/arm64"; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            EXT=""
+            if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+
+            BIN="dist/qakit${EXT}"
+            GOOS="$GOOS" GOARCH="$GOARCH" go build -ldflags "$LDFLAGS" -o "$BIN" ./cmd/qakit
+
+            ARCHIVE_BASE="qakit_${TAG}_${GOOS}_${GOARCH}"
+            if [ "$GOOS" = "windows" ]; then
+              (cd dist && zip -q "${ARCHIVE_BASE}.zip" "qakit${EXT}")
+            else
+              tar -C dist -czf "dist/${ARCHIVE_BASE}.tar.gz" "qakit${EXT}"
+            fi
+            rm -f "$BIN"
+          done
+
+          (cd dist && sha256sum *.zip *.tar.gz > checksums.txt)
+          ls -la dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/checksums.txt
