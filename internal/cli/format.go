@@ -55,6 +55,24 @@ func actionBadge(action engine.Action, plain bool) string {
 	}
 }
 
+func statusBadge(state engine.FileState, plain bool) string {
+	if plain {
+		return string(state)
+	}
+	switch state {
+	case engine.StatusOK:
+		return "✅ ok"
+	case engine.StatusModified:
+		return "⚠️  modified"
+	case engine.StatusOutdated:
+		return "🔄 outdated"
+	case engine.StatusMissing:
+		return "❌ missing"
+	default:
+		return string(state)
+	}
+}
+
 func headerPrefix(icon string, plain bool) string {
 	if plain {
 		return ""

@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 
-	"github.com/marekbrtkwcz/qakit/assets"
-	"github.com/marekbrtkwcz/qakit/internal/adapter"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -60,43 +57,10 @@ func Init(opts InitOptions) (InitResult, error) {
 		opts.QakitVersion = "0.1.0"
 	}
 
-	bundle, err := assets.LoadBundle(opts.Preset)
+	adapterNames, paths, byPath, err := renderPlannedFiles(opts.Preset, opts.Adapters)
 	if err != nil {
 		return InitResult{}, err
 	}
-
-	adapters, err := adapter.Resolve(opts.Adapters)
-	if err != nil {
-		return InitResult{}, err
-	}
-
-	// Deduplicate files emitted by multiple adapters (e.g. AGENTS.md, .agents/skills/...).
-	byPath := map[string]adapter.PlannedFile{}
-	adapterNames := make([]string, 0, len(adapters))
-	for _, a := range adapters {
-		adapterNames = append(adapterNames, a.Name())
-		rendered, err := a.Render(bundle)
-		if err != nil {
-			return InitResult{}, fmt.Errorf("render adapter %s: %w", a.Name(), err)
-		}
-		for _, f := range rendered {
-			key := filepath.ToSlash(f.Path)
-			if existing, ok := byPath[key]; ok {
-				if !bytes.Equal(existing.Content, f.Content) {
-					return InitResult{}, fmt.Errorf("conflicting content for %s between adapters", key)
-				}
-				continue
-			}
-			f.Path = key
-			byPath[key] = f
-		}
-	}
-
-	paths := make([]string, 0, len(byPath))
-	for p := range byPath {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
 
 	m := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,

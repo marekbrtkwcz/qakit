@@ -22,6 +22,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(
 		newDoctorCmd(),
 		newInitCmd(),
+		newStatusCmd(),
 		newSyncCmd(),
 	)
 

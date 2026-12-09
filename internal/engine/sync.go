@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 
-	"github.com/marekbrtkwcz/qakit/assets"
-	"github.com/marekbrtkwcz/qakit/internal/adapter"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -51,42 +48,10 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 		return SyncResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	bundle, err := assets.LoadBundle(prev.Preset)
+	adapterNames, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Adapters)
 	if err != nil {
 		return SyncResult{}, err
 	}
-
-	adapters, err := adapter.Resolve(prev.Adapters)
-	if err != nil {
-		return SyncResult{}, err
-	}
-
-	byPath := map[string]adapter.PlannedFile{}
-	adapterNames := make([]string, 0, len(adapters))
-	for _, a := range adapters {
-		adapterNames = append(adapterNames, a.Name())
-		rendered, err := a.Render(bundle)
-		if err != nil {
-			return SyncResult{}, fmt.Errorf("render adapter %s: %w", a.Name(), err)
-		}
-		for _, f := range rendered {
-			key := filepath.ToSlash(f.Path)
-			if existing, ok := byPath[key]; ok {
-				if !bytes.Equal(existing.Content, f.Content) {
-					return SyncResult{}, fmt.Errorf("conflicting content for %s between adapters", key)
-				}
-				continue
-			}
-			f.Path = key
-			byPath[key] = f
-		}
-	}
-
-	paths := make([]string, 0, len(byPath))
-	for p := range byPath {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
 
 	next := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,
