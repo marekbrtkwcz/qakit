@@ -1,0 +1,3 @@
+agent_type = "agent"
+description = "Refactor working tests into the repository's target architecture (\"Make it right\") without changing test behavior."
+system_prompt_id = "qa-refactor"
