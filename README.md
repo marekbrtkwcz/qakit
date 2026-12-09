@@ -21,11 +21,17 @@ go build -o qakit ./cmd/qakit
 ./qakit doctor
 ./qakit doctor --check git,go,agy,claude,gemini,vibe,codex
 
-# Preview installation (dry-run)
+# Interactive TUI wizard (in a TTY with no flags)
+./qakit init
+
+# Preview installation (flag-first / dry-run)
 ./qakit init --preset ai-overlay --adapters all --dry-run
 
 # Apply to a target repository
 ./qakit init --preset ai-overlay --adapters claude,gemini,vibe,codex --dir ./path/to/repo
+
+# Check drift against .qakit.json (read-only, non-zero exit on drift for CI)
+./qakit status --dir ./path/to/repo
 
 # Safely update managed files later (checks SHA-256 in .qakit.json)
 ./qakit sync --dir ./path/to/repo --dry-run

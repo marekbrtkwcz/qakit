@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
 	"github.com/marekbrtkwcz/qakit/assets"
@@ -24,10 +26,33 @@ func newInitCmd() *cobra.Command {
 		Use:   "init",
 		Short: "Initialize QA skills, agent roles, and AI client adapters in a repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			selectedAdapters := strings.Split(adaptersCSV, ",")
+
+			if shouldUseInitTUI(cmd) {
+				wiz, err := runInitWizard(cmd.InOrStdin(), cmd.OutOrStdout(), initWizardResult{
+					Preset:   preset,
+					Adapters: adapter.Available(),
+					Dir:      dir,
+					DryRun:   dryRun,
+				})
+				if errors.Is(err, huh.ErrUserAborted) {
+					fmt.Fprintln(cmd.OutOrStdout(), "Init cancelled.")
+					return nil
+				}
+				if err != nil {
+					cmd.SilenceUsage = true
+					return err
+				}
+				preset = wiz.Preset
+				selectedAdapters = wiz.Adapters
+				dir = wiz.Dir
+				dryRun = wiz.DryRun
+			}
+
 			res, err := engine.Init(engine.InitOptions{
 				Dir:          dir,
 				Preset:       preset,
-				Adapters:     strings.Split(adaptersCSV, ","),
+				Adapters:     selectedAdapters,
 				DryRun:       dryRun,
 				Force:        force,
 				QakitVersion: Version,
