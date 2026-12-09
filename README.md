@@ -40,3 +40,7 @@ go build -o qakit ./cmd/qakit
 ```bash
 go test -race -count=2 ./...
 ```
+
+## 🗺️ Roadmap & Architecture
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.4+`).
