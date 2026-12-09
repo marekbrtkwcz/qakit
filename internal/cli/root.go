@@ -15,6 +15,9 @@ func NewRootCmd() *cobra.Command {
 		Use:     "qakit",
 		Short:   "Portable QA engineering process, skills, and AI client adapters",
 		Version: Version,
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			cmd.SilenceUsage = true
+		},
 	}
 
 	root.PersistentFlags().BoolVar(&globalPlain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")

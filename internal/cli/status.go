@@ -20,7 +20,6 @@ func newStatusCmd() *cobra.Command {
 				Dir: dir,
 			})
 			if err != nil {
-				cmd.SilenceUsage = true
 				return err
 			}
 
@@ -41,7 +40,6 @@ func newStatusCmd() *cobra.Command {
 				res.OK, res.Modified, res.Outdated, res.Missing)
 
 			if res.HasDrift() {
-				cmd.SilenceUsage = true
 				return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing); run 'qakit sync' to reconcile",
 					res.Modified, res.Outdated, res.Missing)
 			}
