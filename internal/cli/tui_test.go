@@ -143,7 +143,7 @@ func TestInitHandlesTUICancelGracefully(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("expected clean exit on user abort, got error: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "Init cancelled.") {
+	if !strings.Contains(stdout.String(), "Init canceled.") {
 		t.Fatalf("expected cancellation message, got:\n%s", stdout.String())
 	}
 }

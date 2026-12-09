@@ -96,7 +96,7 @@ flowchart LR
 * [ ] **Dogfooding:** uruchomienie `qakit init --preset ai-overlay` na prawdziwym repo QA i na samym `qakit`, korekta treści skilli/ról na podstawie realnych sesji z agentami.
 * [x] **`qakit status`:** szybki raport dryfu względem `.qakit.json` (`ok`, `modified`, `missing`, `outdated`) bez ingerencji w dysk (kod wyjścia pod CI).
 * [x] **Interaktywny tryb TUI (`huh`):** wywołanie `qakit init` bez flag w TTY otwiera kreator wyboru presetu i adapterów; podanie flag lub brak TTY zachowuje czysty tryb flag-first.
-* [ ] **Stabilizacja CI:** dodanie `.golangci.yml` (jeśli pierwszy przebieg Actions wskaże potrzebę konfiguracji linterów).
+* [x] **Stabilizacja CI:** konfiguracja `.golangci.yml` (schemat v2) oraz przypięcie `golangci-lint-action@v9` (`v2.15`) w `.github/workflows/ci.yml`.
 
 **Definition of Done (v0.1.x):** co najmniej 1 realny projekt używa `ai-overlay`, `qakit status` ma testy jednostkowe, a CI przechodzi zielono na `main`.
 

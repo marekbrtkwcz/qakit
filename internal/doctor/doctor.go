@@ -18,10 +18,10 @@ type ToolSpec struct {
 
 // CheckResult holds the outcome of checking a single tool.
 type CheckResult struct {
-	Tool        ToolSpec
-	Found       bool
+	Tool         ToolSpec
+	Found        bool
 	ResolvedPath string
-	InstallHint string
+	InstallHint  string
 }
 
 // LookupFunc matches exec.LookPath for dependency injection in tests.

@@ -36,7 +36,7 @@ func newInitCmd() *cobra.Command {
 					DryRun:   dryRun,
 				})
 				if errors.Is(err, huh.ErrUserAborted) {
-					fmt.Fprintln(cmd.OutOrStdout(), "Init cancelled.")
+					fmt.Fprintln(cmd.OutOrStdout(), "Init canceled.")
 					return nil
 				}
 				if err != nil {

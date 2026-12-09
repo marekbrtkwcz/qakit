@@ -29,10 +29,10 @@ type Agent struct {
 
 // CoreBundle holds the neutral core skills, agents, and preset template.
 type CoreBundle struct {
-	Preset       string
-	AgentsMD     []byte
-	Skills       []Skill
-	Agents       []Agent
+	Preset   string
+	AgentsMD []byte
+	Skills   []Skill
+	Agents   []Agent
 }
 
 // AvailablePresets returns the list of embedded preset names.
