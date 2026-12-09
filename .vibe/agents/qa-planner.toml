@@ -1,0 +1,3 @@
+agent_type = "agent"
+description = "Produce a concise, risk-based test specification from requirements, OpenAPI specs, or UI flows before any test code is written."
+system_prompt_id = "qa-planner"

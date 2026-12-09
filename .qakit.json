@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "qakitVersion": "0.1.0",
+  "preset": "ai-overlay",
+  "adapters": [
+    "agy",
+    "claude",
+    "codex",
+    "gemini",
+    "vibe"
+  ],
+  "files": {
+    ".agents/skills/qa-quality-gates/SKILL.md": {
+      "sha256": "c7416db149766fd0f70495dcc28cd7aee5df0123438153e706dd29f0bd4cdde6",
+      "managed": true
+    },
+    ".agents/skills/qa-workflow-routing/SKILL.md": {
+      "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
+      "managed": true
+    },
+    ".claude/agents/qa-planner.md": {
+      "sha256": "b83cc2e8e40af803ddb63431ce733f03ac3c89c77bf78134af93f0c8f00e0a6c",
+      "managed": true
+    },
+    ".claude/agents/qa-refactor.md": {
+      "sha256": "31cf1529d0b3a5a82e542ed97e025f4050d4c071330ad62e647070ae0e794531",
+      "managed": true
+    },
+    ".claude/agents/qa-review.md": {
+      "sha256": "583248c1f4f2f7571293268fbef6379d4983cf9a8bb5c615567c7e160b74cb84",
+      "managed": true
+    },
+    ".claude/agents/qa-writer.md": {
+      "sha256": "c30b4c3865b6f9f319dc1827d50dcfc5f2ae26b0b6ecd24a9258fccf331e712a",
+      "managed": true
+    },
+    ".claude/skills/qa-quality-gates/SKILL.md": {
+      "sha256": "c7416db149766fd0f70495dcc28cd7aee5df0123438153e706dd29f0bd4cdde6",
+      "managed": true
+    },
+    ".claude/skills/qa-workflow-routing/SKILL.md": {
+      "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
+      "managed": true
+    },
+    ".vibe/agents/qa-planner.toml": {
+      "sha256": "a9153f538d33636c931a0e21d3fc50a5e7d51e7b79bee2dc7d9e2561f733acf8",
+      "managed": true
+    },
+    ".vibe/agents/qa-refactor.toml": {
+      "sha256": "9e5cdb9488e92e261b94d6a57737d5070df39cafbdaeab15035d1e2868c167ba",
+      "managed": true
+    },
+    ".vibe/agents/qa-review.toml": {
+      "sha256": "1e6186396e7b916cb0848a903a3720dc9422121f1e87e39ab7f375e8bd0ac779",
+      "managed": true
+    },
+    ".vibe/agents/qa-writer.toml": {
+      "sha256": "b3155adebaaf59b89222e27226e91f0494c021396879c740ec4edab2e64818ad",
+      "managed": true
+    },
+    ".vibe/prompts/qa-planner.md": {
+      "sha256": "71be0be810f979715234228e61bebbef2ac69cea67667182fd865f83e822aca3",
+      "managed": true
+    },
+    ".vibe/prompts/qa-refactor.md": {
+      "sha256": "67e7784f87b0309d8ef42511824cdb4ac5596d297191fc0c2e6eed3b2282e9d7",
+      "managed": true
+    },
+    ".vibe/prompts/qa-review.md": {
+      "sha256": "c213e3e6578f2c084606bc857129dc612d818f97438392c758e9cee839966797",
+      "managed": true
+    },
+    ".vibe/prompts/qa-writer.md": {
+      "sha256": "beed141069abe33614c148d476ccce3a980d1a9ae3504c1e57ec22566371084f",
+      "managed": true
+    },
+    "AGENTS.md": {
+      "sha256": "3de8e66720b5109b1acf99b3f6c8e6aae838442474b1e9b423c84daf0da43088",
+      "managed": false
+    },
+    "CLAUDE.md": {
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+      "managed": true
+    },
+    "GEMINI.md": {
+      "sha256": "42fbbc9d55ee0d149c90e4bf93abe8b7278a5482b232be6f5bfc59cc0465e694",
+      "managed": true
+    }
+  }
+}

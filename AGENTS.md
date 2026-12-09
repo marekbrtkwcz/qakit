@@ -1,0 +1,30 @@
+# AGENTS.md (Project Overlay)
+
+> This file is owned by this repository (`managed: false` in `.qakit.json`).
+> `qakit` will never overwrite it. Rules defined here ALWAYS override global skills and agent defaults.
+
+## 1. Domain Glossary
+- **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and preset templates compiled into the binary via `//go:embed`.
+- **Adapter (`internal/adapter/`):** Thin translator mapping `CoreBundle` into client-specific file layouts (`agy`, `claude`, `codex`, `gemini`, `vibe`). Shared paths (`AGENTS.md`, `.agents/skills/`) are deduplicated.
+- **Manifest (`.qakit.json`):** Per-repo state file storing `schemaVersion`, `qakitVersion`, `preset`, `adapters`, and per-file SHA-256 digests plus `managed` flag.
+- **Local Overlay (`AGENTS.md`):** Marked `managed: false`; seeded once if missing and **never** overwritten by `init` or `sync` (even with `--force`).
+- **Drift (`qakit status`):** Difference between disk state, `.qakit.json` digests, and current embedded assets (`ok`, `modified`, `outdated`, `missing`).
+
+## 2. Verification Commands (Quality Gates)
+- **Vet / Static check:** `go vet ./...`
+- **Module tidiness:** `go mod tidy && git diff --exit-code go.mod go.sum`
+- **Test (single run):** `go test ./...`
+- **Test (green twice in a row):** `go test -race -count=2 ./...` (on Windows without CGO/gcc: `go test -count=2 ./...`)
+- **Build & smoke check:** `go build -o qakit ./cmd/qakit && ./qakit status --plain`
+
+## 3. Environment & Auth Notes
+- No external services, credentials, or network access are required for unit tests; all filesystem tests must use `t.TempDir()` and `t.Cleanup(...)`.
+- Never commit compiled binaries (`qakit`, `qakit.exe`) or real secrets.
+
+## 4. Architecture Conventions
+- **CLI layer (`internal/cli/`):** Cobra commands (`doctor`, `init`, `status`, `sync`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain` and `NO_COLOR`.
+- **Engine layer (`internal/engine/`):** Pure business logic (`Init`, `Sync`, `Status`) decoupled from CLI output so future `qakit mcp` reuses the exact same engine.
+- **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
+
+## 5. Known Legacy Exceptions
+- `assets/embed.go` currently supports only the `ai-overlay` preset; additional domain presets are scheduled for `v0.2.0` (see `docs/ROADMAP.md`).

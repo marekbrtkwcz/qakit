@@ -35,6 +35,7 @@ jobs:
         run: |
           go build -o qakit ./cmd/qakit
           ./qakit --version
+          ./qakit status --plain
           ./qakit init --preset ai-overlay --adapters all --dry-run --plain
 
   lint:

@@ -1,0 +1,3 @@
+agent_type = "agent"
+description = "Perform a strict, adversarial QA code review of tests and enforce an Approval Gate before any changes are applied."
+system_prompt_id = "qa-review"

@@ -1,0 +1,3 @@
+agent_type = "agent"
+description = "Implement minimal, working tests in a single file first (\"Make it work\") and verify they pass twice in a row."
+system_prompt_id = "qa-writer"

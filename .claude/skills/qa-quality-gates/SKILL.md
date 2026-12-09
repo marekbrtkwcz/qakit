@@ -1,0 +1,18 @@
+---
+name: qa-quality-gates
+description: Enforce deterministic QA quality gates, fix retry limits, Approval Gate, and local AGENTS.md precedence on every test change.
+---
+
+# QA Quality Gates (Constraints Only)
+
+## Precedence
+1. Local `AGENTS.md` in this repository ALWAYS overrides global rules and skills.
+2. Check `AGENTS.md` for project test commands, lint commands, auth setup, and legacy exceptions before writing code.
+
+## Non-Negotiable Gates
+- **Linter / Static Checks:** Run the project's configured linter and typecheck before declaring work done. Never silence lint rules without explicit approval.
+- **Green Twice in a Row:** Every new or modified test MUST pass **2 consecutive runs** without edits in between (e.g., `--repeat-each=2`, `-count=2`, or two sequential runs) to catch flakiness immediately.
+- **Max 3 Fix Attempts:** If a failing test or lint error is not resolved after 3 targeted fix attempts, STOP, report the exact failure output and root-cause hypothesis, and ask for direction. Never loop indefinitely.
+- **Approval Gate (Review):** During code review, report findings first and wait for explicit approval before modifying files.
+- **Cleanup Hygiene:** Prefer framework lifecycle hooks (`afterEach`, `t.Cleanup`, fixtures) over ad-hoc `try/finally` blocks for test teardown.
+- **No Secret Leakage:** Never log raw tokens, cookies, or credentials in test output or assertions.
