@@ -32,6 +32,7 @@ type FileResult struct {
 type InitOptions struct {
 	Dir          string
 	Preset       string
+	Modules      []string
 	Adapters     []string
 	DryRun       bool
 	Force        bool
@@ -42,6 +43,7 @@ type InitOptions struct {
 type InitResult struct {
 	Dir      string
 	Preset   string
+	Modules  []string
 	Adapters []string
 	DryRun   bool
 	Files    []FileResult
@@ -57,7 +59,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		opts.QakitVersion = "0.1.0"
 	}
 
-	adapterNames, paths, byPath, err := renderPlannedFiles(opts.Preset, opts.Adapters)
+	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(opts.Preset, opts.Modules, opts.Adapters)
 	if err != nil {
 		return InitResult{}, err
 	}
@@ -66,6 +68,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		SchemaVersion: manifest.SchemaVersion,
 		QakitVersion:  opts.QakitVersion,
 		Preset:        opts.Preset,
+		Modules:       normalizedModules,
 		Adapters:      adapterNames,
 		Files:         map[string]manifest.FileEntry{},
 	}
@@ -134,6 +137,7 @@ func Init(opts InitOptions) (InitResult, error) {
 	return InitResult{
 		Dir:      opts.Dir,
 		Preset:   opts.Preset,
+		Modules:  normalizedModules,
 		Adapters: adapterNames,
 		DryRun:   opts.DryRun,
 		Files:    results,

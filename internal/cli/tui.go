@@ -129,6 +129,12 @@ func presetLabel(name string) string {
 	switch name {
 	case "ai-overlay":
 		return "ai-overlay — Portable QA skills, 4 agent roles & AGENTS.md overlay"
+	case "api-only":
+		return "api-only — Lightweight API & Zod contract testing scaffold"
+	case "perf-k6":
+		return "perf-k6 — Grafana k6 scenarios with switchable smoke/load/stress/spike/soak profiles"
+	case "web-e2e":
+		return "web-e2e — Playwright E2E with 3-layer API client, Page Objects & Zod contracts"
 	default:
 		return name
 	}

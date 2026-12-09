@@ -27,6 +27,7 @@ type SyncOptions struct {
 type SyncResult struct {
 	Dir       string
 	Preset    string
+	Modules   []string
 	Adapters  []string
 	DryRun    bool
 	Conflicts int
@@ -48,7 +49,7 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 		return SyncResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Adapters)
+	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
 	if err != nil {
 		return SyncResult{}, err
 	}
@@ -57,6 +58,7 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 		SchemaVersion: manifest.SchemaVersion,
 		QakitVersion:  opts.QakitVersion,
 		Preset:        prev.Preset,
+		Modules:       normalizedModules,
 		Adapters:      adapterNames,
 		Files:         map[string]manifest.FileEntry{},
 	}
@@ -137,6 +139,7 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 	return SyncResult{
 		Dir:       opts.Dir,
 		Preset:    prev.Preset,
+		Modules:   normalizedModules,
 		Adapters:  adapterNames,
 		DryRun:    opts.DryRun,
 		Conflicts: conflicts,

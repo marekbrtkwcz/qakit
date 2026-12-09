@@ -1,0 +1,4 @@
+[
+  { "id": "user-1", "tier": "standard" },
+  { "id": "user-2", "tier": "premium" }
+]

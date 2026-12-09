@@ -102,15 +102,15 @@ flowchart LR
 
 ---
 
-### Faza 3: `v0.2.0` — Kartridże domenowe i `qakit add`
+### Faza 3: `v0.2.0` — Kartridże domenowe i `qakit add` ✅ *(zrealizowane)*
 Rozszerzenie silnika o szablonowanie kodowe (pliki startowe + skille domenowe) oraz dopinane moduły.
 
-* [ ] **Komenda `qakit add <module>`:** dopinanie modułów do istniejącego `.qakit.json` (z `--dry-run` i deduplikacją).
-* [ ] **Presety bazowe (kartridże):**
+* [x] **Komenda `qakit add <module>`:** dopinanie modułów do istniejącego `.qakit.json` (z `--dry-run` i deduplikacją).
+* [x] **Presety bazowe (kartridże):**
   * **`web-e2e` (Playwright):** 3-warstwowa architektura API, Page Objects, walidacja schematów przez Zod, weryfikacja stanu UI + API, twarde zakazy w skillu (`afterEach` zamiast `try/finally`, zero `waitForTimeout`).
   * **`perf-k6` (Grafana k6):** jeden scenariusz biznesowy + przełączane profile (`smoke`, `load`, `stress`, `spike`, `soak`), `SharedArray` w fazie `init`, kontrola kardynalności tagów URL, twardy zakaz uruchamiania przez agentów profili cięższych niż `smoke`.
   * **`api-only`:** lekki preset wyłącznie pod testy API i walidację kontraktów.
-* [ ] **Moduły dopinane (`+module`):**
+* [x] **Moduły dopinane (`+module`):**
   * **`+ux-wcag`:** deterministyczne testy (`axe-core`, nawigacja klawiaturą, screenshoty z wyłączonymi animacjami) + rola audytora heurystycznego.
   * **`+security-reg`:** testy regresyjne (BOLA/IDOR, BFLA, Mass Assignment, nagłówki i ciasteczka), maskowanie tokenów w logach, twardy *kill switch* blokujący uruchomienie poza białą listą środowisk.
   * **`+ci-pipeline`:** szablony GitHub Actions z bramkami jakości dobranymi pod preset.

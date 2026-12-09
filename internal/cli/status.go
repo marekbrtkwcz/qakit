@@ -25,8 +25,12 @@ func newStatusCmd() *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			plain := isPlainMode(globalPlain)
-			fmt.Fprintf(out, "%sqakit status preset=%s adapters=%s dir=%s\n\n",
-				headerPrefix("📊", plain), res.Preset, strings.Join(res.Adapters, ","), res.Dir)
+			modulesPart := ""
+			if len(res.Modules) > 0 {
+				modulesPart = " modules=" + strings.Join(res.Modules, ",")
+			}
+			fmt.Fprintf(out, "%sqakit status preset=%s%s adapters=%s dir=%s\n\n",
+				headerPrefix("📊", plain), res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 
 			for _, f := range res.Files {
 				managedTag := "managed"

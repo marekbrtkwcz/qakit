@@ -38,8 +38,12 @@ func newSyncCmd() *cobra.Command {
 				mode = "dry-run (no files written)"
 				icon = "🔍"
 			}
-			fmt.Fprintf(out, "%sqakit sync [%s] preset=%s adapters=%s dir=%s\n\n",
-				headerPrefix(icon, plain), mode, res.Preset, strings.Join(res.Adapters, ","), res.Dir)
+			modulesPart := ""
+			if len(res.Modules) > 0 {
+				modulesPart = " modules=" + strings.Join(res.Modules, ",")
+			}
+			fmt.Fprintf(out, "%sqakit sync [%s] preset=%s%s adapters=%s dir=%s\n\n",
+				headerPrefix(icon, plain), mode, res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 
 			for _, f := range res.Files {
 				managedTag := "managed"

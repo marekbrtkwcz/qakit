@@ -23,6 +23,7 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().BoolVar(&globalPlain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
 
 	root.AddCommand(
+		newAddCmd(),
 		newDoctorCmd(),
 		newInitCmd(),
 		newStatusCmd(),

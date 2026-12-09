@@ -1,0 +1,17 @@
+name: QA Quality Gates (qakit)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qakit-drift-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify qakit manifest status
+        run: qakit status --plain
