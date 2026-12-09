@@ -1,0 +1,28 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+)
+
+const Version = "0.1.0"
+
+var globalPlain bool
+
+// NewRootCmd builds the root qakit Cobra command.
+func NewRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:     "qakit",
+		Short:   "Portable QA engineering process, skills, and AI client adapters",
+		Version: Version,
+	}
+
+	root.PersistentFlags().BoolVar(&globalPlain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
+
+	root.AddCommand(
+		newDoctorCmd(),
+		newInitCmd(),
+		newSyncCmd(),
+	)
+
+	return root
+}

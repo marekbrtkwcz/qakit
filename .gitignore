@@ -1,0 +1,10 @@
+# Compiled binaries
+/qakit
+/qakit.exe
+*.exe
+*.test
+*.out
+
+# OS / IDE
+.DS_Store
+Thumbs.db

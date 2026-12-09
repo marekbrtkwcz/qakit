@@ -1,0 +1,19 @@
+package adapter
+
+import (
+	"github.com/marekbrtkwcz/qakit/assets"
+)
+
+type geminiAdapter struct{}
+
+func (geminiAdapter) Name() string { return "gemini" }
+
+func (geminiAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
+	files := sharedAgentsFiles(bundle)
+	files = append(files, PlannedFile{
+		Path:    "GEMINI.md",
+		Content: []byte("@./AGENTS.md\n"),
+		Managed: true,
+	})
+	return files, nil
+}
