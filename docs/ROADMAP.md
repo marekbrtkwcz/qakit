@@ -1,0 +1,137 @@
+# `qakit` — Architektura i Plan Rozwoju (Roadmap)
+
+> **Fundament:** Oddzielenie wiedzy QA, standardów i deterministycznych bramek jakości od zmieniających się modeli LLM oraz narzędzi (IDE/CLI) — w jednej binarce Go (`cobra` + `//go:embed`).
+
+```mermaid
+flowchart LR
+    V01["v0.1.0 ✅<br/>Core + ai-overlay<br/>5 adapterów + CI/Release"]
+    V01X["v0.1.x<br/>Dogfooding + status<br/>+ TUI (huh)"]
+    V02["v0.2.0<br/>Presety domenowe<br/>+ qakit add"]
+    V03["v0.3.0<br/>qakit mcp (stdio)<br/>Tools / Resources / Prompts"]
+    V04["v0.4+<br/>Nowe kartridże<br/>+ Copilot + overlaye"]
+
+    V01 --> V01X --> V02 --> V03 --> V04
+```
+
+---
+
+## 1. Architektura procesu (niezmienne filary)
+
+### 1.1. Cztery niezależne warstwy (wersjonowane w Git)
+| Warstwa | Rola | Zasada projektowa |
+| :--- | :--- | :--- |
+| **Skills (`SKILL.md`)** | Wiedza domenowa i twarde ograniczenia | Zestaw decyzji i zakazów — nigdy podręcznik składni (oszczędność kontekstu i tokenów). |
+| **Agents (Role)** | Etapy potoku wykonawczego | Jasny podział odpowiedzialności i kryteria zakończenia fazy. |
+| **MCP** | Deterministyczny dostęp do narzędzi / API / przeglądarki | Ten sam silnik co CLI, zero osobnej logiki biznesowej. |
+| **Adapters / Hooks** | Cienki klej pod konkretnego klienta AI | Wspólny mianownik bez gonienia każdego niestandardowego ficzeru IDE. |
+
+### 1.2. Potok wykonawczy i Fast-Track
+* **Pełny potok (*Make it work → Make it right*):**  
+  `qa-planner` (specyfikacja z OpenAPI/UI, bez kodu) → `qa-writer` (prosty, działający test w jednym pliku) → `qa-refactor` (docelowa architektura, zero zmiany zachowania) → `qa-review` (surowy audyt w świeżym kontekście / innym modelu).
+* **Ścieżka Fast-Track (małe zmiany):**  
+  `qa-writer` → `qa-quality-gates` dla pojedynczych poprawek selektora, drobnego edge-case'u lub aktualizacji danych testowych.
+
+### 1.3. Deterministyczne bramki jakości (Quality Gates)
+* **Lintery i static checks:** wymuszane narzędziami (`go vet`, `golangci-lint`, Biome/ESLint, typecheck), nigdy samą prośbą w prompcie.
+* **Green twice in a row:** każdy nowy lub zmodyfikowany test musi przejść **2× z rzędu** bez edycji pomiędzy uruchomieniami (`-count=2`, `--repeat-each=2`).
+* **Limit 3 prób naprawy:** po 3 nieudanych próbach agent zatrzymuje się, raportuje diagnostykę i prosi o decyzję.
+* **Approval Gate w review:** najpierw raport znalezisk (`Blocker` / `Major` / `Minor`), edycja plików dopiero po jawnej akceptacji.
+* **Core + Project Overlay:** lokalny `AGENTS.md` (`managed: false`) zawsze nadpisuje reguły globalne i przechowuje słownik domeny, autoryzację, komendy weryfikacyjne oraz rejestr wyjątków legacy.
+* **Higiena testów i bezpieczeństwo:** cleanup przez hooki frameworka (`afterEach`, `t.Cleanup`, fixtures) zamiast ręcznego `try/finally`; zakaz logowania surowych tokenów, ciasteczek i sekretów.
+
+---
+
+## 2. Mapa adapterów klientów AI
+
+`qakit` wykorzystuje wspólny standard (`AGENTS.md` + `.agents/skills/<name>/SKILL.md`), dzięki czemu pliki są deduplikowane i nie rozjeżdżają się między narzędziami:
+
+| Adapter | Status | Kontekst projektu (always-on) | Skille (`SKILL.md`) | Role / Agenci |
+| :--- | :--- | :--- | :--- | :--- |
+| **`agy`** (Google Antigravity) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | przez skille / `AGENTS.md` |
+| **`claude`** (Claude Code) | ✅ v0.1 | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/<name>/SKILL.md` | `.claude/agents/<name>.md` |
+| **`codex`** (OpenAI Codex CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | przez skille / `AGENTS.md` |
+| **`gemini`** (Gemini CLI) | ✅ v0.1 | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | przez skille / `GEMINI.md` |
+| **`vibe`** (Mistral Vibe CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.vibe/agents/<name>.toml` + `.vibe/prompts/<name>.md` |
+| **`copilot`** (GitHub Copilot) | 🔜 v0.4 | `.github/copilot-instructions.md` | `.agents/skills/` / instrukcje | `.github/agents/*.agent.md` |
+
+---
+
+## 3. Kontrakt manifestu `.qakit.json` i bezpieczniki
+
+```json
+{
+  "schemaVersion": 1,
+  "qakitVersion": "0.1.0",
+  "preset": "ai-overlay",
+  "adapters": ["agy", "claude", "codex", "gemini", "vibe"],
+  "files": {
+    "AGENTS.md": { "sha256": "...", "managed": false },
+    "CLAUDE.md": { "sha256": "...", "managed": true }
+  }
+}
+```
+
+* **`managed: false` (`AGENTS.md`):** tworzony tylko, jeśli nie istnieje; **nigdy** nie jest nadpisywany (nawet z `--force`).
+* **`managed: true`:** przy `qakit sync` porównywany z sumą SHA-256 w manifeście — pliki nieedytowane lokalnie aktualizują się czysto (`update`), a zmodyfikowane ręcznie dostają `conflict-skip` (nadpisanie tylko z jawnym `--force`).
+* **Flag-first + `--dry-run` + `--plain`:** każda operacja dostępna z flag (pod CI/MCP), z bezpiecznym podglądem bez zapisu na dysk i trybem ASCII (`--plain` / `NO_COLOR`).
+
+---
+
+## 4. Plan realizacji (Fazy i Definition of Done)
+
+### Faza 1: `v0.1.0` — Fundament i bezpieczny cykl życia ✅ *(zrealizowane)*
+* [x] Jedna binarka Go (`cobra` + `//go:embed`), czysty `go.mod`.
+* [x] Komendy: `qakit doctor`, `qakit init`, `qakit sync` (`--dry-run`, `--force`, `--plain`).
+* [x] Manifest `.qakit.json` z SHA-256 i ochroną lokalnych edycji.
+* [x] Zasoby `core/`: `qa-quality-gates`, `qa-workflow-routing` oraz 4 role (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`).
+* [x] Preset `ai-overlay` + 5 adapterów (`agy`, `claude`, `codex`, `gemini`, `vibe`).
+* [x] Testy jednostkowe (`go test -count=2 ./...`), CI (`.github/workflows/ci.yml`) i automatyczny Release (`.github/workflows/release.yml`) na tag `v0.1.0`.
+
+---
+
+### Faza 2: `v0.1.x` — Walidacja w boju i ergonomia CLI
+> [!IMPORTANT]
+> Przed budową kolejnych presetów i MCP skille oraz 4 role powinny przejść realny test na 1–2 projektach, aby wyeliminować zbędne tarcie w procesie.
+
+* [ ] **Dogfooding:** uruchomienie `qakit init --preset ai-overlay` na prawdziwym repo QA i na samym `qakit`, korekta treści skilli/ról na podstawie realnych sesji z agentami.
+* [ ] **`qakit status`:** szybki raport dryfu względem `.qakit.json` (`ok`, `modified`, `missing`, `outdated`) bez ingerencji w dysk (kod wyjścia pod CI).
+* [ ] **Interaktywny tryb TUI (`huh`):** wywołanie `qakit init` bez flag w TTY otwiera kreator wyboru presetu i adapterów; podanie flag lub brak TTY zachowuje czysty tryb flag-first.
+* [ ] **Stabilizacja CI:** dodanie `.golangci.yml` (jeśli pierwszy przebieg Actions wskaże potrzebę konfiguracji linterów).
+
+**Definition of Done (v0.1.x):** co najmniej 1 realny projekt używa `ai-overlay`, `qakit status` ma testy jednostkowe, a CI przechodzi zielono na `main`.
+
+---
+
+### Faza 3: `v0.2.0` — Kartridże domenowe i `qakit add`
+Rozszerzenie silnika o szablonowanie kodowe (pliki startowe + skille domenowe) oraz dopinane moduły.
+
+* [ ] **Komenda `qakit add <module>`:** dopinanie modułów do istniejącego `.qakit.json` (z `--dry-run` i deduplikacją).
+* [ ] **Presety bazowe (kartridże):**
+  * **`web-e2e` (Playwright):** 3-warstwowa architektura API, Page Objects, walidacja schematów przez Zod, weryfikacja stanu UI + API, twarde zakazy w skillu (`afterEach` zamiast `try/finally`, zero `waitForTimeout`).
+  * **`perf-k6` (Grafana k6):** jeden scenariusz biznesowy + przełączane profile (`smoke`, `load`, `stress`, `spike`, `soak`), `SharedArray` w fazie `init`, kontrola kardynalności tagów URL, twardy zakaz uruchamiania przez agentów profili cięższych niż `smoke`.
+  * **`api-only`:** lekki preset wyłącznie pod testy API i walidację kontraktów.
+* [ ] **Moduły dopinane (`+module`):**
+  * **`+ux-wcag`:** deterministyczne testy (`axe-core`, nawigacja klawiaturą, screenshoty z wyłączonymi animacjami) + rola audytora heurystycznego.
+  * **`+security-reg`:** testy regresyjne (BOLA/IDOR, BFLA, Mass Assignment, nagłówki i ciasteczka), maskowanie tokenów w logach, twardy *kill switch* blokujący uruchomienie poza białą listą środowisk.
+  * **`+ci-pipeline`:** szablony GitHub Actions z bramkami jakości dobranymi pod preset.
+
+**Definition of Done (v0.2.0):** `qakit init --preset web-e2e` oraz `qakit add ux-wcag` generują gotowy, przechodzący bramki projekt w testach integracyjnych na `t.TempDir()`.
+
+---
+
+### Faza 4: `v0.3.0` — Tryb serwera `qakit mcp`
+Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym silniku `internal/engine`:
+
+* [ ] **Resources:** wystawienie osadzonych skilli, ról i dokumentacji presetów bezpośrednio z `assets.FS`.
+* [ ] **Tools:** wystawienie `qakit_doctor`, `qakit_status`, `qakit_init` (z `dry_run`), `qakit_sync`, `qakit_add`.
+* [ ] **Prompts:** gotowe szablony wywołania ról (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`) z automatycznym dołączeniem kontekstu.
+* [ ] **Moduł `+mcp-config`:** generowanie gotowych wpisów konfiguracji `qakit mcp` pod obsługiwanych klientów AI.
+
+**Definition of Done (v0.3.0):** `qakit mcp` odpowiada poprawnie na `initialize`, `tools/list`, `resources/list`, `prompts/list` w testach automatycznych po `stdio`.
+
+---
+
+### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
+* [ ] **Nowe kartridże domenowe:** Web API w Go (`go test -race -count=2 ./...`), Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
+* [ ] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/`).
+* [ ] **Zewnętrzny overlay firmowy:** opcjonalne ładowanie dodatkowych skilli/presetów z prywatnego repo Git zespołu ponad wbudowany `core/`.
