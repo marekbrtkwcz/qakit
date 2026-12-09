@@ -40,7 +40,6 @@ func newInitCmd() *cobra.Command {
 					return nil
 				}
 				if err != nil {
-					cmd.SilenceUsage = true
 					return err
 				}
 				preset = wiz.Preset
