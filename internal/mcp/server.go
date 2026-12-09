@@ -1,0 +1,139 @@
+package mcp
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+)
+
+// Server implements a newline-delimited JSON-RPC 2.0 MCP server over stdio.
+type Server struct {
+	version string
+}
+
+// NewServer creates a new qakit MCP server reporting the given version.
+func NewServer(version string) *Server {
+	if version == "" {
+		version = "dev"
+	}
+	return &Server{version: version}
+}
+
+// Serve reads newline-delimited JSON-RPC requests from in and writes responses to out until EOF.
+func (s *Server) Serve(in io.Reader, out io.Writer) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	enc := json.NewEncoder(out)
+
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+
+		var req Request
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			resp := Response{
+				JSONRPC: JSONRPCVersion,
+				ID:      json.RawMessage("null"),
+				Error:   &RPCError{Code: ErrCodeParseError, Message: fmt.Sprintf("parse JSON: %v", err)},
+			}
+			if encErr := enc.Encode(resp); encErr != nil {
+				return encErr
+			}
+			continue
+		}
+
+		// JSON-RPC notifications have no "id" and expect no response.
+		if len(req.ID) == 0 || string(req.ID) == "null" {
+			continue
+		}
+
+		resp := s.handleRequest(req)
+		if err := enc.Encode(resp); err != nil {
+			return err
+		}
+	}
+
+	return scanner.Err()
+}
+
+func (s *Server) handleRequest(req Request) Response {
+	switch req.Method {
+	case "initialize":
+		return okResponse(req.ID, InitializeResult{
+			ProtocolVersion: ProtocolVersion,
+			Capabilities: ServerCapabilities{
+				Tools:     map[string]any{},
+				Resources: map[string]any{},
+				Prompts:   map[string]any{},
+			},
+			ServerInfo: ServerInfo{
+				Name:    "qakit",
+				Version: s.version,
+			},
+		})
+
+	case "ping":
+		return okResponse(req.ID, map[string]any{})
+
+	case "tools/list":
+		return okResponse(req.ID, map[string]any{"tools": s.listTools()})
+
+	case "tools/call":
+		res, rpcErr := s.callTool(req.Params)
+		if rpcErr != nil {
+			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+		}
+		return okResponse(req.ID, res)
+
+	case "resources/list":
+		resources, err := s.listResources()
+		if err != nil {
+			return errResponse(req.ID, ErrCodeInternalError, err.Error())
+		}
+		return okResponse(req.ID, map[string]any{"resources": resources})
+
+	case "resources/read":
+		contents, rpcErr := s.readResource(req.Params)
+		if rpcErr != nil {
+			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+		}
+		return okResponse(req.ID, map[string]any{"contents": contents})
+
+	case "prompts/list":
+		prompts, err := s.listPrompts()
+		if err != nil {
+			return errResponse(req.ID, ErrCodeInternalError, err.Error())
+		}
+		return okResponse(req.ID, map[string]any{"prompts": prompts})
+
+	case "prompts/get":
+		res, rpcErr := s.getPrompt(req.Params)
+		if rpcErr != nil {
+			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+		}
+		return okResponse(req.ID, res)
+
+	default:
+		return errResponse(req.ID, ErrCodeMethodNotFound, fmt.Sprintf("method not found: %s", req.Method))
+	}
+}
+
+func okResponse(id json.RawMessage, result any) Response {
+	return Response{
+		JSONRPC: JSONRPCVersion,
+		ID:      id,
+		Result:  result,
+	}
+}
+
+func errResponse(id json.RawMessage, code int, msg string) Response {
+	return Response{
+		JSONRPC: JSONRPCVersion,
+		ID:      id,
+		Error:   &RPCError{Code: code, Message: msg},
+	}
+}

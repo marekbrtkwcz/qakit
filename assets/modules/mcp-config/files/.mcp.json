@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "qakit": {
+      "command": "qakit",
+      "args": ["mcp"]
+    }
+  }
+}
