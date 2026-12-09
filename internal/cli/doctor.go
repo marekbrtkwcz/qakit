@@ -28,18 +28,42 @@ func newDoctorCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
+			missingRequired := 0
+			for _, r := range results {
+				if !r.Found && !r.Tool.Optional {
+					missingRequired++
+				}
+			}
+
+			if globalJSON {
+				payload := struct {
+					OS              string               `json:"os"`
+					Arch            string               `json:"arch"`
+					MissingRequired int                  `json:"missingRequired"`
+					Tools           []doctor.CheckResult `json:"tools"`
+				}{
+					OS:              runtime.GOOS,
+					Arch:            runtime.GOARCH,
+					MissingRequired: missingRequired,
+					Tools:           results,
+				}
+				if err := writeJSON(out, payload); err != nil {
+					return err
+				}
+				if missingRequired > 0 {
+					return fmt.Errorf("%d required tool(s) missing", missingRequired)
+				}
+				return nil
+			}
+
 			plain := isPlainMode(globalPlain)
 			fmt.Fprintf(out, "%sqakit doctor (%s/%s)\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH)
 
-			missingRequired := 0
 			for _, r := range results {
 				badge := doctorBadge(r.Found, r.Tool.Optional, plain)
 				if r.Found {
 					fmt.Fprintf(out, "  %s %-8s (%s) -> %s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath)
 					continue
-				}
-				if !r.Tool.Optional {
-					missingRequired++
 				}
 				fmt.Fprintf(out, "  %s %-8s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
 				fmt.Fprintf(out, "             install: %s\n", r.InstallHint)

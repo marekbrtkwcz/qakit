@@ -9,19 +9,19 @@ import (
 
 // ToolSpec defines a binary to check and OS-specific install hints.
 type ToolSpec struct {
-	Name        string
-	Binary      string
-	Category    string // "runtime" or "ai-cli"
-	Optional    bool
-	InstallHint map[string]string // goos -> command
+	Name        string            `json:"name"`
+	Binary      string            `json:"binary"`
+	Category    string            `json:"category"` // "runtime" or "ai-cli"
+	Optional    bool              `json:"optional"`
+	InstallHint map[string]string `json:"-"` // goos -> command
 }
 
 // CheckResult holds the outcome of checking a single tool.
 type CheckResult struct {
-	Tool         ToolSpec
-	Found        bool
-	ResolvedPath string
-	InstallHint  string
+	Tool         ToolSpec `json:"tool"`
+	Found        bool     `json:"found"`
+	ResolvedPath string   `json:"resolvedPath,omitempty"`
+	InstallHint  string   `json:"installHint,omitempty"`
 }
 
 // LookupFunc matches exec.LookPath for dependency injection in tests.

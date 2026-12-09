@@ -24,6 +24,16 @@ func newStatusCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
+			if globalJSON {
+				if err := writeJSON(out, res); err != nil {
+					return err
+				}
+				if res.HasDrift() {
+					return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
+						res.Modified, res.Outdated, res.Missing, res.Orphaned)
+				}
+				return nil
+			}
 			plain := isPlainMode(globalPlain)
 			modulesPart := ""
 			if len(res.Modules) > 0 {

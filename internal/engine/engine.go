@@ -25,9 +25,9 @@ const (
 
 // FileResult records the planned or executed action for one file.
 type FileResult struct {
-	Path    string
-	Action  Action
-	Managed bool
+	Path    string `json:"path"`
+	Action  Action `json:"action"`
+	Managed bool   `json:"managed"`
 }
 
 // InitOptions configures the init workflow.
@@ -45,13 +45,13 @@ type InitOptions struct {
 
 // InitResult summarizes what init planned or applied.
 type InitResult struct {
-	Dir       string
-	Preset    string
-	Modules   []string
-	Adapters  []string
-	DryRun    bool
-	Conflicts int
-	Files     []FileResult
+	Dir       string       `json:"dir"`
+	Preset    string       `json:"preset"`
+	Modules   []string     `json:"modules,omitempty"`
+	Adapters  []string     `json:"adapters"`
+	DryRun    bool         `json:"dryRun"`
+	Conflicts int          `json:"conflicts"`
+	Files     []FileResult `json:"files"`
 }
 
 // Init renders the selected preset, modules, and adapters, writes files (unless DryRun),

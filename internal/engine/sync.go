@@ -16,13 +16,13 @@ type SyncOptions struct {
 
 // SyncResult summarizes what sync planned or applied.
 type SyncResult struct {
-	Dir       string
-	Preset    string
-	Modules   []string
-	Adapters  []string
-	DryRun    bool
-	Conflicts int
-	Files     []FileResult
+	Dir       string       `json:"dir"`
+	Preset    string       `json:"preset"`
+	Modules   []string     `json:"modules,omitempty"`
+	Adapters  []string     `json:"adapters"`
+	DryRun    bool         `json:"dryRun"`
+	Conflicts int          `json:"conflicts"`
+	Files     []FileResult `json:"files"`
 }
 
 // Sync updates managed files using .qakit.json SHA-256 digests to protect

@@ -20,14 +20,14 @@ type AddOptions struct {
 
 // AddResult summarizes what add planned or applied.
 type AddResult struct {
-	Dir          string
-	Preset       string
-	Modules      []string
-	AddedModules []string
-	Adapters     []string
-	DryRun       bool
-	Conflicts    int
-	Files        []FileResult
+	Dir          string       `json:"dir"`
+	Preset       string       `json:"preset"`
+	Modules      []string     `json:"modules"`
+	AddedModules []string     `json:"addedModules"`
+	Adapters     []string     `json:"adapters"`
+	DryRun       bool         `json:"dryRun"`
+	Conflicts    int          `json:"conflicts"`
+	Files        []FileResult `json:"files"`
 }
 
 // Add attaches one or more modules to an existing .qakit.json manifest,
