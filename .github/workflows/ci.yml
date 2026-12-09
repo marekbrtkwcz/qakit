@@ -10,8 +10,12 @@ permissions:
 
 jobs:
   test:
-    name: Vet, Test (green twice with -race) & Build
-    runs-on: ubuntu-latest
+    name: Vet, Test (2x) & Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -21,22 +25,74 @@ jobs:
           cache: true
 
       - name: Verify module tidiness
+        shell: bash
         run: |
           go mod tidy
           git diff --exit-code go.mod go.sum
 
       - name: Go vet
+        shell: bash
         run: go vet ./...
 
-      - name: Go test (-race -count=2)
-        run: go test -race -count=2 -v ./...
+      - name: Go test (green twice in a row)
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            go test -count=2 -v ./...
+          else
+            go test -race -count=2 -v ./...
+          fi
 
       - name: Build binary & smoke test
+        shell: bash
         run: |
-          go build -o qakit ./cmd/qakit
-          ./qakit --version
-          ./qakit status --plain
-          ./qakit init --preset ai-overlay --adapters all --dry-run --plain
+          EXT=""
+          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
+          go build -trimpath -o "qakit${EXT}" ./cmd/qakit
+          "./qakit${EXT}" --version
+          "./qakit${EXT}" status --plain
+          "./qakit${EXT}" init --preset ai-overlay --adapters all --dry-run --plain
+
+  verify-scaffolds:
+    name: Typecheck Generated Scaffolds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Build qakit
+        run: go build -trimpath -o ./qakit ./cmd/qakit
+
+      - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset web-e2e --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ux-wcag security-reg ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+
+      - name: Verify api-only + security-reg + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset api-only --adapters all --dir "$TMPDIR" --plain
+          ./qakit add security-reg ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+
+      - name: Verify perf-k6 + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset perf-k6 --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
 
   lint:
     name: golangci-lint

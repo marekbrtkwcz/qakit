@@ -17,6 +17,7 @@ func newInitCmd() *cobra.Command {
 	var (
 		preset      string
 		adaptersCSV string
+		modulesCSV  string
 		dir         string
 		dryRun      bool
 		force       bool
@@ -48,13 +49,24 @@ func newInitCmd() *cobra.Command {
 				dryRun = wiz.DryRun
 			}
 
+			var modules []string // nil = inherit modules from an existing .qakit.json
+			if cmd.Flags().Changed("modules") {
+				modules = []string{}
+				for _, m := range strings.Split(modulesCSV, ",") {
+					if m = strings.TrimSpace(m); m != "" {
+						modules = append(modules, m)
+					}
+				}
+			}
+
 			res, err := engine.Init(engine.InitOptions{
 				Dir:          dir,
 				Preset:       preset,
+				Modules:      modules,
 				Adapters:     selectedAdapters,
 				DryRun:       dryRun,
 				Force:        force,
-				QakitVersion: Version,
+				QakitVersion: resolvedVersion(),
 			})
 			if err != nil {
 				return err
@@ -68,8 +80,12 @@ func newInitCmd() *cobra.Command {
 				mode = "dry-run (no files written)"
 				icon = "🔍"
 			}
-			fmt.Fprintf(out, "%sqakit init [%s] preset=%s adapters=%s dir=%s\n\n",
-				headerPrefix(icon, plain), mode, res.Preset, strings.Join(res.Adapters, ","), res.Dir)
+			modulesPart := ""
+			if len(res.Modules) > 0 {
+				modulesPart = " modules=" + strings.Join(res.Modules, ",")
+			}
+			fmt.Fprintf(out, "%sqakit init [%s] preset=%s%s adapters=%s dir=%s\n\n",
+				headerPrefix(icon, plain), mode, res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 
 			for _, f := range res.Files {
 				managedTag := "managed"
@@ -79,6 +95,9 @@ func newInitCmd() *cobra.Command {
 				fmt.Fprintf(out, "  %-18s %-48s (%s)\n", actionBadge(f.Action, plain), f.Path, managedTag)
 			}
 
+			if res.Conflicts > 0 {
+				fmt.Fprintf(out, "\n%s%d managed file(s) already existed with different content and were skipped. Re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), res.Conflicts)
+			}
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest written to .qakit.json\n", headerPrefix("📦", plain))
 			}
@@ -88,6 +107,7 @@ func newInitCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&preset, "preset", "ai-overlay", fmt.Sprintf("Preset to install (%s)", strings.Join(assets.AvailablePresets(), ", ")))
 	cmd.Flags().StringVar(&adaptersCSV, "adapters", "all", fmt.Sprintf("Comma-separated AI client adapters (%s, all)", strings.Join(adapter.Available(), ", ")))
+	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview planned file changes without writing to disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")

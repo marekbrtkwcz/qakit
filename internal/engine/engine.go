@@ -1,16 +1,14 @@
 package engine
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
-// Action describes what Init will do (or did) for a single target path.
+// Action describes what an engine operation will do (or did) for a single target path.
 type Action string
 
 const (
@@ -19,6 +17,10 @@ const (
 	ActionUnchanged     Action = "unchanged"
 	ActionSkipExists    Action = "skip-exists"
 	ActionSkipUnmanaged Action = "skip-unmanaged"
+	ActionUpdate        Action = "update"
+	ActionConflictSkip  Action = "conflict-skip"
+	ActionRemove        Action = "remove"
+	ActionUntrack       Action = "untrack"
 )
 
 // FileResult records the planned or executed action for one file.
@@ -30,10 +32,12 @@ type FileResult struct {
 
 // InitOptions configures the init workflow.
 type InitOptions struct {
-	Dir          string
-	Preset       string
+	Dir      string
+	Preset   string
+	Adapters []string
+	// Modules to attach. nil inherits modules from an existing .qakit.json;
+	// a non-nil (possibly empty) slice replaces them explicitly.
 	Modules      []string
-	Adapters     []string
 	DryRun       bool
 	Force        bool
 	QakitVersion string
@@ -41,105 +45,66 @@ type InitOptions struct {
 
 // InitResult summarizes what init planned or applied.
 type InitResult struct {
-	Dir      string
-	Preset   string
-	Modules  []string
-	Adapters []string
-	DryRun   bool
-	Files    []FileResult
+	Dir       string
+	Preset    string
+	Modules   []string
+	Adapters  []string
+	DryRun    bool
+	Conflicts int
+	Files     []FileResult
 }
 
-// Init renders the selected preset and adapters, writes files (unless DryRun),
-// and records SHA-256 digests in .qakit.json.
+// Init renders the selected preset, modules, and adapters, writes files (unless DryRun),
+// and records SHA-256 digests in .qakit.json. Re-running init on an initialized repository
+// preserves attached modules and cleans up files orphaned by adapter/preset changes.
 func Init(opts InitOptions) (InitResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
-	if opts.QakitVersion == "" {
-		opts.QakitVersion = "0.1.0"
-	}
 
-	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(opts.Preset, opts.Modules, opts.Adapters)
+	prev, err := loadOptionalManifest(opts.Dir)
 	if err != nil {
 		return InitResult{}, err
 	}
 
-	m := manifest.Manifest{
-		SchemaVersion: manifest.SchemaVersion,
-		QakitVersion:  opts.QakitVersion,
-		Preset:        opts.Preset,
-		Modules:       normalizedModules,
-		Adapters:      adapterNames,
-		Files:         map[string]manifest.FileEntry{},
+	modules := opts.Modules
+	if modules == nil && prev != nil {
+		modules = prev.Modules
 	}
 
-	results := make([]FileResult, 0, len(paths))
-	for _, relPath := range paths {
-		pf := byPath[relPath]
-		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
-
-		existingBytes, readErr := os.ReadFile(fullPath)
-		exists := readErr == nil
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			return InitResult{}, fmt.Errorf("read %s: %w", relPath, readErr)
-		}
-
-		var action Action
-		var finalBytes []byte
-
-		switch {
-		case !exists:
-			action = ActionCreate
-			finalBytes = pf.Content
-		case bytes.Equal(existingBytes, pf.Content):
-			action = ActionUnchanged
-			finalBytes = existingBytes
-		case !pf.Managed:
-			action = ActionSkipUnmanaged
-			finalBytes = existingBytes
-		case opts.Force:
-			action = ActionOverwrite
-			finalBytes = pf.Content
-		default:
-			action = ActionSkipExists
-			finalBytes = existingBytes
-		}
-
-		if !opts.DryRun && (action == ActionCreate || action == ActionOverwrite) {
-			if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-				return InitResult{}, fmt.Errorf("mkdir for %s: %w", relPath, err)
-			}
-			if err := os.WriteFile(fullPath, pf.Content, 0o644); err != nil {
-				return InitResult{}, fmt.Errorf("write %s: %w", relPath, err)
-			}
-		}
-
-		m.Files[relPath] = manifest.FileEntry{
-			SHA256:  manifest.SHA256Hex(finalBytes),
-			Managed: pf.Managed,
-		}
-		results = append(results, FileResult{
-			Path:    relPath,
-			Action:  action,
-			Managed: pf.Managed,
-		})
-	}
-
-	if !opts.DryRun {
-		if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
-			return InitResult{}, fmt.Errorf("mkdir target dir: %w", err)
-		}
-		if err := manifest.Save(opts.Dir, m); err != nil {
-			return InitResult{}, err
-		}
+	out, err := reconcile(reconcileInput{
+		Dir:          opts.Dir,
+		Preset:       opts.Preset,
+		Modules:      modules,
+		Adapters:     opts.Adapters,
+		DryRun:       opts.DryRun,
+		Force:        opts.Force,
+		QakitVersion: opts.QakitVersion,
+		Prev:         prev,
+	})
+	if err != nil {
+		return InitResult{}, err
 	}
 
 	return InitResult{
-		Dir:      opts.Dir,
-		Preset:   opts.Preset,
-		Modules:  normalizedModules,
-		Adapters: adapterNames,
-		DryRun:   opts.DryRun,
-		Files:    results,
+		Dir:       opts.Dir,
+		Preset:    opts.Preset,
+		Modules:   out.Modules,
+		Adapters:  out.Adapters,
+		DryRun:    opts.DryRun,
+		Conflicts: out.Conflicts,
+		Files:     out.Files,
 	}, nil
+}
+
+// loadOptionalManifest returns nil (without error) when .qakit.json does not exist yet.
+func loadOptionalManifest(dir string) (*manifest.Manifest, error) {
+	m, err := manifest.Load(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
+	}
+	return &m, nil
 }

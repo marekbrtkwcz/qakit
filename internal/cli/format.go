@@ -50,6 +50,10 @@ func actionBadge(action engine.Action, plain bool) string {
 		return "🛡️  skip-unmanaged"
 	case engine.ActionConflictSkip:
 		return "⚠️  conflict-skip"
+	case engine.ActionRemove:
+		return "🗑️  remove"
+	case engine.ActionUntrack:
+		return "📤 untrack"
 	default:
 		return string(action)
 	}
@@ -68,6 +72,8 @@ func statusBadge(state engine.FileState, plain bool) string {
 		return "🔄 outdated"
 	case engine.StatusMissing:
 		return "❌ missing"
+	case engine.StatusOrphaned:
+		return "👻 orphaned"
 	default:
 		return string(state)
 	}

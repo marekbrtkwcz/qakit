@@ -2,9 +2,7 @@ package engine
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -22,6 +20,7 @@ const (
 	StatusModified FileState = "modified"
 	StatusMissing  FileState = "missing"
 	StatusOutdated FileState = "outdated"
+	StatusOrphaned FileState = "orphaned"
 )
 
 // StatusFile records the drift state for a single tracked path.
@@ -48,11 +47,12 @@ type StatusResult struct {
 	Modified     int
 	Missing      int
 	Outdated     int
+	Orphaned     int
 }
 
-// HasDrift reports whether any expected file is modified, outdated, or missing.
+// HasDrift reports whether any expected file is modified, outdated, missing, or orphaned.
 func (r StatusResult) HasDrift() bool {
-	return r.Modified > 0 || r.Missing > 0 || r.Outdated > 0
+	return r.Modified > 0 || r.Missing > 0 || r.Outdated > 0 || r.Orphaned > 0
 }
 
 // Status inspects the target directory against .qakit.json and current embedded
@@ -67,7 +67,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
+	adapterNames, modules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -75,20 +75,21 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	res := StatusResult{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
-		Modules:      normalizedModules,
+		Modules:      modules,
 		Adapters:     adapterNames,
 		QakitVersion: prev.QakitVersion,
 		Files:        make([]StatusFile, 0, len(paths)),
 	}
 
+	planned := make(map[string]bool, len(paths))
 	for _, relPath := range paths {
+		planned[relPath] = true
 		pf := byPath[relPath]
 		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
 
-		diskBytes, readErr := os.ReadFile(fullPath)
-		exists := readErr == nil
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			return StatusResult{}, fmt.Errorf("read %s: %w", relPath, readErr)
+		disk, exists, err := readIfExists(fullPath)
+		if err != nil {
+			return StatusResult{}, fmt.Errorf("read %s: %w", relPath, err)
 		}
 
 		prevEntry, tracked := prev.Files[relPath]
@@ -99,13 +100,13 @@ func Status(opts StatusOptions) (StatusResult, error) {
 			state = StatusMissing
 			res.Missing++
 		case !pf.Managed:
-			// Unmanaged overlays (e.g. AGENTS.md) are owned by the repository.
+			// Unmanaged overlays (e.g. AGENTS.md, starter templates) are owned by the repository.
 			state = StatusOK
 			res.OK++
-		case bytes.Equal(diskBytes, pf.Content):
+		case sameContent(disk, pf.Content):
 			state = StatusOK
 			res.OK++
-		case tracked && manifest.SHA256Hex(diskBytes) == prevEntry.SHA256:
+		case tracked && contentHash(disk) == prevEntry.SHA256:
 			// Disk file matches what qakit last wrote, but embedded assets changed.
 			state = StatusOutdated
 			res.Outdated++
@@ -115,11 +116,19 @@ func Status(opts StatusOptions) (StatusResult, error) {
 			res.Modified++
 		}
 
-		res.Files = append(res.Files, StatusFile{
-			Path:    relPath,
-			State:   state,
-			Managed: pf.Managed,
-		})
+		res.Files = append(res.Files, StatusFile{Path: relPath, State: state, Managed: pf.Managed})
+	}
+
+	orphans := make([]string, 0)
+	for relPath := range prev.Files {
+		if !planned[relPath] {
+			orphans = append(orphans, relPath)
+		}
+	}
+	sort.Strings(orphans)
+	for _, relPath := range orphans {
+		res.Orphaned++
+		res.Files = append(res.Files, StatusFile{Path: relPath, State: StatusOrphaned, Managed: prev.Files[relPath].Managed})
 	}
 
 	return res, nil
@@ -127,6 +136,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 
 // renderPlannedFiles loads the preset and module bundle, resolves adapters,
 // renders all files, deduplicates shared paths, and returns sorted target paths.
+// All content is normalized to LF so output is identical regardless of build host.
 func renderPlannedFiles(preset string, requestedModules []string, requestedAdapters []string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
@@ -139,6 +149,19 @@ func renderPlannedFiles(preset string, requestedModules []string, requestedAdapt
 	}
 
 	byPath := map[string]adapter.PlannedFile{}
+	addPlanned := func(pf adapter.PlannedFile, source string) error {
+		pf.Path = filepath.ToSlash(pf.Path)
+		pf.Content = normalizeEOL(pf.Content)
+		if existing, ok := byPath[pf.Path]; ok {
+			if !bytes.Equal(existing.Content, pf.Content) {
+				return fmt.Errorf("conflicting content for %s (%s)", pf.Path, source)
+			}
+			return nil
+		}
+		byPath[pf.Path] = pf
+		return nil
+	}
+
 	adapterNames := make([]string, 0, len(adapters))
 	for _, a := range adapters {
 		adapterNames = append(adapterNames, a.Name())
@@ -147,32 +170,17 @@ func renderPlannedFiles(preset string, requestedModules []string, requestedAdapt
 			return nil, nil, nil, nil, fmt.Errorf("render adapter %s: %w", a.Name(), err)
 		}
 		for _, f := range rendered {
-			key := filepath.ToSlash(f.Path)
-			if existing, ok := byPath[key]; ok {
-				if !bytes.Equal(existing.Content, f.Content) {
-					return nil, nil, nil, nil, fmt.Errorf("conflicting content for %s between adapters", key)
-				}
-				continue
+			if err := addPlanned(f, "between adapters"); err != nil {
+				return nil, nil, nil, nil, err
 			}
-			f.Path = key
-			byPath[key] = f
 		}
 	}
 
 	for _, tf := range bundle.Files {
-		key := filepath.ToSlash(tf.Path)
-		pf := adapter.PlannedFile{
-			Path:    key,
-			Content: tf.Content,
-			Managed: tf.Managed,
+		pf := adapter.PlannedFile{Path: tf.Path, Content: tf.Content, Managed: tf.Managed}
+		if err := addPlanned(pf, "between template and adapter"); err != nil {
+			return nil, nil, nil, nil, err
 		}
-		if existing, ok := byPath[key]; ok {
-			if !bytes.Equal(existing.Content, pf.Content) {
-				return nil, nil, nil, nil, fmt.Errorf("conflicting content for %s between template and adapter", key)
-			}
-			continue
-		}
-		byPath[key] = pf
 	}
 
 	paths := make([]string, 0, len(byPath))

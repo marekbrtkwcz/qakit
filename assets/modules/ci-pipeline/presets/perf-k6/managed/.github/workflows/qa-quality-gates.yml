@@ -13,13 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Run k6 smoke gate (2x consecutive)
-        uses: grafana/k6-action@v0.3.1
-        with:
-          filename: k6/scenarios/checkout.js
-          flags: -e PROFILE=smoke
-      - name: Repeat k6 smoke gate
-        uses: grafana/k6-action@v0.3.1
-        with:
-          filename: k6/scenarios/checkout.js
-          flags: -e PROFILE=smoke
+      - uses: grafana/setup-k6-action@v1
+      # Smoke profile only; heavier profiles must be triggered deliberately by humans.
+      - name: k6 smoke gate (run 1)
+        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.js
+      - name: k6 smoke gate (run 2, green twice in a row)
+        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.js

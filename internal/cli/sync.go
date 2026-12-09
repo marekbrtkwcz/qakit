@@ -24,7 +24,7 @@ func newSyncCmd() *cobra.Command {
 				Dir:          dir,
 				DryRun:       dryRun,
 				Force:        force,
-				QakitVersion: Version,
+				QakitVersion: resolvedVersion(),
 			})
 			if err != nil {
 				return err
