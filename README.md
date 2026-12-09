@@ -38,6 +38,9 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 qakit doctor
 qakit doctor --check git,go,node,k6,agy,claude,gemini,vibe,codex
 
+# Browse available presets, modules, and adapters
+qakit list
+
 # Interactive TUI wizard (in a TTY with no flags)
 qakit init
 
@@ -45,19 +48,22 @@ qakit init
 qakit init --preset web-e2e --adapters all --dry-run
 qakit init --preset web-e2e --adapters agy,claude,codex --dir ./path/to/repo
 
-# Attach optional modules (with or without leading '+')
+# Attach or detach optional modules (with or without leading '+')
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo
+qakit remove ux-wcag --dir ./path/to/repo
 
-# Check drift against .qakit.json (read-only, non-zero exit on drift for CI)
+# Check drift and inspect unified diffs before syncing (read-only)
 qakit status --dir ./path/to/repo
+qakit diff --dir ./path/to/repo
 
 # Safely update managed files and prune unmodified orphans
 qakit sync --dir ./path/to/repo --dry-run
 qakit sync --dir ./path/to/repo
 
-# CI / plain ASCII output (or set NO_COLOR=1)
+# CI / plain ASCII or machine-readable JSON output (or set NO_COLOR=1)
 qakit status --plain
+qakit status --json
 ```
 
 ## 🛡️ Quality Gates

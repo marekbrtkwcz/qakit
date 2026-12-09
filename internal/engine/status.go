@@ -25,9 +25,9 @@ const (
 
 // StatusFile records the drift state for a single tracked path.
 type StatusFile struct {
-	Path    string
-	State   FileState
-	Managed bool
+	Path    string    `json:"path"`
+	State   FileState `json:"state"`
+	Managed bool      `json:"managed"`
 }
 
 // StatusOptions configures the read-only status check.
@@ -37,17 +37,17 @@ type StatusOptions struct {
 
 // StatusResult summarizes drift across all files expected by .qakit.json.
 type StatusResult struct {
-	Dir          string
-	Preset       string
-	Modules      []string
-	Adapters     []string
-	QakitVersion string
-	Files        []StatusFile
-	OK           int
-	Modified     int
-	Missing      int
-	Outdated     int
-	Orphaned     int
+	Dir          string       `json:"dir"`
+	Preset       string       `json:"preset"`
+	Modules      []string     `json:"modules,omitempty"`
+	Adapters     []string     `json:"adapters"`
+	QakitVersion string       `json:"qakitVersion"`
+	Files        []StatusFile `json:"files"`
+	OK           int          `json:"ok"`
+	Modified     int          `json:"modified"`
+	Missing      int          `json:"missing"`
+	Outdated     int          `json:"outdated"`
+	Orphaned     int          `json:"orphaned"`
 }
 
 // HasDrift reports whether any expected file is modified, outdated, missing, or orphaned.

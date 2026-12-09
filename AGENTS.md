@@ -23,8 +23,8 @@
 - Never commit compiled binaries (`qakit`, `qakit.exe`) or real secrets.
 
 ## 4. Architecture Conventions
-- **CLI layer (`internal/cli/`):** Cobra commands (`add`, `doctor`, `init`, `status`, `sync`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain` and `NO_COLOR`.
-- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Init`, `Sync`, `Status`) decoupled from CLI output so future `qakit mcp` reuses the exact same engine.
+- **CLI layer (`internal/cli/`):** Cobra commands (`add`, `diff`, `doctor`, `init`, `list`, `remove`, `status`, `sync`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain`, `--json`, and `NO_COLOR`.
+- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Diff`, `Init`, `List`, `Remove`, `Sync`, `Status`) decoupled from CLI output so future `qakit mcp` reuses the exact same engine.
 - **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
 
 ## 5. Known Legacy Exceptions

@@ -1,10 +1,18 @@
 package cli
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
 
 func isPlainMode(plainFlag bool) bool {
 	return plainFlag || os.Getenv("NO_COLOR") != ""

@@ -12,7 +12,10 @@ import (
 // When empty, the module version from `go install ...@vX.Y.Z` build info is used.
 var Version = ""
 
-var globalPlain bool
+var (
+	globalPlain bool
+	globalJSON  bool
+)
 
 // resolvedVersion returns the ldflags version, the Go module build version, or "dev".
 func resolvedVersion() string {
@@ -39,11 +42,15 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	root.PersistentFlags().BoolVar(&globalPlain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
+	root.PersistentFlags().BoolVar(&globalJSON, "json", false, "Emit machine-readable JSON output")
 
 	root.AddCommand(
 		newAddCmd(),
+		newDiffCmd(),
 		newDoctorCmd(),
 		newInitCmd(),
+		newListCmd(),
+		newRemoveCmd(),
 		newStatusCmd(),
 		newSyncCmd(),
 	)

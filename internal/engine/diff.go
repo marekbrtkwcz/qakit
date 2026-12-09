@@ -1,0 +1,202 @@
+package engine
+
+import (
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
+)
+
+// DiffOptions configures the read-only diff preview.
+type DiffOptions struct {
+	Dir string
+}
+
+// DiffEntry holds the unified diff for one drifted file.
+type DiffEntry struct {
+	Path    string    `json:"path"`
+	State   FileState `json:"state"`
+	Managed bool      `json:"managed"`
+	Diff    string    `json:"diff"`
+}
+
+// DiffResult summarizes differences between disk files and current embedded assets.
+type DiffResult struct {
+	Dir      string      `json:"dir"`
+	Preset   string      `json:"preset"`
+	Modules  []string    `json:"modules,omitempty"`
+	Adapters []string    `json:"adapters"`
+	Entries  []DiffEntry `json:"entries"`
+}
+
+// Diff computes unified diffs for all drifted files (modified, outdated, missing, orphaned)
+// relative to .qakit.json and current embedded assets without modifying disk.
+func Diff(opts DiffOptions) (DiffResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return DiffResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+
+	adapterNames, modules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
+	if err != nil {
+		return DiffResult{}, err
+	}
+
+	res := DiffResult{
+		Dir:      opts.Dir,
+		Preset:   prev.Preset,
+		Modules:  modules,
+		Adapters: adapterNames,
+		Entries:  []DiffEntry{},
+	}
+
+	planned := make(map[string]bool, len(paths))
+	for _, relPath := range paths {
+		planned[relPath] = true
+		pf := byPath[relPath]
+		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
+
+		disk, exists, err := readIfExists(fullPath)
+		if err != nil {
+			return DiffResult{}, fmt.Errorf("read %s: %w", relPath, err)
+		}
+
+		prevEntry, tracked := prev.Files[relPath]
+		switch {
+		case !exists:
+			res.Entries = append(res.Entries, DiffEntry{
+				Path:    relPath,
+				State:   StatusMissing,
+				Managed: pf.Managed,
+				Diff:    unifiedDiff(relPath, "", string(pf.Content)),
+			})
+		case !pf.Managed, sameContent(disk, pf.Content):
+			continue
+		case tracked && contentHash(disk) == prevEntry.SHA256:
+			res.Entries = append(res.Entries, DiffEntry{
+				Path:    relPath,
+				State:   StatusOutdated,
+				Managed: pf.Managed,
+				Diff:    unifiedDiff(relPath, string(normalizeEOL(disk)), string(pf.Content)),
+			})
+		default:
+			res.Entries = append(res.Entries, DiffEntry{
+				Path:    relPath,
+				State:   StatusModified,
+				Managed: pf.Managed,
+				Diff:    unifiedDiff(relPath, string(normalizeEOL(disk)), string(pf.Content)),
+			})
+		}
+	}
+
+	orphans := make([]string, 0)
+	for relPath := range prev.Files {
+		if !planned[relPath] {
+			orphans = append(orphans, relPath)
+		}
+	}
+	sort.Strings(orphans)
+	for _, relPath := range orphans {
+		entry := prev.Files[relPath]
+		fullPath, err := safeJoin(opts.Dir, relPath)
+		if err != nil {
+			return DiffResult{}, err
+		}
+		disk, exists, err := readIfExists(fullPath)
+		if err != nil {
+			return DiffResult{}, fmt.Errorf("read %s: %w", relPath, err)
+		}
+		diskText := ""
+		if exists {
+			diskText = string(normalizeEOL(disk))
+		}
+		res.Entries = append(res.Entries, DiffEntry{
+			Path:    relPath,
+			State:   StatusOrphaned,
+			Managed: entry.Managed,
+			Diff:    unifiedDiff(relPath, diskText, ""),
+		})
+	}
+
+	return res, nil
+}
+
+type diffOp struct {
+	kind byte // ' ', '-', '+'
+	line string
+}
+
+// unifiedDiff renders a standard unified diff between diskText (a/) and targetText (b/).
+func unifiedDiff(relPath, diskText, targetText string) string {
+	a := splitLines(diskText)
+	b := splitLines(targetText)
+
+	ops := diffLines(a, b)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "--- a/%s\n+++ b/%s\n", relPath, relPath)
+	fmt.Fprintf(&sb, "@@ -1,%d +1,%d @@\n", len(a), len(b))
+	for _, op := range ops {
+		sb.WriteByte(op.kind)
+		sb.WriteString(op.line)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	s = strings.TrimSuffix(s, "\n")
+	return strings.Split(s, "\n")
+}
+
+// diffLines computes an LCS-based line diff between a and b.
+func diffLines(a, b []string) []diffOp {
+	n, m := len(a), len(b)
+	dp := make([][]int, n+1)
+	for i := range dp {
+		dp[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				dp[i][j] = dp[i+1][j+1] + 1
+			} else if dp[i+1][j] >= dp[i][j+1] {
+				dp[i][j] = dp[i+1][j]
+			} else {
+				dp[i][j] = dp[i][j+1]
+			}
+		}
+	}
+
+	ops := make([]diffOp, 0, n+m)
+	i, j := 0, 0
+	for i < n && j < m {
+		switch {
+		case a[i] == b[j]:
+			ops = append(ops, diffOp{kind: ' ', line: a[i]})
+			i++
+			j++
+		case dp[i+1][j] >= dp[i][j+1]:
+			ops = append(ops, diffOp{kind: '-', line: a[i]})
+			i++
+		default:
+			ops = append(ops, diffOp{kind: '+', line: b[j]})
+			j++
+		}
+	}
+	for ; i < n; i++ {
+		ops = append(ops, diffOp{kind: '-', line: a[i]})
+	}
+	for ; j < m; j++ {
+		ops = append(ops, diffOp{kind: '+', line: b[j]})
+	}
+	return ops
+}

@@ -73,6 +73,9 @@ func newInitCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
+			if globalJSON {
+				return writeJSON(out, res)
+			}
 			plain := isPlainMode(globalPlain)
 			mode := "applied"
 			icon := "🚀"

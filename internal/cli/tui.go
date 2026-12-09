@@ -27,7 +27,7 @@ var (
 )
 
 func shouldUseInitTUI(cmd *cobra.Command) bool {
-	if cmd.Flags().NFlag() > 0 {
+	if globalJSON || cmd.Flags().NFlag() > 0 {
 		return false
 	}
 	return isInteractiveTTY(cmd.InOrStdin(), cmd.OutOrStdout())

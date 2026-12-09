@@ -1,0 +1,120 @@
+package cli_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/marekbrtkwcz/qakit/internal/cli"
+	"github.com/marekbrtkwcz/qakit/internal/engine"
+)
+
+func runCLI(args ...string) (string, string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := cli.NewRootCmd()
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return stdout.String(), stderr.String(), err
+}
+
+func TestCLIListRemoveDiffAndJSON(t *testing.T) {
+	// 1. qakit list --json
+	listOut, _, err := runCLI("list", "--json")
+	if err != nil {
+		t.Fatalf("list --json failed: %v", err)
+	}
+	var listRes engine.ListResult
+	if err := json.Unmarshal([]byte(listOut), &listRes); err != nil {
+		t.Fatalf("unmarshal list JSON: %v\nraw:\n%s", err, listOut)
+	}
+	if len(listRes.Presets) < 4 || len(listRes.Modules) < 3 || len(listRes.Adapters) < 5 {
+		t.Fatalf("unexpected list result: %+v", listRes)
+	}
+
+	dir := t.TempDir()
+
+	// 2. qakit init --json
+	initOut, _, err := runCLI("init", "--preset", "web-e2e", "--adapters", "agy,claude", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("init --json failed: %v", err)
+	}
+	var initRes engine.InitResult
+	if err := json.Unmarshal([]byte(initOut), &initRes); err != nil {
+		t.Fatalf("unmarshal init JSON: %v\nraw:\n%s", err, initOut)
+	}
+	if initRes.Preset != "web-e2e" {
+		t.Fatalf("expected preset web-e2e, got %q", initRes.Preset)
+	}
+
+	// 3. qakit add --json
+	addOut, _, err := runCLI("add", "ux-wcag", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("add --json failed: %v", err)
+	}
+	var addRes engine.AddResult
+	if err := json.Unmarshal([]byte(addOut), &addRes); err != nil {
+		t.Fatalf("unmarshal add JSON: %v\nraw:\n%s", err, addOut)
+	}
+	if len(addRes.AddedModules) != 1 || addRes.AddedModules[0] != "ux-wcag" {
+		t.Fatalf("expected addedModules [ux-wcag], got %v", addRes.AddedModules)
+	}
+
+	// 4. Modify managed CLAUDE.md -> status --json returns valid JSON AND non-zero error, diff --json reports it.
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("@AGENTS.md\n# changed\n"), 0o644); err != nil {
+		t.Fatalf("edit CLAUDE.md: %v", err)
+	}
+
+	statusOut, _, err := runCLI("status", "--dir", dir, "--json")
+	if err == nil {
+		t.Fatalf("expected non-nil error on drifted status --json")
+	}
+	var statusRes engine.StatusResult
+	if err := json.Unmarshal([]byte(statusOut), &statusRes); err != nil {
+		t.Fatalf("unmarshal status JSON: %v\nraw:\n%s", err, statusOut)
+	}
+	if statusRes.Modified != 1 {
+		t.Fatalf("expected 1 modified file in status JSON, got %+v", statusRes)
+	}
+
+	diffOut, _, err := runCLI("diff", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("diff --json failed: %v", err)
+	}
+	var diffRes engine.DiffResult
+	if err := json.Unmarshal([]byte(diffOut), &diffRes); err != nil {
+		t.Fatalf("unmarshal diff JSON: %v\nraw:\n%s", err, diffOut)
+	}
+	if len(diffRes.Entries) != 1 || diffRes.Entries[0].Path != "CLAUDE.md" {
+		t.Fatalf("expected CLAUDE.md in diff JSON, got %+v", diffRes.Entries)
+	}
+
+	// 5. qakit remove --json
+	removeOut, _, err := runCLI("remove", "ux-wcag", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("remove --json failed: %v", err)
+	}
+	var removeRes engine.RemoveResult
+	if err := json.Unmarshal([]byte(removeOut), &removeRes); err != nil {
+		t.Fatalf("unmarshal remove JSON: %v\nraw:\n%s", err, removeOut)
+	}
+	if len(removeRes.RemovedModules) != 1 || removeRes.RemovedModules[0] != "ux-wcag" {
+		t.Fatalf("expected removedModules [ux-wcag], got %v", removeRes.RemovedModules)
+	}
+
+	// 6. qakit sync --force --json reconciles CLAUDE.md cleanly.
+	syncOut, _, err := runCLI("sync", "--dir", dir, "--force", "--json")
+	if err != nil {
+		t.Fatalf("sync --json failed: %v", err)
+	}
+	var syncRes engine.SyncResult
+	if err := json.Unmarshal([]byte(syncOut), &syncRes); err != nil {
+		t.Fatalf("unmarshal sync JSON: %v\nraw:\n%s", err, syncOut)
+	}
+	if syncRes.Conflicts != 0 {
+		t.Fatalf("expected 0 conflicts after sync --force, got %d", syncRes.Conflicts)
+	}
+}
