@@ -18,6 +18,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill, `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter test (for `web-e2e`). |
 | `security-reg` | `ai-overlay`, `api-only`, `web-e2e` | `qa-security-reg` skill and preset-tailored security regression baseline with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
+| `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
@@ -64,6 +65,9 @@ qakit sync --dir ./path/to/repo
 # CI / plain ASCII or machine-readable JSON output (or set NO_COLOR=1)
 qakit status --plain
 qakit status --json
+
+# Run as an MCP server over stdio (Tools, Resources, Prompts)
+qakit mcp
 ```
 
 ## 🛡️ Quality Gates

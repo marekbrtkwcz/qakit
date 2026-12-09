@@ -1,0 +1,187 @@
+package mcp_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/marekbrtkwcz/qakit/internal/mcp"
+)
+
+func sendRequests(t *testing.T, lines ...string) []mcp.Response {
+	t.Helper()
+	input := strings.NewReader(strings.Join(lines, "\n") + "\n")
+	var out bytes.Buffer
+
+	srv := mcp.NewServer("0.3.0-test")
+	if err := srv.Serve(input, &out); err != nil {
+		t.Fatalf("Serve failed: %v", err)
+	}
+
+	var responses []mcp.Response
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var resp mcp.Response
+		if err := json.Unmarshal([]byte(line), &resp); err != nil {
+			t.Fatalf("unmarshal response %q: %v", line, err)
+		}
+		responses = append(responses, resp)
+	}
+	return responses
+}
+
+func TestMCPHandshakeListsAndPrompts(t *testing.T) {
+	dir := t.TempDir()
+	customOverlay := "# Custom Local QA Rules\n- Always run smoke tests.\n"
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(customOverlay), 0o644); err != nil {
+		t.Fatalf("seed AGENTS.md: %v", err)
+	}
+
+	promptGetReq, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      6,
+		"method":  "prompts/get",
+		"params": map[string]any{
+			"name": "qa-planner",
+			"arguments": map[string]string{
+				"task": "Plan API contract tests for /orders",
+				"dir":  dir,
+			},
+		},
+	})
+
+	responses := sendRequests(t,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"resources/list"}`,
+		`{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"qakit://skills/qa-quality-gates"}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"prompts/list"}`,
+		string(promptGetReq),
+	)
+
+	// Notification has no response, so 6 requests -> 6 responses.
+	if len(responses) != 6 {
+		t.Fatalf("expected 6 responses, got %d", len(responses))
+	}
+
+	// 1. initialize
+	if responses[0].Error != nil {
+		t.Fatalf("initialize error: %+v", responses[0].Error)
+	}
+	initBytes, _ := json.Marshal(responses[0].Result)
+	if !strings.Contains(string(initBytes), `"name":"qakit"`) || !strings.Contains(string(initBytes), `"0.3.0-test"`) {
+		t.Fatalf("unexpected initialize result: %s", string(initBytes))
+	}
+
+	// 2. tools/list
+	toolsBytes, _ := json.Marshal(responses[1].Result)
+	for _, want := range []string{"qakit_doctor", "qakit_status", "qakit_init", "qakit_sync", "qakit_add", "qakit_remove", "qakit_diff", "qakit_list"} {
+		if !strings.Contains(string(toolsBytes), want) {
+			t.Errorf("expected tool %q in tools/list: %s", want, string(toolsBytes))
+		}
+	}
+
+	// 3. resources/list
+	resBytes, _ := json.Marshal(responses[2].Result)
+	for _, want := range []string{"qakit://skills/qa-quality-gates", "qakit://agents/qa-planner", "qakit://presets/web-e2e/AGENTS.md", "qakit://modules/mcp-config"} {
+		if !strings.Contains(string(resBytes), want) {
+			t.Errorf("expected resource %q in resources/list", want)
+		}
+	}
+
+	// 4. resources/read
+	readBytes, _ := json.Marshal(responses[3].Result)
+	if !strings.Contains(string(readBytes), "Green Twice in a Row") {
+		t.Fatalf("expected qa-quality-gates content in resources/read, got: %s", string(readBytes))
+	}
+
+	// 5. prompts/list
+	promptsBytes, _ := json.Marshal(responses[4].Result)
+	for _, role := range []string{"qa-planner", "qa-writer", "qa-refactor", "qa-review"} {
+		if !strings.Contains(string(promptsBytes), role) {
+			t.Errorf("expected prompt %q in prompts/list", role)
+		}
+	}
+
+	// 6. prompts/get includes role body, local AGENTS.md, and task.
+	getBytes, _ := json.Marshal(responses[5].Result)
+	if !strings.Contains(string(getBytes), "Custom Local QA Rules") || !strings.Contains(string(getBytes), "Plan API contract tests for /orders") {
+		t.Fatalf("expected AGENTS.md and task in prompts/get, got: %s", string(getBytes))
+	}
+}
+
+func TestMCPToolsCallLifecycle(t *testing.T) {
+	dir := t.TempDir()
+
+	mkCall := func(id int, name string, args map[string]any) string {
+		b, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      name,
+				"arguments": args,
+			},
+		})
+		return string(b)
+	}
+
+	responses := sendRequests(t,
+		mkCall(1, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": true}),
+		mkCall(2, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": false}),
+		mkCall(3, "qakit_add", map[string]any{"dir": dir, "modules": []string{"mcp-config"}}),
+		mkCall(4, "qakit_status", map[string]any{"dir": dir}),
+		mkCall(5, "qakit_sync", map[string]any{"dir": dir, "dry_run": true}),
+		mkCall(6, "qakit_doctor", map[string]any{"tools": []string{"git"}}),
+	)
+
+	if len(responses) != 6 {
+		t.Fatalf("expected 6 tool responses, got %d", len(responses))
+	}
+	for i, r := range responses {
+		if r.Error != nil {
+			t.Fatalf("call %d returned RPC error: %+v", i+1, r.Error)
+		}
+	}
+
+	// Verify .mcp.json was created by qakit_add mcp-config.
+	mcpCfg, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
+	if err != nil {
+		t.Fatalf("expected .mcp.json created via qakit_add: %v", err)
+	}
+	if !strings.Contains(string(mcpCfg), `"command": "qakit"`) {
+		t.Fatalf("unexpected .mcp.json content:\n%s", string(mcpCfg))
+	}
+
+	// Verify qakit_status reports 0 drift.
+	statusBytes, _ := json.Marshal(responses[3].Result)
+	if !strings.Contains(string(statusBytes), `\"modified\": 0`) || !strings.Contains(string(statusBytes), `\"missing\": 0`) {
+		t.Fatalf("expected clean status from qakit_status tool, got: %s", string(statusBytes))
+	}
+}
+
+func TestMCPErrorHandling(t *testing.T) {
+	responses := sendRequests(t,
+		`not valid json`,
+		`{"jsonrpc":"2.0","id":1,"method":"unknown/method"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"does_not_exist"}}`,
+	)
+	if len(responses) != 3 {
+		t.Fatalf("expected 3 error responses, got %d", len(responses))
+	}
+	if responses[0].Error == nil || responses[0].Error.Code != mcp.ErrCodeParseError {
+		t.Fatalf("expected parse error (-32700), got %+v", responses[0].Error)
+	}
+	if responses[1].Error == nil || responses[1].Error.Code != mcp.ErrCodeMethodNotFound {
+		t.Fatalf("expected method not found (-32601), got %+v", responses[1].Error)
+	}
+	if responses[2].Error == nil || responses[2].Error.Code != mcp.ErrCodeInvalidParams {
+		t.Fatalf("expected invalid params (-32602), got %+v", responses[2].Error)
+	}
+}

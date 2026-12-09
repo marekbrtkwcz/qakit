@@ -119,13 +119,13 @@ Rozszerzenie silnika o szablonowanie kodowe (pliki startowe + skille domenowe) o
 
 ---
 
-### Faza 4: `v0.3.0` — Tryb serwera `qakit mcp`
+### Faza 4: `v0.3.0` — Tryb serwera `qakit mcp` ✅ *(zrealizowane)*
 Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym silniku `internal/engine`:
 
-* [ ] **Resources:** wystawienie osadzonych skilli, ról i dokumentacji presetów bezpośrednio z `assets.FS`.
-* [ ] **Tools:** wystawienie `qakit_doctor`, `qakit_status`, `qakit_init` (z `dry_run`), `qakit_sync`, `qakit_add`.
-* [ ] **Prompts:** gotowe szablony wywołania ról (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`) z automatycznym dołączeniem kontekstu.
-* [ ] **Moduł `+mcp-config`:** generowanie gotowych wpisów konfiguracji `qakit mcp` pod obsługiwanych klientów AI.
+* [x] **Resources:** wystawienie osadzonych skilli, ról i dokumentacji presetów bezpośrednio z `assets.FS`.
+* [x] **Tools:** wystawienie `qakit_doctor`, `qakit_status`, `qakit_init` (z `dry_run`), `qakit_sync`, `qakit_add` (oraz `qakit_list`, `qakit_diff`, `qakit_remove`).
+* [x] **Prompts:** gotowe szablony wywołania ról (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`) z automatycznym dołączeniem kontekstu (`AGENTS.md`).
+* [x] **Moduł `+mcp-config`:** generowanie gotowych wpisów konfiguracji `qakit mcp` (`.mcp.json` + skill `qa-mcp-server`) pod obsługiwanych klientów AI.
 
 **Definition of Done (v0.3.0):** `qakit mcp` odpowiada poprawnie na `initialize`, `tools/list`, `resources/list`, `prompts/list` w testach automatycznych po `stdio`.
 

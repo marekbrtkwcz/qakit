@@ -50,6 +50,7 @@ func NewRootCmd() *cobra.Command {
 		newDoctorCmd(),
 		newInitCmd(),
 		newListCmd(),
+		newMCPCmd(),
 		newRemoveCmd(),
 		newStatusCmd(),
 		newSyncCmd(),
