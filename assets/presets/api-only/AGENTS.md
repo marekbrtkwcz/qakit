@@ -11,6 +11,7 @@
 - **Typecheck:** `npm run typecheck`
 - **Test (single run):** `npm test`
 - **Test (green twice in a row):** `npm test && npm test`
+- **Runtime:** Node.js 23.6+ (native TypeScript type stripping for `node --test`).
 
 ## 3. Environment & Auth Notes
 - Keep API keys and tokens in `.env` (gitignored). Never print raw tokens or cookies in assertion failures.

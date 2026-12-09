@@ -1,18 +1,9 @@
 package engine
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
-)
-
-const (
-	ActionUpdate       Action = "update"
-	ActionConflictSkip Action = "conflict-skip"
 )
 
 // SyncOptions configures the sync workflow.
@@ -35,13 +26,10 @@ type SyncResult struct {
 }
 
 // Sync updates managed files using .qakit.json SHA-256 digests to protect
-// locally modified files from silent overwrites.
+// locally modified files from silent overwrites, and removes unmodified orphans.
 func Sync(opts SyncOptions) (SyncResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
-	}
-	if opts.QakitVersion == "" {
-		opts.QakitVersion = "0.1.0"
 	}
 
 	prev, err := manifest.Load(opts.Dir)
@@ -49,100 +37,27 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 		return SyncResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
+	out, err := reconcile(reconcileInput{
+		Dir:          opts.Dir,
+		Preset:       prev.Preset,
+		Modules:      prev.Modules,
+		Adapters:     prev.Adapters,
+		DryRun:       opts.DryRun,
+		Force:        opts.Force,
+		QakitVersion: opts.QakitVersion,
+		Prev:         &prev,
+	})
 	if err != nil {
 		return SyncResult{}, err
-	}
-
-	next := manifest.Manifest{
-		SchemaVersion: manifest.SchemaVersion,
-		QakitVersion:  opts.QakitVersion,
-		Preset:        prev.Preset,
-		Modules:       normalizedModules,
-		Adapters:      adapterNames,
-		Files:         map[string]manifest.FileEntry{},
-	}
-
-	results := make([]FileResult, 0, len(paths))
-	conflicts := 0
-
-	for _, relPath := range paths {
-		pf := byPath[relPath]
-		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
-
-		diskBytes, readErr := os.ReadFile(fullPath)
-		exists := readErr == nil
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			return SyncResult{}, fmt.Errorf("read %s: %w", relPath, readErr)
-		}
-
-		prevEntry, tracked := prev.Files[relPath]
-		var action Action
-		var finalBytes []byte
-
-		switch {
-		case !exists:
-			action = ActionCreate
-			finalBytes = pf.Content
-		case bytes.Equal(diskBytes, pf.Content):
-			action = ActionUnchanged
-			finalBytes = diskBytes
-		case !pf.Managed:
-			action = ActionSkipUnmanaged
-			finalBytes = diskBytes
-		case tracked && manifest.SHA256Hex(diskBytes) == prevEntry.SHA256:
-			// Disk file matches what qakit last wrote; safe to update cleanly.
-			action = ActionUpdate
-			finalBytes = pf.Content
-		case opts.Force:
-			action = ActionOverwrite
-			finalBytes = pf.Content
-		default:
-			// File was locally modified relative to the manifest digest.
-			action = ActionConflictSkip
-			finalBytes = diskBytes
-			conflicts++
-		}
-
-		if !opts.DryRun && (action == ActionCreate || action == ActionUpdate || action == ActionOverwrite) {
-			if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-				return SyncResult{}, fmt.Errorf("mkdir for %s: %w", relPath, err)
-			}
-			if err := os.WriteFile(fullPath, pf.Content, 0o644); err != nil {
-				return SyncResult{}, fmt.Errorf("write %s: %w", relPath, err)
-			}
-		}
-
-		// Preserve previous manifest digest on conflict-skip so future syncs still detect drift.
-		recordedSHA := manifest.SHA256Hex(finalBytes)
-		if action == ActionConflictSkip && tracked {
-			recordedSHA = prevEntry.SHA256
-		}
-		next.Files[relPath] = manifest.FileEntry{
-			SHA256:  recordedSHA,
-			Managed: pf.Managed,
-		}
-
-		results = append(results, FileResult{
-			Path:    relPath,
-			Action:  action,
-			Managed: pf.Managed,
-		})
-	}
-
-	if !opts.DryRun {
-		if err := manifest.Save(opts.Dir, next); err != nil {
-			return SyncResult{}, err
-		}
 	}
 
 	return SyncResult{
 		Dir:       opts.Dir,
 		Preset:    prev.Preset,
-		Modules:   normalizedModules,
-		Adapters:  adapterNames,
+		Modules:   out.Modules,
+		Adapters:  out.Adapters,
 		DryRun:    opts.DryRun,
-		Conflicts: conflicts,
-		Files:     results,
+		Conflicts: out.Conflicts,
+		Files:     out.Files,
 	}, nil
 }

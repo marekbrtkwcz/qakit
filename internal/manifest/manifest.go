@@ -66,5 +66,35 @@ func Save(dir string, m Manifest) error {
 		return fmt.Errorf("marshal %s: %w", FileName, err)
 	}
 	data = append(data, '\n')
-	return os.WriteFile(filepath.Join(dir, FileName), data, 0o644)
+	return WriteFileAtomic(filepath.Join(dir, FileName), data, 0o644)
+}
+
+// WriteFileAtomic writes data to a temporary file in the same directory and renames it
+// into place, so readers never observe a partially written file.
+func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".qakit-tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Chmod(tmpName, perm); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }

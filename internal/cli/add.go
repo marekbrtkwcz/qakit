@@ -32,7 +32,7 @@ func newAddCmd() *cobra.Command {
 				Modules:      modules,
 				DryRun:       dryRun,
 				Force:        force,
-				QakitVersion: Version,
+				QakitVersion: resolvedVersion(),
 			})
 			if err != nil {
 				return err

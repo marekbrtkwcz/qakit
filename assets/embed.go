@@ -55,6 +55,44 @@ func AvailableModules() []string {
 	return listSubdirs("modules")
 }
 
+// ModuleInfo describes an attachable module declared in modules/<name>/MODULE.md frontmatter.
+type ModuleInfo struct {
+	Name        string
+	Description string
+	// Presets lists compatible presets; empty means compatible with every preset.
+	Presets []string
+}
+
+// SupportsPreset reports whether the module can be attached to the given preset.
+func (m ModuleInfo) SupportsPreset(preset string) bool {
+	return len(m.Presets) == 0 || containsString(m.Presets, preset)
+}
+
+// LoadModuleInfo reads metadata for an embedded module.
+func LoadModuleInfo(name string) (ModuleInfo, error) {
+	name = NormalizeModuleName(name)
+	if !containsString(AvailableModules(), name) {
+		return ModuleInfo{}, fmt.Errorf("unknown module %q (available: %s)", name, strings.Join(AvailableModules(), ", "))
+	}
+	info := ModuleInfo{Name: name}
+	raw, err := FS.ReadFile(path.Join("modules", name, "MODULE.md"))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return info, nil
+		}
+		return ModuleInfo{}, fmt.Errorf("read module %s metadata: %w", name, err)
+	}
+	meta, _ := parseFrontmatter(string(raw))
+	info.Description = meta["description"]
+	for _, p := range strings.Split(meta["presets"], ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			info.Presets = append(info.Presets, p)
+		}
+	}
+	sort.Strings(info.Presets)
+	return info, nil
+}
+
 // NormalizeModuleName canonicalizes a module name (lowercase, trimmed, optional leading '+' stripped).
 func NormalizeModuleName(name string) string {
 	n := strings.ToLower(strings.TrimSpace(name))
@@ -95,6 +133,15 @@ func LoadBundle(preset string, modules ...string) (CoreBundle, error) {
 	}
 
 	for _, mod := range normalizedModules {
+		info, err := LoadModuleInfo(mod)
+		if err != nil {
+			return CoreBundle{}, err
+		}
+		if !info.SupportsPreset(preset) {
+			return CoreBundle{}, fmt.Errorf("module %q is not compatible with preset %q (supported presets: %s)",
+				mod, preset, strings.Join(info.Presets, ", "))
+		}
+
 		modRoot := path.Join("modules", mod)
 		if err := mergeLayer(modRoot, skillMap, agentMap, fileMap); err != nil {
 			return CoreBundle{}, err

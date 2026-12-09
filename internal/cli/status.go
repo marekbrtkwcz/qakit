@@ -40,12 +40,12 @@ func newStatusCmd() *cobra.Command {
 				fmt.Fprintf(out, "  %-14s %-48s (%s)\n", statusBadge(f.State, plain), f.Path, managedTag)
 			}
 
-			fmt.Fprintf(out, "\nSummary: %d ok, %d modified, %d outdated, %d missing\n",
-				res.OK, res.Modified, res.Outdated, res.Missing)
+			fmt.Fprintf(out, "\nSummary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
+				res.OK, res.Modified, res.Outdated, res.Missing, res.Orphaned)
 
 			if res.HasDrift() {
-				return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing); run 'qakit sync' to reconcile",
-					res.Modified, res.Outdated, res.Missing)
+				return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
+					res.Modified, res.Outdated, res.Missing, res.Orphaned)
 			}
 			return nil
 		},

@@ -41,7 +41,7 @@ jobs:
             if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
 
             BIN="dist/qakit${EXT}"
-            GOOS="$GOOS" GOARCH="$GOARCH" go build -ldflags "$LDFLAGS" -o "$BIN" ./cmd/qakit
+            GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$BIN" ./cmd/qakit
 
             ARCHIVE_BASE="qakit_${TAG}_${GOOS}_${GOARCH}"
             if [ "$GOOS" = "windows" ]; then
@@ -56,7 +56,7 @@ jobs:
           ls -la dist
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: |
