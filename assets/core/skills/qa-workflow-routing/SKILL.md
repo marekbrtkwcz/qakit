@@ -1,0 +1,22 @@
+---
+name: qa-workflow-routing
+description: Choose between the full 4-stage QA pipeline (Planner -> Writer -> Refactor -> Review) and Fast-Track (Writer -> Quality Gates) based on task scope.
+---
+
+# QA Workflow Routing
+
+## Full Pipeline (Default for New Coverage)
+Use `qa-planner` -> `qa-writer` -> `qa-refactor` -> `qa-review` when:
+- Adding a new test suite, feature flow, or API contract coverage.
+- Touching shared fixtures, Page Objects, or API client layers.
+- Working on security, performance, or accessibility regression coverage.
+
+## Fast-Track (Small Surgical Changes)
+Use `qa-writer` -> `qa-quality-gates` directly when:
+- Fixing a single broken selector or flaky assertion.
+- Adding 1 small edge-case test to an existing, well-structured test file.
+- Updating test data without changing architecture or shared helpers.
+
+## Handoff Rules
+- **Make it work -> Make it right:** Never combine initial test authoring and architectural refactoring in the same pass when using the full pipeline.
+- **Independent Review:** Run `qa-review` with a fresh context (ideally a different model) and enforce the Approval Gate before applying suggested changes.
