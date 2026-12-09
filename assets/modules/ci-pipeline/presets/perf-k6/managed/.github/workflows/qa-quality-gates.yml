@@ -1,0 +1,25 @@
+name: QA Quality Gates (perf-k6)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qa-perf-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run k6 smoke gate (2x consecutive)
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: k6/scenarios/checkout.js
+          flags: -e PROFILE=smoke
+      - name: Repeat k6 smoke gate
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: k6/scenarios/checkout.js
+          flags: -e PROFILE=smoke

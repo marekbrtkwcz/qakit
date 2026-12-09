@@ -40,6 +40,7 @@ type StatusOptions struct {
 type StatusResult struct {
 	Dir          string
 	Preset       string
+	Modules      []string
 	Adapters     []string
 	QakitVersion string
 	Files        []StatusFile
@@ -66,7 +67,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Adapters)
+	adapterNames, normalizedModules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -74,6 +75,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	res := StatusResult{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
+		Modules:      normalizedModules,
 		Adapters:     adapterNames,
 		QakitVersion: prev.QakitVersion,
 		Files:        make([]StatusFile, 0, len(paths)),
@@ -123,17 +125,17 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	return res, nil
 }
 
-// renderPlannedFiles loads the preset bundle, resolves adapters, renders all
-// files, deduplicates shared paths, and returns sorted target paths.
-func renderPlannedFiles(preset string, requestedAdapters []string) ([]string, []string, map[string]adapter.PlannedFile, error) {
-	bundle, err := assets.LoadBundle(preset)
+// renderPlannedFiles loads the preset and module bundle, resolves adapters,
+// renders all files, deduplicates shared paths, and returns sorted target paths.
+func renderPlannedFiles(preset string, requestedModules []string, requestedAdapters []string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
+	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	adapters, err := adapter.Resolve(requestedAdapters)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	byPath := map[string]adapter.PlannedFile{}
@@ -142,13 +144,13 @@ func renderPlannedFiles(preset string, requestedAdapters []string) ([]string, []
 		adapterNames = append(adapterNames, a.Name())
 		rendered, err := a.Render(bundle)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("render adapter %s: %w", a.Name(), err)
+			return nil, nil, nil, nil, fmt.Errorf("render adapter %s: %w", a.Name(), err)
 		}
 		for _, f := range rendered {
 			key := filepath.ToSlash(f.Path)
 			if existing, ok := byPath[key]; ok {
 				if !bytes.Equal(existing.Content, f.Content) {
-					return nil, nil, nil, fmt.Errorf("conflicting content for %s between adapters", key)
+					return nil, nil, nil, nil, fmt.Errorf("conflicting content for %s between adapters", key)
 				}
 				continue
 			}
@@ -157,11 +159,27 @@ func renderPlannedFiles(preset string, requestedAdapters []string) ([]string, []
 		}
 	}
 
+	for _, tf := range bundle.Files {
+		key := filepath.ToSlash(tf.Path)
+		pf := adapter.PlannedFile{
+			Path:    key,
+			Content: tf.Content,
+			Managed: tf.Managed,
+		}
+		if existing, ok := byPath[key]; ok {
+			if !bytes.Equal(existing.Content, pf.Content) {
+				return nil, nil, nil, nil, fmt.Errorf("conflicting content for %s between template and adapter", key)
+			}
+			continue
+		}
+		byPath[key] = pf
+	}
+
 	paths := make([]string, 0, len(byPath))
 	for p := range byPath {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
 
-	return adapterNames, paths, byPath, nil
+	return adapterNames, bundle.Modules, paths, byPath, nil
 }

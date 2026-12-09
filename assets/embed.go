@@ -2,6 +2,7 @@ package assets
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -9,17 +10,17 @@ import (
 	"strings"
 )
 
-//go:embed core presets
+//go:embed all:core all:presets all:modules
 var FS embed.FS
 
-// Skill represents a portable Agent Skill (SKILL.md) from assets/core/skills/.
+// Skill represents a portable Agent Skill (SKILL.md).
 type Skill struct {
 	Name        string
 	Description string
 	RawContent  []byte
 }
 
-// Agent represents a process role definition from assets/core/agents/.
+// Agent represents a process role definition (*.md).
 type Agent struct {
 	Name        string
 	Description string
@@ -27,23 +28,49 @@ type Agent struct {
 	RawContent  []byte
 }
 
-// CoreBundle holds the neutral core skills, agents, and preset template.
+// TemplateFile represents a non-adapter project file embedded in a preset or module.
+type TemplateFile struct {
+	Path    string // slash-separated relative path from repo root
+	Content []byte
+	Managed bool
+}
+
+// CoreBundle holds the neutral core skills, agents, preset template, and attached module assets.
 type CoreBundle struct {
 	Preset   string
+	Modules  []string
 	AgentsMD []byte
 	Skills   []Skill
 	Agents   []Agent
+	Files    []TemplateFile
 }
 
-// AvailablePresets returns the list of embedded preset names.
+// AvailablePresets returns the sorted list of embedded preset names.
 func AvailablePresets() []string {
-	return []string{"ai-overlay"}
+	return listSubdirs("presets")
 }
 
-// LoadBundle loads the neutral core skills/agents and the selected preset template.
-func LoadBundle(preset string) (CoreBundle, error) {
-	if preset != "ai-overlay" {
+// AvailableModules returns the sorted list of embedded attachable module names.
+func AvailableModules() []string {
+	return listSubdirs("modules")
+}
+
+// NormalizeModuleName canonicalizes a module name (lowercase, trimmed, optional leading '+' stripped).
+func NormalizeModuleName(name string) string {
+	n := strings.ToLower(strings.TrimSpace(name))
+	return strings.TrimPrefix(n, "+")
+}
+
+// LoadBundle loads the neutral core skills/agents, the selected preset, and any attached modules.
+func LoadBundle(preset string, modules ...string) (CoreBundle, error) {
+	preset = strings.ToLower(strings.TrimSpace(preset))
+	if !containsString(AvailablePresets(), preset) {
 		return CoreBundle{}, fmt.Errorf("unknown preset %q (available: %s)", preset, strings.Join(AvailablePresets(), ", "))
+	}
+
+	normalizedModules, err := normalizeAndValidateModules(modules)
+	if err != nil {
+		return CoreBundle{}, err
 	}
 
 	agentsMD, err := FS.ReadFile(path.Join("presets", preset, "AGENTS.md"))
@@ -51,91 +78,238 @@ func LoadBundle(preset string) (CoreBundle, error) {
 		return CoreBundle{}, fmt.Errorf("read preset AGENTS.md: %w", err)
 	}
 
-	skills, err := loadSkills()
-	if err != nil {
+	skillMap := map[string]Skill{}
+	agentMap := map[string]Agent{}
+	fileMap := map[string]TemplateFile{}
+
+	if err := mergeSkillsFromDir("core/skills", skillMap); err != nil {
+		return CoreBundle{}, err
+	}
+	if err := mergeAgentsFromDir("core/agents", agentMap); err != nil {
 		return CoreBundle{}, err
 	}
 
-	agents, err := loadAgents()
-	if err != nil {
+	presetRoot := path.Join("presets", preset)
+	if err := mergeLayer(presetRoot, skillMap, agentMap, fileMap); err != nil {
 		return CoreBundle{}, err
+	}
+
+	for _, mod := range normalizedModules {
+		modRoot := path.Join("modules", mod)
+		if err := mergeLayer(modRoot, skillMap, agentMap, fileMap); err != nil {
+			return CoreBundle{}, err
+		}
+		presetOverride := path.Join(modRoot, "presets", preset)
+		if dirExists(presetOverride) {
+			if err := mergeLayer(presetOverride, skillMap, agentMap, fileMap); err != nil {
+				return CoreBundle{}, err
+			}
+		} else if defaultOverride := path.Join(modRoot, "presets", "default"); dirExists(defaultOverride) {
+			if err := mergeLayer(defaultOverride, skillMap, agentMap, fileMap); err != nil {
+				return CoreBundle{}, err
+			}
+		}
 	}
 
 	return CoreBundle{
 		Preset:   preset,
+		Modules:  normalizedModules,
 		AgentsMD: agentsMD,
-		Skills:   skills,
-		Agents:   agents,
+		Skills:   sortedSkills(skillMap),
+		Agents:   sortedAgents(agentMap),
+		Files:    sortedFiles(fileMap),
 	}, nil
 }
 
-func loadSkills() ([]Skill, error) {
-	entries, err := fs.ReadDir(FS, "core/skills")
+func normalizeAndValidateModules(modules []string) ([]string, error) {
+	available := AvailableModules()
+	seen := map[string]bool{}
+	result := make([]string, 0, len(modules))
+
+	for _, raw := range modules {
+		mod := NormalizeModuleName(raw)
+		if mod == "" {
+			continue
+		}
+		if !containsString(available, mod) {
+			return nil, fmt.Errorf("unknown module %q (available: %s)", raw, strings.Join(available, ", "))
+		}
+		if !seen[mod] {
+			seen[mod] = true
+			result = append(result, mod)
+		}
+	}
+	sort.Strings(result)
+	return result, nil
+}
+
+func mergeLayer(root string, skillMap map[string]Skill, agentMap map[string]Agent, fileMap map[string]TemplateFile) error {
+	if err := mergeSkillsFromDir(path.Join(root, "skills"), skillMap); err != nil {
+		return err
+	}
+	if err := mergeAgentsFromDir(path.Join(root, "agents"), agentMap); err != nil {
+		return err
+	}
+	if err := mergeFilesFromDir(path.Join(root, "files"), false, fileMap); err != nil {
+		return err
+	}
+	if err := mergeFilesFromDir(path.Join(root, "managed"), true, fileMap); err != nil {
+		return err
+	}
+	return nil
+}
+
+func mergeSkillsFromDir(dir string, dst map[string]Skill) error {
+	entries, err := fs.ReadDir(FS, dir)
 	if err != nil {
-		return nil, fmt.Errorf("read core/skills: %w", err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", dir, err)
 	}
 
-	var skills []Skill
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		skillPath := path.Join("core/skills", entry.Name(), "SKILL.md")
+		skillPath := path.Join(dir, entry.Name(), "SKILL.md")
 		raw, err := FS.ReadFile(skillPath)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", skillPath, err)
+			return fmt.Errorf("read %s: %w", skillPath, err)
 		}
 		meta, _ := parseFrontmatter(string(raw))
 		name := meta["name"]
 		if name == "" {
 			name = entry.Name()
 		}
-		skills = append(skills, Skill{
+		dst[name] = Skill{
 			Name:        name,
 			Description: meta["description"],
 			RawContent:  raw,
-		})
+		}
 	}
-
-	sort.Slice(skills, func(i, j int) bool {
-		return skills[i].Name < skills[j].Name
-	})
-	return skills, nil
+	return nil
 }
 
-func loadAgents() ([]Agent, error) {
-	entries, err := fs.ReadDir(FS, "core/agents")
+func mergeAgentsFromDir(dir string, dst map[string]Agent) error {
+	entries, err := fs.ReadDir(FS, dir)
 	if err != nil {
-		return nil, fmt.Errorf("read core/agents: %w", err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", dir, err)
 	}
 
-	var agents []Agent
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
 			continue
 		}
-		agentPath := path.Join("core/agents", entry.Name())
+		agentPath := path.Join(dir, entry.Name())
 		raw, err := FS.ReadFile(agentPath)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", agentPath, err)
+			return fmt.Errorf("read %s: %w", agentPath, err)
 		}
 		meta, body := parseFrontmatter(string(raw))
 		name := meta["name"]
 		if name == "" {
 			name = strings.TrimSuffix(entry.Name(), ".md")
 		}
-		agents = append(agents, Agent{
+		dst[name] = Agent{
 			Name:        name,
 			Description: meta["description"],
 			Body:        body,
 			RawContent:  raw,
-		})
+		}
+	}
+	return nil
+}
+
+func mergeFilesFromDir(dir string, managed bool, dst map[string]TemplateFile) error {
+	if !dirExists(dir) {
+		return nil
 	}
 
-	sort.Slice(agents, func(i, j int) bool {
-		return agents[i].Name < agents[j].Name
+	return fs.WalkDir(FS, dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		raw, err := FS.ReadFile(p)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", p, err)
+		}
+		rel := strings.TrimPrefix(p, dir+"/")
+		dst[rel] = TemplateFile{
+			Path:    rel,
+			Content: raw,
+			Managed: managed,
+		}
+		return nil
 	})
-	return agents, nil
+}
+
+func listSubdirs(root string) []string {
+	entries, err := fs.ReadDir(FS, root)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func dirExists(p string) bool {
+	info, err := fs.Stat(FS, p)
+	return err == nil && info.IsDir()
+}
+
+func containsString(list []string, target string) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedSkills(m map[string]Skill) []Skill {
+	out := make([]Skill, 0, len(m))
+	for _, s := range m {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+func sortedAgents(m map[string]Agent) []Agent {
+	out := make([]Agent, 0, len(m))
+	for _, a := range m {
+		out = append(out, a)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+func sortedFiles(m map[string]TemplateFile) []TemplateFile {
+	out := make([]TemplateFile, 0, len(m))
+	for _, f := range m {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Path < out[j].Path
+	})
+	return out
 }
 
 // parseFrontmatter extracts simple key: value pairs from leading YAML frontmatter.

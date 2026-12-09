@@ -25,6 +25,7 @@ type Manifest struct {
 	SchemaVersion int                  `json:"schemaVersion"`
 	QakitVersion  string               `json:"qakitVersion"`
 	Preset        string               `json:"preset"`
+	Modules       []string             `json:"modules,omitempty"`
 	Adapters      []string             `json:"adapters"`
 	Files         map[string]FileEntry `json:"files"`
 }
