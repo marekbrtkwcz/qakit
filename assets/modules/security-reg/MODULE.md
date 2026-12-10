@@ -1,6 +1,6 @@
 ---
 name: security-reg
-description: Security regression standards (BOLA/IDOR, BFLA, Mass Assignment, headers/cookies) with a target allowlist kill switch.
+description: Security regression standards (BOLA/IDOR, BFLA, Mass Assignment, CORS, JWT, SSRF, Rate Limiting, headers/cookies, secret scan) with a target allowlist kill switch.
 presets: ai-overlay, api-only, go-api, web-e2e
 ---
 

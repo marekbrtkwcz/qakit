@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
@@ -34,6 +35,7 @@ type FileResult struct {
 type InitOptions struct {
 	Dir      string
 	Preset   string
+	Overlay  string
 	Adapters []string
 	// Modules to attach. nil inherits modules from an existing .qakit.json;
 	// a non-nil (possibly empty) slice replaces them explicitly.
@@ -48,6 +50,7 @@ type InitOptions struct {
 type InitResult struct {
 	Dir       string       `json:"dir"`
 	Preset    string       `json:"preset"`
+	Overlay   string       `json:"overlay,omitempty"`
 	Modules   []string     `json:"modules,omitempty"`
 	Adapters  []string     `json:"adapters"`
 	DryRun    bool         `json:"dry_run"`
@@ -96,9 +99,17 @@ func Init(opts InitOptions) (InitResult, error) {
 		modules = prev.Modules
 	}
 
+	overlay := strings.TrimSpace(opts.Overlay)
+	if strings.EqualFold(overlay, "none") {
+		overlay = ""
+	} else if overlay == "" && prev != nil {
+		overlay = prev.Overlay
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       preset,
+		Overlay:      overlay,
 		Modules:      modules,
 		Adapters:     adapters,
 		DryRun:       opts.DryRun,
@@ -114,6 +125,7 @@ func Init(opts InitOptions) (InitResult, error) {
 	return InitResult{
 		Dir:       opts.Dir,
 		Preset:    preset,
+		Overlay:   overlay,
 		Modules:   out.Modules,
 		Adapters:  out.Adapters,
 		DryRun:    opts.DryRun,

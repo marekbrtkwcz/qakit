@@ -63,6 +63,7 @@ func Add(opts AddOptions) (AddResult, error) {
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
+		Overlay:      prev.Overlay,
 		Modules:      combined,
 		Adapters:     prev.Adapters,
 		DryRun:       opts.DryRun,

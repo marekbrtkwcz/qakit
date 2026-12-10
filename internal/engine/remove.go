@@ -78,6 +78,7 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 	out, err := reconcile(reconcileInput{
 		Dir:               opts.Dir,
 		Preset:            prev.Preset,
+		Overlay:           prev.Overlay,
 		Modules:           remaining,
 		Adapters:          prev.Adapters,
 		DryRun:            opts.DryRun,

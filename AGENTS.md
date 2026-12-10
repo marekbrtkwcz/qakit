@@ -28,4 +28,4 @@
 - **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
 
 ## 5. Known Legacy Exceptions
-- External team overlays are scheduled for `v0.4+` (see `docs/ROADMAP.md`).
+- *(None — external team overlays and custom `verify.gates` are supported as of `v0.5.0`.)*

@@ -12,9 +12,10 @@ flowchart LR
     V044["v0.4.4 ✅<br/>batch JSON-RPC, wersje w doctorze,<br/>podpisy + arm64, dedup refactor"]
     V045["v0.4.5 ✅<br/>moduł hooks, qakit verify,<br/>sondy BOLA/BFLA/MA"]
     V048["v0.4.6–0.4.12 ✅<br/>uczciwe bramki, poprawki MCP,<br/>Job Object, szczelny hook k6"]
-    V05["v0.5+<br/>Nowe kartridże<br/>+ overlaye zespołowe"]
+    V05["v0.5.0 ✅<br/>6 skilli, Biome, WCAG 2.2,<br/>verify.gates, --overlay, git-hooks"]
+    V05X["v0.5.x+<br/>Nowe kartridże domenowe<br/>(vitest, pact, llm-evals)"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V05X
 ```
 
 ---
@@ -65,12 +66,19 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.1.0",
+  "qakitVersion": "0.5.0",
   "preset": "ai-overlay",
-  "adapters": ["agy", "claude", "codex", "gemini", "vibe"],
+  "overlay": "https://github.com/acme/qa-overlay.git#main",
+  "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
+  "verify": {
+    "gates": [
+      { "name": "vet", "command": ["go", "vet", "./..."] },
+      { "name": "tests", "command": ["go", "test", "-count=1", "./..."] }
+    ]
+  },
   "files": {
     "AGENTS.md": { "sha256": "...", "managed": false },
-    "CLAUDE.md": { "sha256": "...", "managed": true }
+    "CLAUDE.md": { "sha256": "...", "managed": false }
   }
 }
 ```
@@ -195,7 +203,20 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
+### Wydanie `v0.5.0` — Rozbudowa istniejących skilli, Biome, WCAG 2.2 AA i sond OWASP ✅ *(zrealizowane)*
+* [x] **`web-e2e`:** `tests/auth.setup.ts` (`storageState` przez API), fixture `src/fixtures/test.ts` (zero `pageerror` i `5xx` w tle), `video: "retain-on-failure"`, Biome (`npm run lint`) w scaffoldzie, CI, hookach i `qakit verify`.
+* [x] **`api-only`:** RFC 7807 `ProblemDetailsSchema`, `scripts/openapi-drift.ts` (`npm run openapi:check`), reguły idempotencji i współbieżności (`Idempotency-Key`, `ETag`/`If-Match`), Biome.
+* [x] **`perf-k6`:** `setup()`/`teardown()`, checki biznesowe w `check()`, eksport metryk `handleSummary` + `scripts/check-baseline.mjs` (`npm run baseline:check`), Biome.
+* [x] **`go-api`:** `t.Context()` + jawny timeout klienta HTTP, `testing.F` (fuzz) + `testing.B` (benchmark), automatyczny `golangci-lint` w `qakit verify` gdy obecny `.golangci.yml`.
+* [x] **`security-reg`:** CORS (refleksja `Origin` + credentials), statyczny skan sekretów w testach, opcjonalne sondy JWT `alg:none`, SSRF i Rate Limiting (`429`).
+* [x] **`ux-wcag`:** upgrade do WCAG 2.2 AA (`wcag22aa`), test reflow przy `320px` (WCAG 1.4.10) oraz `forcedColors: "active"`.
+* [x] **Konfigurowalne bramki `verify.gates` w `.qakit.json`:** `qakit verify` i hook `Stop` dla `ai-overlay` obsługują własne komendy bramek projektu (dogfooding w samym repo `qakit`).
+* [x] **Zewnętrzny overlay zespołowy (`--overlay <path-or-git>`):** nakładanie firmowych `skills/`, `agents/`, `files/` i `managed/` ponad wbudowany `core/` (ścieżka lokalna lub repo Git z `#ref`), pełny `sync` z SHA-256.
+* [x] **Moduł `+git-hooks`:** niezależne od IDE/CLI hooki `.githooks/pre-commit` (skan sekretów + `qakit status`) i `.githooks/pre-push` (`qakit verify`) z automatycznym `0755` i zakazem `--no-verify`.
+
+---
+
+### Faza 5: `v0.5.x+` — Kolejne stosy domenowe
 * [ ] **Nowe kartridże domenowe:** ~~Web API w Go (`go-api` ✅ v0.4)~~, Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
 * [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).
-* [ ] **Zewnętrzny overlay firmowy:** opcjonalne ładowanie dodatkowych skilli/presetów z prywatnego repo Git zespołu ponad wbudowany `core/`.
+* [x] **Zewnętrzny overlay firmowy:** ładowanie dodatkowych skilli/ról/plików z lokalnego katalogu lub prywatnego repo Git zespołu (`--overlay <path-or-git>`).

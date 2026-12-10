@@ -20,6 +20,7 @@ const DefaultQakitVersion = "dev"
 type reconcileInput struct {
 	Dir          string
 	Preset       string
+	Overlay      string
 	Modules      []string
 	Adapters     []string
 	DryRun       bool
@@ -67,7 +68,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule)
+	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay)
 	if err != nil {
 		return reconcileOutput{}, err
 	}
@@ -83,12 +84,18 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
+	var prevVerify *manifest.VerifyConfig
+	if in.Prev != nil {
+		prevVerify = in.Prev.Verify
+	}
 	next := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,
 		QakitVersion:  in.QakitVersion,
 		Preset:        in.Preset,
+		Overlay:       in.Overlay,
 		Modules:       modules,
 		Adapters:      adapterNames,
+		Verify:        prevVerify,
 		Files:         map[string]manifest.FileEntry{},
 	}
 
@@ -195,7 +202,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 			if err := os.MkdirAll(filepath.Dir(w.fullPath), 0o755); err != nil {
 				return reconcileOutput{}, fmt.Errorf("mkdir for %s: %w", w.relPath, err)
 			}
-			if err := manifest.WriteFileAtomic(w.fullPath, w.content, 0o644); err != nil {
+			if err := manifest.WriteFileAtomic(w.fullPath, w.content, fileModeForPath(w.relPath)); err != nil {
 				return reconcileOutput{}, fmt.Errorf("write %s: %w", w.relPath, err)
 			}
 		}
@@ -217,6 +224,15 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		Conflicts: conflicts,
 		Warnings:  warnings,
 	}, nil
+}
+
+// fileModeForPath returns executable permissions (0o755) for managed shell
+// scripts and Git hooks, and 0o644 for all other files.
+func fileModeForPath(relPath string) os.FileMode {
+	if strings.HasPrefix(relPath, ".githooks/") || strings.HasSuffix(relPath, ".sh") {
+		return 0o755
+	}
+	return 0o644
 }
 
 // isOverlayPath reports whether a repository-owned path is a client context

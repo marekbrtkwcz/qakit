@@ -8,7 +8,9 @@
 - **Layers:** `src/api/` (typed HTTP client) -> `src/schemas/` (Zod contracts) -> `tests/` (API & contract tests).
 
 ## 2. Verification Commands (Quality Gates)
+- **Lint (Biome):** `npm run lint`
 - **Typecheck:** `npm run typecheck`
+- **OpenAPI drift check (optional):** `npm run openapi:check`
 - **Test (single run):** `npm test`
 - **Test (green twice in a row):** `npm test && npm test`
 - **Runtime:** Node.js 23.6+ (native TypeScript type stripping for `node --test`).
@@ -17,8 +19,8 @@
 - Keep API keys and tokens in `.env` (gitignored). Never print raw tokens or cookies in assertion failures.
 
 ## 4. Architecture Conventions
-- Validate every response contract with Zod schemas in `src/schemas/`.
-- Keep tests independent and idempotent; clean up created resources in lifecycle hooks (`afterEach`).
+- Validate every `2xx` response AND `4xx` error contract (RFC 7807 `ProblemDetailsSchema`) with Zod schemas in `src/schemas/`.
+- Keep tests independent and idempotent (`Idempotency-Key`, `ETag`/`If-Match` -> `409`/`412`); clean up created resources in lifecycle hooks (`afterEach`).
 
 ## 5. Known Legacy Exceptions
 - *(Document intentional exceptions here.)*

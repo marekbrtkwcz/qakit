@@ -6,6 +6,20 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.5.0] — Deeper domain skills, Biome linting, WCAG 2.2 AA, and expanded security probes
+
+### Added
+- `web-e2e` (`qa-web-e2e`): API `storageState` auth setup (`tests/auth.setup.ts`, `.auth/` gitignored), extended Playwright fixture (`src/fixtures/test.ts`) failing on uncaught `pageerror` and unexpected HTTP `5xx`, `video: "retain-on-failure"`, Biome linting (`biome.json`, `npm run lint`), and 3rd-party network stubbing rules.
+- `api-only` (`qa-api-testing`): RFC 7807 `ProblemDetailsSchema` (`src/schemas/error.schema.ts`), lightweight OpenAPI path-drift checker (`scripts/openapi-drift.ts`, `npm run openapi:check`), idempotency/concurrency (`Idempotency-Key`, `ETag`/`If-Match`) rules, and Biome linting (`biome.json`, `npm run lint`).
+- `perf-k6` (`qa-perf-k6`): `setup()`/`teardown()` data budget pattern, business payload assertions in `check()`, `handleSummary` JSON metrics export (`k6-summary.json`) with CI baseline regression checker (`scripts/check-baseline.mjs`, `npm run baseline:check`), and Biome linting.
+- `go-api` (`qa-go-api`): `t.Context()` + explicit `http.Client.Timeout` in starter tests, `FuzzHealthResponseDecode` (`testing.F`) and `BenchmarkHealthEndpoint` (`testing.B`), plus automatic `golangci-lint run ./...` gate in `qakit verify` when `.golangci.yml` and `golangci-lint` are present.
+- `security-reg` (`qa-security-reg`): CORS reflection check (`Origin` + `Access-Control-Allow-Credentials`), deterministic secret-pattern hygiene test over test files, and configurable probes for JWT `alg:none` (`QAKIT_SEC_JWT_URL`), SSRF (`QAKIT_SEC_SSRF_URL`), and Rate Limiting (`QAKIT_SEC_RATELIMIT_URL`). Also fixed `https:` protocol validation in `web-e2e` security spec.
+- `ux-wcag` (`qa-ux-wcag`): upgraded to WCAG 2.2 AA (`wcag22aa`), added 320px viewport reflow test (WCAG 1.4.10) and `forcedColors: "active"` high-contrast axe test, plus target size (`24x24` px) and Focus Not Obscured constraints.
+- `qakit verify`, `ci-pipeline`, and `hooks`: added `npm run lint` (Biome) ahead of `typecheck` for `web-e2e`, `api-only`, and `perf-k6`.
+- Configurable `verify.gates` in `.qakit.json`: repositories (including `ai-overlay` and custom stacks) can declare `"verify": { "gates": [{ "name": "...", "command": [...] }] }` executed by both `qakit verify` and the `ai-overlay` Stop hook, preserved across `sync`/`add`/`remove`.
+- External team overlay (`--overlay <path-or-git>` on `qakit init` and `qakit_init` MCP tool): layers team `skills/`, `agents/`, `files/`, and `managed/` from a local directory or Git URL (`#ref` supported) on top of built-in `core/`, tracked in `.qakit.json` with SHA-256 (`--overlay none` clears it).
+- New `git-hooks` module (`qakit add git-hooks`): client-agnostic `.githooks/pre-commit` (secret scan + `qakit status`) and `.githooks/pre-push` (`qakit verify`) with executable permissions (`0755`) and `qa-git-hooks` skill forbidding `--no-verify`.
+
 ## [0.4.12] — CI-gated release fix, race-free verify tree kill, and shell-aware k6 kill switch
 
 ### Fixed

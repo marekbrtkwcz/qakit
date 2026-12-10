@@ -28,6 +28,7 @@ if [ -n "$SIG" ] && [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$SIG" 
   exit 0
 fi
 fail() { echo "qakit gates FAILED: $1" >&2; exit 2; }
+npm run lint || fail "npm run lint"
 npm run typecheck || fail "npm run typecheck"
 npm test || fail "npm test"
 if [ -n "$SIG" ]; then mkdir -p "$STATE_DIR" && printf '%s' "$SIG" > "$STATE"; fi

@@ -77,7 +77,7 @@ jobs:
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset ai-overlay --adapters all --dir "$TMPDIR" --plain
-          ./qakit add mcp-config ci-pipeline hooks --dir "$TMPDIR" --plain
+          ./qakit add mcp-config ci-pipeline hooks git-hooks --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
           # ci-pipeline pins qakit to the manifest's qakitVersion; ensure that
           # value is a valid released version shape (vX.Y.Z).
@@ -87,7 +87,7 @@ jobs:
             *) echo "ci-pipeline pin would not resolve to a release: $VERSION"; exit 1 ;;
           esac
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
-          bash -n "$TMPDIR/.claude/hooks/block-heavy-k6.sh" "$TMPDIR/.claude/hooks/qa-gates.sh"
+          bash -n "$TMPDIR/.claude/hooks/block-heavy-k6.sh" "$TMPDIR/.claude/hooks/qa-gates.sh" "$TMPDIR/.githooks/pre-commit" "$TMPDIR/.githooks/pre-push"
           # The Stop-hook state file is local runtime data and must be gitignored.
           grep -q '.qa-gates-state' "$TMPDIR/.claude/hooks/.gitignore"
           # The kill switch is an allowlist: only 'npm run smoke' / smoke k6
@@ -133,7 +133,7 @@ jobs:
           ./qakit add ux-wcag security-reg ci-pipeline mcp-config --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
 
       - name: Verify api-only + security-reg + ci-pipeline + hooks
         run: |
@@ -147,7 +147,7 @@ jobs:
             | bash "$TMPDIR/.claude/hooks/qa-gates.sh" 2>&1 | grep -q "allowing stop"
           # Opt-out must skip without running any gates.
           QAKIT_HOOK_GATES=0 bash "$TMPDIR/.claude/hooks/qa-gates.sh" < /dev/null 2>&1 | grep -q "skipped"
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
           # The skip signature keys on content, not file names: with a matching
           # state file the hook skips; a content-only edit must re-run the gates.
           git init -q "$TMPDIR"
@@ -264,7 +264,7 @@ jobs:
           ./qakit init --preset perf-k6 --adapters all --dir "$TMPDIR" --plain
           ./qakit add ci-pipeline --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/k6/data/users.json"
 
       - name: Verify go-api + security-reg + ci-pipeline
@@ -358,7 +358,7 @@ jobs:
           echo "SCAFFOLD=$TMPDIR" >> "$GITHUB_ENV"
           ./qakit init --preset web-e2e --adapters all --dir "$TMPDIR" --plain
           ./qakit add ux-wcag security-reg --dir "$TMPDIR" --plain
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
 
       - name: Run Playwright tests against a fixture app
         working-directory: ${{ env.SCAFFOLD }}
@@ -434,7 +434,7 @@ jobs:
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset perf-k6 --adapters all --dir "$TMPDIR" --plain
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
           cat > "$TMPDIR/fixture-server.cjs" << 'EOF'
           const http = require("node:http");
           const srv = http.createServer((req, res) => {

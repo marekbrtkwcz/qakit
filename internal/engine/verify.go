@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -38,20 +39,26 @@ type GateCommand struct {
 // can substitute deterministic commands.
 var presetGates = defaultPresetGates
 
+// lookPath resolves a binary on PATH; overridable in tests.
+var lookPath = exec.LookPath
+
 func defaultPresetGates(preset string) []GateCommand {
 	switch preset {
 	case "api-only":
 		return []GateCommand{
+			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
 			{Name: "tests", Command: []string{"npm", "test"}},
 		}
 	case "web-e2e":
 		return []GateCommand{
+			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
 			{Name: "tests", Command: []string{"npx", "playwright", "test"}},
 		}
 	case "perf-k6":
 		return []GateCommand{
+			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
 			{Name: "smoke", Command: []string{"npm", "run", "smoke"}},
 		}
@@ -66,6 +73,51 @@ func defaultPresetGates(preset string) []GateCommand {
 		// ai-overlay ships skills and roles only; there are no code gates to run.
 		return nil
 	}
+}
+
+// resolveManifestGates prefers explicit verify.gates configured in .qakit.json
+// and falls back to the active preset's default gates.
+func resolveManifestGates(m manifest.Manifest, dir string) []GateCommand {
+	if m.Verify != nil && len(m.Verify.Gates) > 0 {
+		out := make([]GateCommand, 0, len(m.Verify.Gates))
+		for _, g := range m.Verify.Gates {
+			out = append(out, GateCommand{
+				Name:    g.Name,
+				Command: g.Command,
+			})
+		}
+		return out
+	}
+	return resolvePresetGates(strings.ToLower(strings.TrimSpace(m.Preset)), dir)
+}
+
+// resolvePresetGates returns the preset's gates for dir, appending optional
+// repo-configured gates such as golangci-lint when .golangci.yml and the binary
+// are both present.
+func resolvePresetGates(preset, dir string) []GateCommand {
+	gates := presetGates(preset)
+	if preset == "go-api" && len(gates) > 0 && hasGolangCILint(dir) {
+		out := make([]GateCommand, 0, len(gates)+1)
+		out = append(out, gates...)
+		out = append(out, GateCommand{Name: "lint", Command: []string{"golangci-lint", "run", "./..."}})
+		return out
+	}
+	return gates
+}
+
+func hasGolangCILint(dir string) bool {
+	hasConfig := false
+	for _, name := range []string{".golangci.yml", ".golangci.yaml"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			hasConfig = true
+			break
+		}
+	}
+	if !hasConfig {
+		return false
+	}
+	_, err := lookPath("golangci-lint")
+	return err == nil
 }
 
 // VerifyOptions configures the verify workflow.
@@ -110,7 +162,7 @@ func Verify(opts VerifyOptions) (VerifyResult, error) {
 		return VerifyResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	gates := presetGates(strings.ToLower(strings.TrimSpace(prev.Preset)))
+	gates := resolveManifestGates(prev, opts.Dir)
 	res := VerifyResult{
 		Dir:     opts.Dir,
 		Preset:  prev.Preset,

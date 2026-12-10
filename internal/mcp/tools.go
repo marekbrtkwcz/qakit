@@ -107,6 +107,10 @@ func (s *Server) listTools() []Tool {
 						"enum":        presets,
 						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json (default ai-overlay).", strings.Join(presets, ", ")),
 					},
+					"overlay": map[string]any{
+						"type":        "string",
+						"description": "Optional external team overlay directory path or Git URL (pass 'none' to clear).",
+					},
 					"adapters": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
@@ -279,6 +283,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 		var args struct {
 			Dir      string   `json:"dir"`
 			Preset   string   `json:"preset"`
+			Overlay  string   `json:"overlay"`
 			Adapters []string `json:"adapters"`
 			Modules  []string `json:"modules"`
 			GoModule string   `json:"go_module"`
@@ -293,6 +298,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 		res, err := engine.Init(engine.InitOptions{
 			Dir:          args.Dir,
 			Preset:       args.Preset,
+			Overlay:      args.Overlay,
 			Modules:      args.Modules,
 			Adapters:     args.Adapters,
 			DryRun:       args.DryRun,

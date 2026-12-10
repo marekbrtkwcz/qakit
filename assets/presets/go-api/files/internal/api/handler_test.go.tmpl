@@ -1,11 +1,13 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"{{goModule}}/internal/api"
 )
@@ -43,9 +45,11 @@ func TestHealthEndpointContract(t *testing.T) {
 	}
 
 	client := srv.Client()
+	client.Timeout = 5 * time.Second
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req, err := http.NewRequest(tc.method, srv.URL+tc.path, nil)
+			req, err := http.NewRequestWithContext(t.Context(), tc.method, srv.URL+tc.path, nil)
 			if err != nil {
 				t.Fatalf("build request: %v", err)
 			}
@@ -79,5 +83,37 @@ func TestHealthEndpointContract(t *testing.T) {
 				t.Errorf("status field = %q, want %q", body.Status, "ok")
 			}
 		})
+	}
+}
+
+// FuzzHealthResponseDecode exercises strict JSON decoding against arbitrary
+// payloads (run with `go test -fuzz=FuzzHealthResponseDecode ./internal/api`).
+func FuzzHealthResponseDecode(f *testing.F) {
+	f.Add([]byte(`{"status":"ok"}`))
+	f.Add([]byte(`{"status":"ok","extra":true}`))
+	f.Add([]byte(`{}`))
+	f.Add([]byte(`not-json`))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var body api.HealthResponse
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		_ = dec.Decode(&body) // Must never panic on malformed input.
+	})
+}
+
+// BenchmarkHealthEndpoint measures handler throughput and allocations in-process
+// (run with `go test -bench=. -benchmem ./internal/api`).
+func BenchmarkHealthEndpoint(b *testing.B) {
+	mux := api.NewMux()
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			b.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
 	}
 }

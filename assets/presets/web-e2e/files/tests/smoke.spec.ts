@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../src/fixtures/test.js";
 import { HomePage } from "../src/pages/HomePage.js";
 
 test.describe("Smoke", () => {

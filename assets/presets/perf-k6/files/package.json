@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
-    "smoke": "k6 run -e PROFILE=smoke k6/scenarios/checkout.ts"
+    "smoke": "k6 run -e PROFILE=smoke k6/scenarios/checkout.ts",
+    "baseline:check": "node scripts/check-baseline.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.4.12",
     "@types/k6": "^1.0.0",
     "typescript": "^7.0.2"
   }

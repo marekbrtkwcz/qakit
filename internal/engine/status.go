@@ -71,7 +71,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "")
+	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay)
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -125,13 +125,24 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	return res, nil
 }
 
-// renderPlannedFilesForDir loads the preset and module bundle, resolves adapters,
-// substitutes project/module placeholders in starter files, deduplicates shared paths,
-// and returns sorted target paths. All content is normalized to LF.
-func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
+// renderPlannedFilesForDir loads the preset and module bundle (plus optional
+// external team overlay), resolves adapters, substitutes project/module
+// placeholders in starter files, deduplicates shared paths, and returns sorted
+// target paths. All content is normalized to LF.
+func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
 		return nil, nil, nil, nil, err
+	}
+	if overlay != "" {
+		overlayDir, cleanup, err := resolveOverlayDir(dir, overlay)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		defer cleanup()
+		if err := assets.ApplyOverlayDir(&bundle, overlayDir); err != nil {
+			return nil, nil, nil, nil, err
+		}
 	}
 
 	adapters, err := adapter.Resolve(requestedAdapters)
