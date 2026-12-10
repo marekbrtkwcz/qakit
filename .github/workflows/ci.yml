@@ -88,6 +88,8 @@ jobs:
           esac
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
           bash -n "$TMPDIR/.claude/hooks/block-heavy-k6.sh" "$TMPDIR/.claude/hooks/qa-gates.sh"
+          # The Stop-hook state file is local runtime data and must be gitignored.
+          grep -q '.qa-gates-state' "$TMPDIR/.claude/hooks/.gitignore"
           # The kill switch must block heavy profiles in every encoding, heavy
           # CLI flags, and self-authorization via an inline QAKIT_HEAVY_OK.
           for PAYLOAD in \
@@ -131,6 +133,19 @@ jobs:
           # Opt-out must skip without running any gates.
           QAKIT_HOOK_GATES=0 bash "$TMPDIR/.claude/hooks/qa-gates.sh" < /dev/null 2>&1 | grep -q "skipped"
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          # The skip signature keys on content, not file names: with a matching
+          # state file the hook skips; a content-only edit must re-run the gates.
+          git init -q "$TMPDIR"
+          git -C "$TMPDIR" add -A
+          git -C "$TMPDIR" -c user.email=ci@local -c user.name=ci commit -qm init
+          (cd "$TMPDIR" && SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null; git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null | while IFS= read -r f; do printf '%s\n' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)" \
+            && mkdir -p .claude/hooks && printf '%s' "$SIG" > .claude/hooks/.qa-gates-state \
+            && printf '%s' '{}' | CLAUDE_PROJECT_DIR="$TMPDIR" bash .claude/hooks/qa-gates.sh 2>&1 | grep -q "unchanged since the last green run")
+          echo "// touched" >> "$TMPDIR/tests/health.api.test.ts"
+          if (cd "$TMPDIR" && printf '%s' '{}' | CLAUDE_PROJECT_DIR="$TMPDIR" bash .claude/hooks/qa-gates.sh >/dev/null 2>&1); then
+            echo "stop hook wrongly skipped gates after a content-only edit"
+            exit 1
+          fi
           node -e '
             const http = require("node:http");
             const { spawn } = require("node:child_process");
@@ -197,6 +212,20 @@ jobs:
               }, false);
               const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871", QAKIT_SEC_ALLOWLIST: "http://127.0.0.1:3987" }, true);
               const skipped = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871" }, true);
+              // GitHub Actions renders unset repository variables as empty strings;
+              // the suite must skip cleanly on them (no JSON.parse("") SyntaxError).
+              const emptyVars = await run("node", ["--test", "tests/security-regression.test.ts"], {
+                API_BASE_URL: base,
+                QAKIT_SEC_ALLOWLIST: base,
+                QAKIT_SEC_TOKEN: "",
+                QAKIT_SEC_CONTROL_URL: "",
+                QAKIT_SEC_BOLA_URL: "",
+                QAKIT_SEC_BFLA_URL: "",
+                QAKIT_SEC_BFLA_METHOD: "",
+                QAKIT_SEC_MA_URL: "",
+                QAKIT_SEC_MA_FIELDS: "",
+                QAKIT_SEC_HEADERS: "",
+              }, true);
               srv.close();
               if (ok.code !== 0) process.exit(ok.code || 1);
               if (blocked.code === 0 || !blocked.out.includes("KILL SWITCH")) {
@@ -205,6 +234,10 @@ jobs:
               }
               if (skipped.code !== 0 || !skipped.out.includes("Security regression tests skipped")) {
                 console.error("Expected security suite to skip without explicit allowlist, got:", skipped.out);
+                process.exit(1);
+              }
+              if (emptyVars.code !== 0 || emptyVars.out.includes("SyntaxError")) {
+                console.error("Expected probes to skip cleanly on empty-string vars, got:", emptyVars.out);
                 process.exit(1);
               }
             });
@@ -344,6 +377,23 @@ jobs:
           SRV_PID=$!
           trap 'kill $SRV_PID' EXIT
           npx playwright test --repeat-each=2 --fail-on-flaky-tests
+
+      - name: Security spec skips cleanly on empty-string vars
+        working-directory: ${{ env.SCAFFOLD }}
+        env:
+          BASE_URL: http://127.0.0.1:39887
+          # GitHub Actions renders unset repository variables as empty strings;
+          # the suite must skip cleanly on them (no JSON.parse("") SyntaxError).
+          QAKIT_SEC_ALLOWLIST: ""
+          QAKIT_SEC_TOKEN: ""
+          QAKIT_SEC_CONTROL_URL: ""
+          QAKIT_SEC_BOLA_URL: ""
+          QAKIT_SEC_BFLA_URL: ""
+          QAKIT_SEC_BFLA_METHOD: ""
+          QAKIT_SEC_MA_URL: ""
+          QAKIT_SEC_MA_FIELDS: ""
+          QAKIT_SEC_HEADERS: ""
+        run: npx playwright test --grep "Security"
 
   k6-runtime:
     name: k6 runtime (perf-k6 scaffold)

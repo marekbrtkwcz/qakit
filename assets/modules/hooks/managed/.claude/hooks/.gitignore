@@ -1,0 +1,2 @@
+# qakit Stop-hook state (signature of the last green gate run) is local runtime data.
+.qa-gates-state

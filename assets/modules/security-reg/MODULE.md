@@ -24,7 +24,9 @@ never guess application internals:
 - `QAKIT_SEC_TOKEN` (required for every probe) — the authenticated identity
   under test, sent as `Authorization: Bearer <token>` unless `QAKIT_SEC_HEADERS`
   already carries an Authorization header. Without it the probes skip: a denial
-  without an identity proves nothing.
+  without an identity proves nothing. In CI configure it as an Actions
+  **secret** (`secrets.QAKIT_SEC_TOKEN`) — repository variables are not masked
+  in logs.
 - `QAKIT_SEC_CONTROL_URL` (required for every probe) — a control endpoint the
   probe identity can reach (expect 2xx/3xx). The control attempt proves the
   token is valid and the app is healthy, so a 403/404 on the probe URL is a
