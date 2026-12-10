@@ -210,7 +210,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 // overlay (AGENTS.md and friends) rather than a preset starter file.
 func isOverlayPath(relPath string) bool {
 	switch relPath {
-	case "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md":
+	case "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".claude/settings.json":
 		return true
 	}
 	return false
@@ -250,6 +250,10 @@ func overlayReferenceWarning(relPath string, disk []byte) string {
 	case ".github/copilot-instructions.md":
 		if !bytes.Contains(disk, []byte("AGENTS.md")) {
 			return ".github/copilot-instructions.md exists without referencing AGENTS.md; link '../AGENTS.md' so GitHub Copilot loads project rules"
+		}
+	case ".claude/settings.json":
+		if !bytes.Contains(disk, []byte("hooks")) {
+			return ".claude/settings.json exists without a hooks block; merge the qakit hooks from the +hooks module so Claude Code enforces the QA gates"
 		}
 	}
 	return ""

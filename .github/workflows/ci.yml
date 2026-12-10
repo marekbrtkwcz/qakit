@@ -71,13 +71,18 @@ jobs:
       - name: Build qakit
         run: go build -trimpath -o ./qakit ./cmd/qakit
 
-      - name: Verify ai-overlay + mcp-config + ci-pipeline
+      - name: Verify ai-overlay + mcp-config + ci-pipeline + hooks
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset ai-overlay --adapters all --dir "$TMPDIR" --plain
-          ./qakit add mcp-config ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit add mcp-config ci-pipeline hooks --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
+          bash -n "$TMPDIR/.claude/hooks/block-heavy-k6.sh" "$TMPDIR/.claude/hooks/qa-gates.sh"
+          printf '%s' '{"tool_input":{"command":"k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
+            | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null 2>&1 && exit 1
+          printf '%s' '{"tool_input":{"command":"k6 run -e PROFILE=smoke k6/scenarios/checkout.ts"}}' \
+            | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh"
 
       - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline + mcp-config
         run: |
@@ -88,12 +93,13 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
 
-      - name: Verify api-only + security-reg + ci-pipeline
+      - name: Verify api-only + security-reg + ci-pipeline + hooks
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset api-only --adapters all --dir "$TMPDIR" --plain
-          ./qakit add security-reg ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit add security-reg ci-pipeline hooks --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
+          bash -n "$TMPDIR/.claude/hooks/qa-gates.sh"
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
           node -e '
             const http = require("node:http");
@@ -114,12 +120,37 @@ jobs:
             const srv = http.createServer((req, res) => {
               res.setHeader("x-content-type-options", "nosniff");
               res.setHeader("content-type", "application/json");
+              if (req.url === "/api/users/2") {
+                res.statusCode = req.headers.authorization ? 403 : 401;
+                res.end(JSON.stringify({ error: "forbidden" }));
+                return;
+              }
+              if (req.url === "/api/admin") {
+                res.statusCode = 403;
+                res.end(JSON.stringify({ error: "forbidden" }));
+                return;
+              }
+              if (req.url === "/api/users" && req.method === "POST") {
+                let body = "";
+                req.on("data", (c) => { body += c; });
+                req.on("end", () => {
+                  const data = JSON.parse(body);
+                  res.end(JSON.stringify({ id: "user-3", name: data.name ?? null }));
+                });
+                return;
+              }
               res.end(JSON.stringify({ status: "ok" }));
             });
             srv.listen(0, "127.0.0.1", async () => {
               const port = srv.address().port;
               const base = `http://127.0.0.1:${port}`;
-              const ok = await run("npm", ["test"], { API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base }, false);
+              const ok = await run("npm", ["test"], {
+                API_BASE_URL: base,
+                QAKIT_SEC_ALLOWLIST: base,
+                QAKIT_SEC_BOLA_URL: `${base}/api/users/2`,
+                QAKIT_SEC_BFLA_URL: `${base}/api/admin`,
+                QAKIT_SEC_MA_URL: `${base}/api/users`,
+              }, false);
               const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871", QAKIT_SEC_ALLOWLIST: "http://127.0.0.1:3987" }, true);
               const skipped = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871" }, true);
               srv.close();

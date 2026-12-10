@@ -127,6 +127,22 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_verify",
+			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON.",
+			Annotations: &ToolAnnotations{
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"properties": map[string]any{
+					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_sync",
 			Description: "Safely update managed qakit files using .qakit.json SHA-256 digests and prune unmodified orphans.",
 			Annotations: mutatingAnnotations(true),
@@ -281,6 +297,19 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 			GoModule:     args.GoModule,
 			QakitVersion: s.version,
 		})
+		if err != nil {
+			return toolError(err), nil
+		}
+		return toolJSON(res), nil
+
+	case "qakit_verify":
+		var args struct {
+			Dir string `json:"dir"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		res, err := engine.Verify(engine.VerifyOptions{Dir: args.Dir})
 		if err != nil {
 			return toolError(err), nil
 		}

@@ -6,6 +6,26 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.5] — hooks module, verify command, and security probes
+
+### Added
+- Module `hooks`: QA gates stop depending on prompts — a Claude Code PreToolUse
+  hook blocks heavy k6 profiles (`load`/`stress`/`spike`/`soak` without
+  `QAKIT_HEAVY_OK=1`) and a Stop hook runs the preset's typecheck/test gates
+  (`QAKIT_HOOK_GATES=0` opts out). `.claude/settings.json` stays repo-owned
+  (seeded once, warned about when an existing file has no `hooks` block); hook
+  scripts under `.claude/hooks/` are managed by `sync`.
+- `qakit verify`: runs the preset's quality gates twice in a row ("green
+  twice") and reports per-gate, per-round results as JSON (`--json`) or plain
+  text; new exit code `4` (verify failed); also exposed as the `qakit_verify`
+  MCP tool.
+- security-reg: BOLA, BFLA, and Mass Assignment probes driven by env vars
+  (`QAKIT_SEC_BOLA_URL`, `QAKIT_SEC_BFLA_URL`/`_METHOD`, `QAKIT_SEC_MA_URL`/
+  `_FIELDS`), all skip-if-unset and all behind the `QAKIT_SEC_ALLOWLIST` kill
+  switch; node:test, Playwright, and Go templates rewritten accordingly.
+
+## [0.4.4] — protocol compliance, tool versions, and CI supply chain
+
 ### Fixed
 - perf-k6: `TestUser` type now matches `k6/data/users.json` (`tier` field, was `role`).
 - doctor: `copilot` CLI is checked alongside the other AI clients, and `node` is

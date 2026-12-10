@@ -200,3 +200,34 @@ func TestCLIExitCodes(t *testing.T) {
 		t.Fatalf("expected exit code 1 for runtime error, got %d", code)
 	}
 }
+
+// qakit verify runs the preset gates twice; a preset without gates exits 0
+// with a note, and verify failure exits 4.
+func TestCLIVerify(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+
+	// ai-overlay has no code gates: exit 0 with a note, JSON parses.
+	out, _, err := runCLI("verify", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("verify on ai-overlay should exit 0, got: %v", err)
+	}
+	var res engine.VerifyResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("unmarshal verify JSON: %v\nraw:\n%s", err, out)
+	}
+	if !res.Passed || res.Note == "" || res.Rounds != 2 {
+		t.Fatalf("unexpected verify result: %+v", res)
+	}
+
+	// Missing manifest is a runtime error (exit 1).
+	_, _, err = runCLI("verify", "--dir", filepath.Join(dir, "missing"), "--plain")
+	if err == nil {
+		t.Fatal("expected error for missing manifest")
+	}
+	if code := cli.ExitCodeOf(err); code != 1 {
+		t.Fatalf("expected exit code 1 for runtime error, got %d", code)
+	}
+}
