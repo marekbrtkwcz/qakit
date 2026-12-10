@@ -6,6 +6,28 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.12] — CI-gated release fix, race-free verify tree kill, and shell-aware k6 kill switch
+
+### Fixed
+- Release workflow (`.github/workflows/release.yml`): wait for the `CI`
+  workflow via `actions/runs?head_sha=<sha>` (`actions: read`) instead of
+  `commits/<sha>/check-suites` (which has no `.name` field and would always
+  time out).
+- `qakit verify`: start the gate command before spawning the timeout watcher
+  (eliminating a `cmd.Process` data race) and track the Windows process tree
+  via a Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) with `taskkill`
+  fallback, fixing orphaned grandchildren in `TestVerifyGateTimesOut` on
+  Windows.
+- hooks (PreToolUse): `block-heavy-k6.sh` now disables globbing (`set -f`),
+  splits shell chains (`&&`, `||`, `;`, `|`, `&`, newlines) with proper quote
+  unwrapping, and inspects every segment (blocking bypasses via `cd . && k6 ...`,
+  `env K6_VUS=500 k6 ...`, `npx k6 ...`, `bash -c "k6 ..."`, and
+  `npm run smoke -- --vus 500`, while allowing quoted `k6 run -e "PROFILE=smoke"`
+  and `cd perf && npm run smoke`).
+- Documentation: updated `AGENTS.md` (added `verify`/`Verify`) and `README.md`
+  (documented `qakit doctor --dir`, `copilot`, `golangci-lint`, and
+  `qakit init --go-module`).
+
 ## [0.4.11] — k6 kill switch as an allowlist; verify no-gates JSON is honest
 
 ### Changed

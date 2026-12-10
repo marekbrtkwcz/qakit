@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -162,34 +163,56 @@ func runGate(dir string, gate GateCommand, round int) (GateRun, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	// Not exec.CommandContext: its internal kill targets only the direct child
-	// and can win the race against our tree kill, orphaning grandchildren that
-	// keep the output pipe open. We kill the whole tree ourselves on timeout.
+	// Start explicitly before spawning the timeout watcher so cmd.Process is
+	// initialized before any goroutine reads it (no data race) and so we can
+	// attach a platform process-tree handle (pgid on Unix, Job Object on Windows).
 	cmd := exec.Command(gate.Command[0], gate.Command[1:]...)
 	cmd.Dir = dir
-	// WaitDelay bounds how long CombinedOutput waits for the pipes after the
-	// process is killed: without it a grandchild (npm -> node test) holding
-	// stdout open would keep the gate alive long past the timeout.
+	// WaitDelay bounds how long Wait waits for the output pipes after the
+	// process is killed: without it a grandchild holding stdout open would keep
+	// the gate alive long past the timeout.
 	cmd.WaitDelay = 2 * time.Second
 	prepareProcessGroup(cmd)
 	if len(gate.Env) > 0 {
 		cmd.Env = append(os.Environ(), gate.Env...)
 	}
+	var outBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &outBuf
+
+	start := time.Now()
+	err = cmd.Start()
+	if err != nil {
+		duration := time.Since(start).Milliseconds()
+		return GateRun{
+			Gate:       gate.Name,
+			Command:    gate.Command,
+			Round:      round,
+			ExitCode:   -1,
+			DurationMs: duration,
+			Output:     strings.TrimSpace(err.Error()),
+		}, nil
+	}
+
+	tree := attachProcessTree(cmd)
+	defer tree.Close()
+
+	watchStop := make(chan struct{})
 	watchDone := make(chan struct{})
-	defer close(watchDone)
 	go func() {
+		defer close(watchDone)
 		select {
 		case <-ctx.Done():
-			killProcessTree(cmd) // whole tree first (group kill / taskkill /T)
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-		case <-watchDone:
+			tree.Kill()
+		case <-watchStop:
 		}
 	}()
-	start := time.Now()
-	out, err := cmd.CombinedOutput()
+
+	err = cmd.Wait()
+	close(watchStop)
+	<-watchDone
 	duration := time.Since(start).Milliseconds()
+	out := outBuf.Bytes()
 
 	run := GateRun{
 		Gate:       gate.Name,

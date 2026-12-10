@@ -8,8 +8,8 @@ on:
 permissions:
   contents: write
   id-token: write
-  # Read check-suites so the release can wait for the CI run of the tagged commit.
-  checks: read
+  # Read workflow runs so the release can wait for the CI run of the tagged commit.
+  actions: read
 
 jobs:
   release:
@@ -27,9 +27,9 @@ jobs:
           SHA="${{ github.sha }}"
           REPO="${{ github.repository }}"
           for i in $(seq 1 60); do
-            SUMMARY="$(gh api "repos/${REPO}/commits/${SHA}/check-suites" \
-              --jq '[.check_suites[] | select(.name == "CI")] | if length == 0 then "none:none" else (.[0].status + ":" + (.[0].conclusion // "null")) end' 2>/dev/null || echo "error:none")"
-            echo "CI check-suite for ${SHA}: ${SUMMARY} (attempt ${i}/60)"
+            SUMMARY="$(gh api "repos/${REPO}/actions/runs?head_sha=${SHA}" \
+              --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | if . == null then "none:none" else (.status + ":" + (.conclusion // "null")) end' 2>/dev/null || echo "error:none")"
+            echo "CI workflow run for ${SHA}: ${SUMMARY} (attempt ${i}/60)"
             case "$SUMMARY" in
               completed:success) exit 0 ;;
               completed:*) echo "CI did not pass for ${SHA}: ${SUMMARY}"; exit 1 ;;
