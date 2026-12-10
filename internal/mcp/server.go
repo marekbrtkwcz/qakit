@@ -15,10 +15,12 @@ import (
 type Server struct {
 	version string
 
-	catalogOnce sync.Once
-	resources   []embeddedResource
-	agents      []assets.Agent
-	catalogErr  error
+	catalogOnce    sync.Once
+	resources      []embeddedResource
+	resourcesByURI map[string]embeddedResource
+	agents         []assets.Agent
+	agentsByName   map[string]assets.Agent
+	catalogErr     error
 }
 
 // NewServer creates a new qakit MCP server reporting the given version.
@@ -54,7 +56,9 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 			continue
 		}
 
-		// JSON-RPC notifications have no "id" and expect no response.
+		// JSON-RPC 2.0 notifications (such as MCP's notifications/initialized and other
+		// notifications/* events) have no "id" and must NOT produce a response.
+		// They are intentionally ignored here; do not send an error or ack frame.
 		if len(req.ID) == 0 || string(req.ID) == "null" {
 			continue
 		}

@@ -35,9 +35,9 @@ Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated.
 # Install via Go (or download a release archive from GitHub Releases)
 go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 
-# Check local environment (runtimes + AI CLIs)
+# Check local environment (runtimes + AI CLIs + optional MCP stdio check)
 qakit doctor
-qakit doctor --check git,go,node,k6,agy,claude,gemini,vibe,codex
+qakit doctor --check git,go,node,k6,agy,claude,gemini,vibe,codex,mcp
 
 # Browse available presets, modules, and adapters
 qakit list
@@ -68,6 +68,33 @@ qakit status --json
 
 # Run as an MCP server over stdio (Tools, Resources, Prompts)
 qakit mcp
+```
+
+## 🤖 MCP Server (`qakit mcp`)
+
+`qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
+- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
+- **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
+
+Attach the starter `.mcp.json` and `qa-mcp-server` skill to any initialized repo:
+
+```bash
+qakit add mcp-config --dir ./path/to/repo
+qakit doctor --check mcp
+```
+
+Generated `.mcp.json` (compatible with Claude Code, Claude Desktop, Mistral Vibe, and other MCP stdio clients):
+
+```json
+{
+  "mcpServers": {
+    "qakit": {
+      "command": "qakit",
+      "args": ["mcp"]
+    }
+  }
+}
 ```
 
 ## 🛡️ Quality Gates

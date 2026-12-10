@@ -19,12 +19,12 @@ type embeddedResource struct {
 
 func (s *Server) ensureCatalog() error {
 	s.catalogOnce.Do(func() {
-		s.resources, s.agents, s.catalogErr = collectCatalog()
+		s.resources, s.resourcesByURI, s.agents, s.agentsByName, s.catalogErr = collectCatalog()
 	})
 	return s.catalogErr
 }
 
-func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
+func collectCatalog() ([]embeddedResource, map[string]embeddedResource, []assets.Agent, map[string]assets.Agent, error) {
 	byURI := map[string]embeddedResource{}
 	agentsByName := map[string]assets.Agent{}
 
@@ -63,7 +63,7 @@ func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 	// 1. Core bundle skills & agents.
 	coreBundle, err := assets.LoadBundle("ai-overlay")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for _, sk := range coreBundle.Skills {
 		addSkill(sk)
@@ -76,7 +76,7 @@ func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 	for _, preset := range assets.AvailablePresets() {
 		bundle, err := assets.LoadBundle(preset)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		presetURI := fmt.Sprintf("qakit://presets/%s/AGENTS.md", preset)
 		byURI[presetURI] = embeddedResource{
@@ -100,7 +100,7 @@ func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 	for _, mod := range assets.AvailableModules() {
 		info, err := assets.LoadModuleInfo(mod)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		if raw, err := assets.FS.ReadFile(path.Join("modules", mod, "MODULE.md")); err == nil {
 			modURI := "qakit://modules/" + mod
@@ -122,7 +122,7 @@ func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 		}
 		bundle, err := assets.LoadBundle(samplePreset, mod)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, sk := range bundle.Skills {
 			addSkill(sk)
@@ -148,7 +148,7 @@ func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 		return agents[i].Name < agents[j].Name
 	})
 
-	return resources, agents, nil
+	return resources, byURI, agents, agentsByName, nil
 }
 
 func (s *Server) listResources() ([]Resource, error) {
@@ -173,14 +173,12 @@ func (s *Server) readResource(rawParams json.RawMessage) ([]ResourceContent, *RP
 	if err := s.ensureCatalog(); err != nil {
 		return nil, &RPCError{Code: ErrCodeInternalError, Message: err.Error()}
 	}
-	for _, item := range s.resources {
-		if item.meta.URI == params.URI {
-			return []ResourceContent{{
-				URI:      item.meta.URI,
-				MimeType: item.meta.MimeType,
-				Text:     item.content,
-			}}, nil
-		}
+	if item, ok := s.resourcesByURI[params.URI]; ok {
+		return []ResourceContent{{
+			URI:      item.meta.URI,
+			MimeType: item.meta.MimeType,
+			Text:     item.content,
+		}}, nil
 	}
 	return nil, &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("resource not found: %s", params.URI)}
 }
@@ -224,14 +222,8 @@ func (s *Server) getPrompt(rawParams json.RawMessage) (GetPromptResult, *RPCErro
 		return GetPromptResult{}, &RPCError{Code: ErrCodeInternalError, Message: err.Error()}
 	}
 
-	var matched *assets.Agent
-	for i := range s.agents {
-		if s.agents[i].Name == params.Name {
-			matched = &s.agents[i]
-			break
-		}
-	}
-	if matched == nil {
+	matched, ok := s.agentsByName[params.Name]
+	if !ok {
 		return GetPromptResult{}, &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("unknown prompt: %s", params.Name)}
 	}
 

@@ -76,6 +76,6 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&checkCSV, "check", "", "Comma-separated tools to check (e.g. git,go,node,k6,claude,gemini,vibe,codex)")
+	cmd.Flags().StringVar(&checkCSV, "check", "", "Comma-separated tools to check (e.g. git,go,node,k6,claude,gemini,vibe,codex,mcp)")
 	return cmd
 }
