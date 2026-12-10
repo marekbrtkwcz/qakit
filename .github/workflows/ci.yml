@@ -120,7 +120,7 @@ jobs:
               const port = srv.address().port;
               const base = `http://127.0.0.1:${port}`;
               const ok = await run("npm", ["test"], { API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base }, false);
-              const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: `${base}1`, QAKIT_SEC_ALLOWLIST: base }, true);
+              const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871", QAKIT_SEC_ALLOWLIST: "http://127.0.0.1:3987" }, true);
               srv.close();
               if (ok.code !== 0) process.exit(ok.code || 1);
               if (blocked.code === 0 || !blocked.out.includes("KILL SWITCH")) {
