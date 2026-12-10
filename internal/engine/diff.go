@@ -69,6 +69,8 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 
 		prevEntry, tracked := prev.Files[relPath]
 		switch {
+		case !exists && !pf.Managed && tracked:
+			continue
 		case !exists:
 			res.Entries = append(res.Entries, DiffEntry{
 				Path:    relPath,

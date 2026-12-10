@@ -9,18 +9,39 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
+func boolPtr(v bool) *bool { return &v }
+
+func readOnlyAnnotations() *ToolAnnotations {
+	return &ToolAnnotations{
+		ReadOnlyHint:    boolPtr(true),
+		DestructiveHint: boolPtr(false),
+		IdempotentHint:  boolPtr(true),
+		OpenWorldHint:   boolPtr(false),
+	}
+}
+
+func mutatingAnnotations(idempotent bool) *ToolAnnotations {
+	return &ToolAnnotations{
+		ReadOnlyHint:    boolPtr(false),
+		DestructiveHint: boolPtr(true),
+		IdempotentHint:  boolPtr(idempotent),
+		OpenWorldHint:   boolPtr(false),
+	}
+}
+
 func (s *Server) listTools() []Tool {
 	return []Tool{
 		{
 			Name:        "qakit_doctor",
 			Description: "Check local runtimes and AI CLI binaries without modifying the system.",
+			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"tools": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
-						"description": "Optional list of tool names to check (e.g. git, go, node, k6, claude, gemini).",
+						"description": "Optional list of tool names to check (e.g. git, go, node, k6, claude, gemini, mcp).",
 					},
 				},
 			},
@@ -28,6 +49,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_list",
 			Description: "List available qakit presets, attachable modules (with compatibility), and AI client adapters.",
+			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
@@ -36,6 +58,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_status",
 			Description: "Report drift against .qakit.json without modifying files (ok, modified, outdated, missing, orphaned).",
+			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -46,6 +69,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_diff",
 			Description: "Show unified diffs for drifted managed files without modifying disk.",
+			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -56,6 +80,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_init",
 			Description: "Initialize QA skills, agent roles, domain presets, and AI client adapters in a repository (supports dry_run).",
+			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -71,6 +96,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_sync",
 			Description: "Safely update managed qakit files using .qakit.json SHA-256 digests and prune unmodified orphans.",
+			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -83,6 +109,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_add",
 			Description: "Attach one or more optional QA modules to an existing repository (.qakit.json).",
+			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
 				"type":     "object",
 				"required": []string{"modules"},
@@ -97,6 +124,7 @@ func (s *Server) listTools() []Tool {
 		{
 			Name:        "qakit_remove",
 			Description: "Detach one or more QA modules from an existing repository and remove unmodified managed files.",
+			Annotations: mutatingAnnotations(false),
 			InputSchema: map[string]any{
 				"type":     "object",
 				"required": []string{"modules"},

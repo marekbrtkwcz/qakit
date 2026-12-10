@@ -63,9 +63,9 @@ func TestCLIListRemoveDiffAndJSON(t *testing.T) {
 		t.Fatalf("expected addedModules [ux-wcag], got %v", addRes.AddedModules)
 	}
 
-	// 4. Modify managed CLAUDE.md -> status --json returns valid JSON AND non-zero error, diff --json reports it.
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("@AGENTS.md\n# changed\n"), 0o644); err != nil {
-		t.Fatalf("edit CLAUDE.md: %v", err)
+	// 4. Modify managed .claude/agents/qa-planner.md -> status --json returns valid JSON AND non-zero error, diff --json reports it.
+	if err := os.WriteFile(filepath.Join(dir, ".claude", "agents", "qa-planner.md"), []byte("# changed planner\n"), 0o644); err != nil {
+		t.Fatalf("edit qa-planner.md: %v", err)
 	}
 
 	statusOut, _, err := runCLI("status", "--dir", dir, "--json")
@@ -88,8 +88,8 @@ func TestCLIListRemoveDiffAndJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(diffOut), &diffRes); err != nil {
 		t.Fatalf("unmarshal diff JSON: %v\nraw:\n%s", err, diffOut)
 	}
-	if len(diffRes.Entries) != 1 || diffRes.Entries[0].Path != "CLAUDE.md" {
-		t.Fatalf("expected CLAUDE.md in diff JSON, got %+v", diffRes.Entries)
+	if len(diffRes.Entries) != 1 || diffRes.Entries[0].Path != ".claude/agents/qa-planner.md" {
+		t.Fatalf("expected .claude/agents/qa-planner.md in diff JSON, got %+v", diffRes.Entries)
 	}
 
 	// 5. qakit remove --json

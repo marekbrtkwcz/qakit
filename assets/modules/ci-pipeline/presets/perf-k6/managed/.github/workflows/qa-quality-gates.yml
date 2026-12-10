@@ -16,13 +16,26 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
       - name: Typecheck
         run: npm run typecheck
-      - uses: grafana/setup-k6-action@v1
+      # Configure BASE_URL in repository variables (or start your SUT above) to run k6 smoke gates in CI.
       # Smoke profile only; heavier profiles must be triggered deliberately by humans.
+      - uses: grafana/setup-k6-action@v1
+        if: ${{ vars.BASE_URL != '' }}
       - name: k6 smoke gate (run 1)
+        if: ${{ vars.BASE_URL != '' }}
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
         run: k6 run -e PROFILE=smoke k6/scenarios/checkout.ts
       - name: k6 smoke gate (run 2, green twice in a row)
+        if: ${{ vars.BASE_URL != '' }}
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
         run: k6 run -e PROFILE=smoke k6/scenarios/checkout.ts

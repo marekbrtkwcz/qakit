@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.3.0",
+  "qakitVersion": "0.3.1",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -19,7 +19,7 @@
       "managed": true
     },
     ".claude/agents/qa-planner.md": {
-      "sha256": "b83cc2e8e40af803ddb63431ce733f03ac3c89c77bf78134af93f0c8f00e0a6c",
+      "sha256": "58b6995cd4a326fce6ff7d2672679a653281f04d295a5ffc94f19a75377cf7f6",
       "managed": true
     },
     ".claude/agents/qa-refactor.md": {
@@ -27,7 +27,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "583248c1f4f2f7571293268fbef6379d4983cf9a8bb5c615567c7e160b74cb84",
+      "sha256": "f1053915490a28a9236da0703b2ad259d5fbe88fcb6b61a039d320bef57f1fb9",
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
@@ -75,16 +75,16 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "e995890e87bd21d1a07ba1cc82d73faaacb486d11936c39b4a3d7be6925be7aa",
+      "sha256": "ca2a88ad3ad5c548584baf62839191132302774ed6580942908cbd61d6c15dfa",
       "managed": false
     },
     "CLAUDE.md": {
       "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
-      "managed": true
+      "managed": false
     },
     "GEMINI.md": {
       "sha256": "42fbbc9d55ee0d149c90e4bf93abe8b7278a5482b232be6f5bfc59cc0465e694",
-      "managed": true
+      "managed": false
     }
   }
 }

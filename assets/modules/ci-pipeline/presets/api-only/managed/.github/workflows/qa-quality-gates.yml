@@ -16,7 +16,18 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test && npm test
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Typecheck
+        run: npm run typecheck
+      # Configure API_BASE_URL in repository variables (or start your SUT above) to run API tests in CI.
+      - name: API tests (green twice in a row)
+        if: ${{ vars.API_BASE_URL != '' }}
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: npm test && npm test

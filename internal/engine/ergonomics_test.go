@@ -116,12 +116,20 @@ func TestDiffReportsUnifiedDiffsForDriftedFiles(t *testing.T) {
 		t.Fatalf("expected 0 diff entries on clean repo, got %d", len(clean.Entries))
 	}
 
-	// Modify managed CLAUDE.md and edit unmanaged AGENTS.md (unmanaged must be ignored by diff).
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("@AGENTS.md\n# extra line\n"), 0o644); err != nil {
-		t.Fatalf("edit CLAUDE.md: %v", err)
+	// Modify managed .claude/agents/qa-planner.md and edit unmanaged AGENTS.md & CLAUDE.md (unmanaged must be ignored by diff).
+	plannerPath := filepath.Join(dir, ".claude", "agents", "qa-planner.md")
+	origPlanner, err := os.ReadFile(plannerPath)
+	if err != nil {
+		t.Fatalf("read qa-planner.md: %v", err)
+	}
+	if err := os.WriteFile(plannerPath, append(origPlanner, []byte("# extra line\n")...), 0o644); err != nil {
+		t.Fatalf("edit qa-planner.md: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Local project overlay\n"), 0o644); err != nil {
 		t.Fatalf("edit AGENTS.md: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("# Local claude rules\n"), 0o644); err != nil {
+		t.Fatalf("edit CLAUDE.md: %v", err)
 	}
 
 	res, err := engine.Diff(engine.DiffOptions{Dir: dir})
@@ -129,13 +137,13 @@ func TestDiffReportsUnifiedDiffsForDriftedFiles(t *testing.T) {
 		t.Fatalf("Diff failed: %v", err)
 	}
 	if len(res.Entries) != 1 {
-		t.Fatalf("expected 1 diff entry (CLAUDE.md), got %+v", res.Entries)
+		t.Fatalf("expected 1 diff entry (.claude/agents/qa-planner.md), got %+v", res.Entries)
 	}
 	entry := res.Entries[0]
-	if entry.Path != "CLAUDE.md" || entry.State != engine.StatusModified {
+	if entry.Path != ".claude/agents/qa-planner.md" || entry.State != engine.StatusModified {
 		t.Fatalf("unexpected diff entry: %+v", entry)
 	}
-	if !strings.Contains(entry.Diff, "--- a/CLAUDE.md") || !strings.Contains(entry.Diff, "-# extra line") {
+	if !strings.Contains(entry.Diff, "--- a/.claude/agents/qa-planner.md") || !strings.Contains(entry.Diff, "-# extra line") {
 		t.Fatalf("expected unified diff content, got:\n%s", entry.Diff)
 	}
 }

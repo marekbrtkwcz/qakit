@@ -47,6 +47,9 @@ func Load(dir string) (Manifest, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return Manifest{}, fmt.Errorf("parse %s: %w", FileName, err)
 	}
+	if m.SchemaVersion < 1 || m.SchemaVersion > SchemaVersion {
+		return Manifest{}, fmt.Errorf("unsupported %s schemaVersion %d (supported: 1..%d); upgrade qakit to read this manifest", FileName, m.SchemaVersion, SchemaVersion)
+	}
 	if m.Files == nil {
 		m.Files = map[string]FileEntry{}
 	}

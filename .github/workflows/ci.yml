@@ -95,6 +95,35 @@ jobs:
           ./qakit add security-reg ci-pipeline --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          node -e '
+            const http = require("node:http");
+            const { spawnSync } = require("node:child_process");
+            const srv = http.createServer((req, res) => {
+              res.setHeader("x-content-type-options", "nosniff");
+              res.setHeader("content-type", "application/json");
+              res.end(JSON.stringify({ status: "ok" }));
+            });
+            srv.listen(0, "127.0.0.1", () => {
+              const port = srv.address().port;
+              const base = `http://127.0.0.1:${port}`;
+              const ok = spawnSync("npm", ["test"], {
+                cwd: process.argv[1],
+                env: { ...process.env, API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base },
+                stdio: "inherit",
+              });
+              const blocked = spawnSync("node", ["--test", "tests/security-regression.test.ts"], {
+                cwd: process.argv[1],
+                env: { ...process.env, API_BASE_URL: `${base}1`, QAKIT_SEC_ALLOWLIST: base },
+                encoding: "utf8",
+              });
+              srv.close();
+              if (ok.status !== 0) process.exit(ok.status || 1);
+              if (blocked.status === 0 || !(blocked.stdout + blocked.stderr).includes("KILL SWITCH")) {
+                console.error("Expected kill switch to block prefix-bypass origin");
+                process.exit(1);
+              }
+            });
+          ' "$TMPDIR"
 
       - name: Verify perf-k6 + ci-pipeline
         run: |
@@ -108,7 +137,7 @@ jobs:
       - name: Smoke-test qakit mcp stdio server
         run: |
           OUT="$(printf '%s\n%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}' \
             '{"jsonrpc":"2.0","id":2,"method":"prompts/list"}' \
             | ./qakit mcp)"
           echo "$OUT" | grep -q '"name":"qakit"'

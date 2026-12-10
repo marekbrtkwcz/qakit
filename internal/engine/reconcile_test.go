@@ -75,11 +75,18 @@ func TestReinitWithFewerAdaptersRemovesUnmodifiedOrphans(t *testing.T) {
 		t.Fatalf("re-Init failed: %v", err)
 	}
 
-	if got := actionFor(t, res.Files, "CLAUDE.md"); got != engine.ActionRemove {
-		t.Fatalf("expected CLAUDE.md remove, got %q", got)
+	// CLAUDE.md is repository-owned (managed=false), so it is untracked and never deleted.
+	if got := actionFor(t, res.Files, "CLAUDE.md"); got != engine.ActionUntrack {
+		t.Fatalf("expected CLAUDE.md untrack, got %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); !os.IsNotExist(err) {
-		t.Fatalf("expected CLAUDE.md to be deleted")
+	if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err != nil {
+		t.Fatalf("CLAUDE.md must not be deleted on adapter removal: %v", err)
+	}
+	if got := actionFor(t, res.Files, ".claude/agents/qa-planner.md"); got != engine.ActionRemove {
+		t.Fatalf("expected .claude/agents/qa-planner.md remove, got %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude", "agents", "qa-planner.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected .claude/agents/qa-planner.md to be deleted")
 	}
 	if got := actionFor(t, res.Files, editedRel); got != engine.ActionConflictSkip {
 		t.Fatalf("expected edited orphan conflict-skip, got %q", got)
@@ -117,16 +124,21 @@ func TestReinitWithFewerAdaptersRemovesUnmodifiedOrphans(t *testing.T) {
 
 func TestInitDoesNotSilentlyAdoptForeignFile(t *testing.T) {
 	dir := t.TempDir()
-	foreign := []byte("# team-owned CLAUDE.md written before qakit\n")
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), foreign, 0o644); err != nil {
-		t.Fatalf("seed CLAUDE.md: %v", err)
+	foreignRel := ".claude/agents/qa-planner.md"
+	foreignPath := filepath.Join(dir, filepath.FromSlash(foreignRel))
+	if err := os.MkdirAll(filepath.Dir(foreignPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	foreign := []byte("# team-owned qa-planner written before qakit\n")
+	if err := os.WriteFile(foreignPath, foreign, 0o644); err != nil {
+		t.Fatalf("seed %s: %v", foreignRel, err)
 	}
 
 	res, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"claude"}})
 	if err != nil {
 		t.Fatalf("Init failed: %v", err)
 	}
-	if got := actionFor(t, res.Files, "CLAUDE.md"); got != engine.ActionSkipExists {
+	if got := actionFor(t, res.Files, foreignRel); got != engine.ActionSkipExists {
 		t.Fatalf("expected skip-exists, got %q", got)
 	}
 	if res.Conflicts != 1 {
@@ -138,11 +150,11 @@ func TestInitDoesNotSilentlyAdoptForeignFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
-	if got := actionFor(t, syncRes.Files, "CLAUDE.md"); got != engine.ActionConflictSkip {
+	if got := actionFor(t, syncRes.Files, foreignRel); got != engine.ActionConflictSkip {
 		t.Fatalf("expected conflict-skip on sync, got %q", got)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md")); string(b) != string(foreign) {
-		t.Fatalf("foreign CLAUDE.md was overwritten by sync")
+	if b, _ := os.ReadFile(foreignPath); string(b) != string(foreign) {
+		t.Fatalf("foreign %s was overwritten by sync", foreignRel)
 	}
 }
 
@@ -241,5 +253,89 @@ func TestSyncRejectsUnsafeManifestPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(victim); err != nil {
 		t.Fatalf("file outside repository must never be deleted: %v", err)
+	}
+}
+
+func TestDeletedStarterFilesAreNotRecreatedAndNotReportedAsDrift(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{
+		Dir:      dir,
+		Preset:   "web-e2e",
+		Adapters: []string{"agy"},
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	smokePath := filepath.Join(dir, "tests", "smoke.spec.ts")
+	if err := os.Remove(smokePath); err != nil {
+		t.Fatalf("remove starter smoke.spec.ts: %v", err)
+	}
+
+	st, err := engine.Status(engine.StatusOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if st.HasDrift() || st.Missing != 0 {
+		t.Fatalf("expected 0 drift after deleting unmanaged starter file, got %+v", st)
+	}
+
+	diffRes, err := engine.Diff(engine.DiffOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Diff failed: %v", err)
+	}
+	if len(diffRes.Entries) != 0 {
+		t.Fatalf("expected 0 diff entries after deleting unmanaged starter file, got %+v", diffRes.Entries)
+	}
+
+	syncRes, err := engine.Sync(engine.SyncOptions{Dir: dir, Force: true})
+	if err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	if got := actionFor(t, syncRes.Files, "tests/smoke.spec.ts"); got != engine.ActionSkipUnmanaged {
+		t.Fatalf("expected skip-unmanaged for deleted starter file, got %q", got)
+	}
+	if _, err := os.Stat(smokePath); !os.IsNotExist(err) {
+		t.Fatalf("deleted starter file must never be recreated by sync")
+	}
+}
+
+func TestExistingUserClaudeAndGeminiFilesArePreservedWithoutDrift(t *testing.T) {
+	dir := t.TempDir()
+	customClaude := "# Team Claude Rules\n- Keep PRs small.\n"
+	customGemini := "# Team Gemini Rules\n- Prefer Go stdlib.\n"
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(customClaude), 0o644); err != nil {
+		t.Fatalf("seed CLAUDE.md: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "GEMINI.md"), []byte(customGemini), 0o644); err != nil {
+		t.Fatalf("seed GEMINI.md: %v", err)
+	}
+
+	initRes, err := engine.Init(engine.InitOptions{
+		Dir:      dir,
+		Preset:   "ai-overlay",
+		Adapters: []string{"claude", "gemini"},
+	})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if initRes.Conflicts != 0 {
+		t.Fatalf("expected 0 conflicts for existing user CLAUDE.md/GEMINI.md, got %d", initRes.Conflicts)
+	}
+
+	st, err := engine.Status(engine.StatusOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if st.HasDrift() {
+		t.Fatalf("expected 0 drift for existing user CLAUDE.md/GEMINI.md, got %+v", st)
+	}
+
+	if _, err := engine.Sync(engine.SyncOptions{Dir: dir, Force: true}); err != nil {
+		t.Fatalf("Sync --force failed: %v", err)
+	}
+	gotClaude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
+	gotGemini, _ := os.ReadFile(filepath.Join(dir, "GEMINI.md"))
+	if string(gotClaude) != customClaude || string(gotGemini) != customGemini {
+		t.Fatalf("sync --force must never overwrite user CLAUDE.md or GEMINI.md")
 	}
 }

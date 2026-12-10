@@ -57,8 +57,11 @@ func TestInitAllAdaptersCreatesDeduplicatedFilesAndManifest(t *testing.T) {
 	if entry, ok := m.Files["AGENTS.md"]; !ok || entry.Managed {
 		t.Errorf("expected AGENTS.md to be tracked as managed=false, got %+v (ok=%v)", entry, ok)
 	}
-	if entry, ok := m.Files["CLAUDE.md"]; !ok || !entry.Managed || entry.SHA256 == "" {
-		t.Errorf("expected CLAUDE.md to be tracked as managed=true with SHA256, got %+v (ok=%v)", entry, ok)
+	if entry, ok := m.Files["CLAUDE.md"]; !ok || entry.Managed || entry.SHA256 == "" {
+		t.Errorf("expected CLAUDE.md to be tracked as managed=false with SHA256, got %+v (ok=%v)", entry, ok)
+	}
+	if entry, ok := m.Files[".claude/agents/qa-planner.md"]; !ok || !entry.Managed || entry.SHA256 == "" {
+		t.Errorf("expected .claude/agents/qa-planner.md to be tracked as managed=true with SHA256, got %+v (ok=%v)", entry, ok)
 	}
 }
 

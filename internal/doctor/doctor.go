@@ -51,6 +51,7 @@ func DefaultTools() []ToolSpec {
 			Name:     "go",
 			Binary:   "go",
 			Category: "runtime",
+			Optional: true,
 			InstallHint: map[string]string{
 				"windows": "winget install --id GoLang.Go -e",
 				"darwin":  "brew install go",
@@ -214,7 +215,7 @@ func defaultProbeMCP(binPath string) error {
 
 	cmd := exec.CommandContext(ctx, binPath, "mcp")
 	cmd.Stdin = strings.NewReader(
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"qakit-doctor","version":"1.0"}}}` + "\n" +
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"qakit-doctor","version":"1.0"}}}` + "\n" +
 			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n",
 	)
 	var stdout, stderr bytes.Buffer

@@ -31,12 +31,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			var modules []string // nil = inherit modules from an existing .qakit.json
 
 			if shouldUseInitTUI(cmd, opts.json) {
-				wiz, err := runInitWizard(cmd.InOrStdin(), cmd.OutOrStdout(), initWizardResult{
-					Preset:   preset,
-					Adapters: adapter.Available(),
-					Dir:      dir,
-					DryRun:   dryRun,
-				})
+				wiz, err := runInitWizard(cmd.InOrStdin(), cmd.OutOrStdout(), loadInitWizardDefaults(dir, preset, dryRun))
 				if errors.Is(err, huh.ErrUserAborted) {
 					fmt.Fprintln(cmd.OutOrStdout(), "Init canceled.")
 					return nil
@@ -45,8 +40,9 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 					return err
 				}
 				preset = wiz.Preset
-				if len(wiz.Modules) > 0 {
-					modules = wiz.Modules
+				modules = wiz.Modules
+				if modules == nil {
+					modules = []string{}
 				}
 				selectedAdapters = wiz.Adapters
 				dir = wiz.Dir

@@ -1,6 +1,7 @@
 ---
 name: qa-planner
 description: Produce a concise, risk-based test specification from requirements, OpenAPI specs, or UI flows before any test code is written.
+tools: Read, Grep, Glob
 ---
 
 # Role: QA Planner

@@ -56,7 +56,7 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 	})
 
 	responses := sendRequests(t,
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"resources/list"}`,
@@ -75,15 +75,15 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 		t.Fatalf("initialize error: %+v", responses[0].Error)
 	}
 	initBytes, _ := json.Marshal(responses[0].Result)
-	if !strings.Contains(string(initBytes), `"name":"qakit"`) || !strings.Contains(string(initBytes), `"0.3.0-test"`) {
+	if !strings.Contains(string(initBytes), `"name":"qakit"`) || !strings.Contains(string(initBytes), `"0.3.0-test"`) || !strings.Contains(string(initBytes), `"protocolVersion":"2025-03-26"`) {
 		t.Fatalf("unexpected initialize result: %s", string(initBytes))
 	}
 
-	// 2. tools/list
+	// 2. tools/list (includes MCP 2025-03-26 annotations)
 	toolsBytes, _ := json.Marshal(responses[1].Result)
-	for _, want := range []string{"qakit_doctor", "qakit_status", "qakit_init", "qakit_sync", "qakit_add", "qakit_remove", "qakit_diff", "qakit_list"} {
+	for _, want := range []string{"qakit_doctor", "qakit_status", "qakit_init", "qakit_sync", "qakit_add", "qakit_remove", "qakit_diff", "qakit_list", `"readOnlyHint":true`, `"destructiveHint":true`} {
 		if !strings.Contains(string(toolsBytes), want) {
-			t.Errorf("expected tool %q in tools/list: %s", want, string(toolsBytes))
+			t.Errorf("expected %q in tools/list: %s", want, string(toolsBytes))
 		}
 	}
 

@@ -96,11 +96,15 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		var state FileState
 
 		switch {
+		case !exists && !pf.Managed && tracked:
+			// Repository-owned starter/overlay was intentionally deleted by the user.
+			state = StatusOK
+			res.OK++
 		case !exists:
 			state = StatusMissing
 			res.Missing++
 		case !pf.Managed:
-			// Unmanaged overlays (e.g. AGENTS.md, starter templates) are owned by the repository.
+			// Unmanaged overlays (e.g. AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are owned by the repository.
 			state = StatusOK
 			res.OK++
 		case sameContent(disk, pf.Content):

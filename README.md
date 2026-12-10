@@ -27,7 +27,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 - `vibe` — `AGENTS.md`, `.agents/skills/`, `.vibe/agents/*.toml`, `.vibe/prompts/*.md`
 - `codex` — `AGENTS.md`, `.agents/skills/`
 
-Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md` and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`). SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
+Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`) or recreated if intentionally deleted. SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
 
 ## 🚀 Quick Start
 
@@ -84,7 +84,7 @@ qakit add mcp-config --dir ./path/to/repo
 qakit doctor --check mcp
 ```
 
-Generated `.mcp.json` (compatible with Claude Code, Claude Desktop, Mistral Vibe, and other MCP stdio clients):
+Generated `.mcp.json` (project-level format used by **Claude Code** and compatible MCP clients):
 
 ```json
 {
@@ -97,6 +97,8 @@ Generated `.mcp.json` (compatible with Claude Code, Claude Desktop, Mistral Vibe
 }
 ```
 
+For clients that store MCP config outside the repository root, copy the same `"qakit"` server entry into your client's config file (e.g. `claude_desktop_config.json` for Claude Desktop, or `.vibe/config.toml` for Mistral Vibe).
+
 ## 🛡️ Quality Gates
 
 ```bash
@@ -105,6 +107,6 @@ golangci-lint run ./...
 go test -race -count=2 ./...
 ```
 
-## 🗺️ Roadmap & Architecture
+## 🗺️ Roadmap, Architecture & License
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.4+`).
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.4+`). Licensed under the [MIT License](LICENSE).

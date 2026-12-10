@@ -49,11 +49,11 @@ func TestStatusDetectsModifiedOutdatedMissingWithoutWriting(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	// 1. Locally modify managed CLAUDE.md -> modified.
-	claudePath := filepath.Join(dir, "CLAUDE.md")
-	customClaude := []byte("@AGENTS.md\n# local edit\n")
-	if err := os.WriteFile(claudePath, customClaude, 0o644); err != nil {
-		t.Fatalf("edit CLAUDE.md: %v", err)
+	// 1. Locally modify managed .claude/agents/qa-refactor.md -> modified.
+	refactorRel := ".claude/agents/qa-refactor.md"
+	refactorPath := filepath.Join(dir, filepath.FromSlash(refactorRel))
+	if err := os.WriteFile(refactorPath, []byte("# local edit\n"), 0o644); err != nil {
+		t.Fatalf("edit %s: %v", refactorRel, err)
 	}
 
 	// 2. Simulate an older generated .claude/agents/qa-planner.md matching manifest -> outdated.
@@ -101,8 +101,8 @@ func TestStatusDetectsModifiedOutdatedMissingWithoutWriting(t *testing.T) {
 	for _, f := range res.Files {
 		states[f.Path] = f.State
 	}
-	if states["CLAUDE.md"] != engine.StatusModified {
-		t.Fatalf("expected CLAUDE.md modified, got %q", states["CLAUDE.md"])
+	if states[refactorRel] != engine.StatusModified {
+		t.Fatalf("expected %s modified, got %q", refactorRel, states[refactorRel])
 	}
 	if states[plannerRel] != engine.StatusOutdated {
 		t.Fatalf("expected %s outdated, got %q", plannerRel, states[plannerRel])
@@ -127,7 +127,7 @@ func TestStatusDetectsModifiedOutdatedMissingWithoutWriting(t *testing.T) {
 	}
 }
 
-func TestStatusReportsMissingUnmanagedOverlay(t *testing.T) {
+func TestStatusIgnoresIntentionallyDeletedUnmanagedOverlay(t *testing.T) {
 	dir := t.TempDir()
 
 	if _, err := engine.Init(engine.InitOptions{
@@ -146,8 +146,8 @@ func TestStatusReportsMissingUnmanagedOverlay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Status failed: %v", err)
 	}
-	if !res.HasDrift() || res.Missing != 1 {
-		t.Fatalf("expected 1 missing file (AGENTS.md), got missing=%d", res.Missing)
+	if res.HasDrift() || res.Missing != 0 {
+		t.Fatalf("expected 0 missing/drift for intentionally deleted unmanaged overlay, got missing=%d", res.Missing)
 	}
 }
 

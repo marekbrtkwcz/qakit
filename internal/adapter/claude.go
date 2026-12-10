@@ -20,7 +20,7 @@ func (claudeAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 		{
 			Path:    "CLAUDE.md",
 			Content: []byte("@AGENTS.md\n"),
-			Managed: true,
+			Managed: false,
 		},
 	}
 

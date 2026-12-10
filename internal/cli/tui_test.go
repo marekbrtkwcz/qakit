@@ -58,16 +58,96 @@ func TestInitUsesTUIWhenTTYAndNoFlags(t *testing.T) {
 }
 
 func TestCompatibleModuleFiltering(t *testing.T) {
-	k6Opts := compatibleModuleOptions("perf-k6")
+	k6Opts := compatibleModuleOptions("perf-k6", []string{"ci-pipeline"})
+	foundCI := false
 	for _, opt := range k6Opts {
 		if opt.Value == "ux-wcag" || opt.Value == "security-reg" {
 			t.Errorf("module %q should not be offered for perf-k6", opt.Value)
 		}
+		if opt.Value == "ci-pipeline" {
+			foundCI = true
+		}
+	}
+	if !foundCI {
+		t.Fatalf("expected ci-pipeline to be offered for perf-k6")
 	}
 
 	filtered := filterCompatibleModules("perf-k6", []string{"ux-wcag", "security-reg", "ci-pipeline", "mcp-config"})
 	if strings.Join(filtered, ",") != "ci-pipeline,mcp-config" {
 		t.Fatalf("unexpected filtered modules: %v", filtered)
+	}
+}
+
+func TestInitTUILoadsExistingManifestDefaultsAndAllowsDetachingModules(t *testing.T) {
+	dir := t.TempDir()
+
+	// Seed an existing web-e2e repo with ci-pipeline attached.
+	var seedOut, seedErr bytes.Buffer
+	seedCmd := NewRootCmd()
+	seedCmd.SetOut(&seedOut)
+	seedCmd.SetErr(&seedErr)
+	seedCmd.SetArgs([]string{"init", "--preset", "web-e2e", "--adapters", "agy,claude", "--modules", "ci-pipeline", "--dir", dir, "--plain"})
+	if err := seedCmd.Execute(); err != nil {
+		t.Fatalf("seed init failed: %v", err)
+	}
+
+	origTTY := isInteractiveTTY
+	origWizard := runInitWizard
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() {
+		isInteractiveTTY = origTTY
+		runInitWizard = origWizard
+		_ = os.Chdir(origWD)
+	})
+
+	isInteractiveTTY = func(io.Reader, io.Writer) bool { return true }
+	var capturedDefaults initWizardResult
+	runInitWizard = func(_ io.Reader, _ io.Writer, defaults initWizardResult) (initWizardResult, error) {
+		capturedDefaults = defaults
+		// Keep preset & adapters, detach all modules, apply.
+		return initWizardResult{
+			Preset:   defaults.Preset,
+			Modules:  []string{},
+			Adapters: defaults.Adapters,
+			Dir:      dir,
+			DryRun:   false,
+		}, nil
+	}
+
+	var stdout, stderr bytes.Buffer
+	cmd := NewRootCmd()
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"init"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("re-init via TUI failed: %v", err)
+	}
+
+	if !capturedDefaults.HasExistingManifest || capturedDefaults.Preset != "web-e2e" || capturedDefaults.ExistingPreset != "web-e2e" {
+		t.Fatalf("expected wizard defaults loaded from .qakit.json (web-e2e), got %+v", capturedDefaults)
+	}
+	if !capturedDefaults.DryRun {
+		t.Fatalf("expected DryRun=true by default when re-initializing existing repo")
+	}
+	if strings.Join(capturedDefaults.Modules, ",") != "ci-pipeline" {
+		t.Fatalf("expected existing module ci-pipeline pre-selected, got %v", capturedDefaults.Modules)
+	}
+	if strings.Join(capturedDefaults.Adapters, ",") != "agy,claude" {
+		t.Fatalf("expected existing adapters [agy claude] pre-selected, got %v", capturedDefaults.Adapters)
+	}
+
+	// Verify ci-pipeline was actually detached and its managed workflow removed.
+	if _, err := os.Stat(filepath.Join(dir, ".github", "workflows", "qa-quality-gates.yml")); !os.IsNotExist(err) {
+		t.Fatalf("expected detached ci-pipeline workflow to be removed from disk")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agents", "skills", "qa-web-e2e", "SKILL.md")); err != nil {
+		t.Fatalf("expected web-e2e skill preserved on re-init: %v", err)
 	}
 }
 
