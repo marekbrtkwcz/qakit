@@ -16,12 +16,24 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/version"
 )
 
-// probeMCP executes a lightweight MCP stdio handshake against the resolved qakit binary.
-// Overridable in tests for deterministic unit testing.
-var probeMCP = defaultProbeMCP
+// defaultProbeTimeout bounds a single tool probe.
+const defaultProbeTimeout = 5 * time.Second
 
-// probeTimeout bounds a single tool probe. A var so tests can shrink it.
-var probeTimeout = 5 * time.Second
+// probeFuncs injects version and MCP probes without package-level mutable state.
+type probeFuncs struct {
+	version func(binary, flag string) string
+	mcp     func(binPath string) error
+}
+
+func (p probeFuncs) withDefaults() probeFuncs {
+	if p.version == nil {
+		p.version = defaultProbeVersion
+	}
+	if p.mcp == nil {
+		p.mcp = defaultProbeMCP
+	}
+	return p
+}
 
 // ToolSpec defines a binary to check and OS-specific install hints.
 type ToolSpec struct {
@@ -211,12 +223,16 @@ func ToolNames() []string {
 
 // Run checks the requested tool names (or all defaults if names is empty).
 func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) {
-	return runWithRequired(names, nil, nil, goos, lookup)
+	return runWithRequired(names, nil, nil, goos, lookup, probeFuncs{})
 }
 
 // RunForDir checks tools and, when dir contains a .qakit.json manifest, promotes
 // the runtimes required by that preset and attached modules from optional to required.
 func RunForDir(names []string, dir, goos string, lookup LookupFunc) ([]CheckResult, *manifest.Manifest, error) {
+	return runForDirWithProbes(names, dir, goos, lookup, probeFuncs{})
+}
+
+func runForDirWithProbes(names []string, dir, goos string, lookup LookupFunc, p probeFuncs) ([]CheckResult, *manifest.Manifest, error) {
 	var loaded *manifest.Manifest
 	var required map[string]bool
 	var minOverrides map[string]string
@@ -229,7 +245,7 @@ func RunForDir(names []string, dir, goos string, lookup LookupFunc) ([]CheckResu
 			return nil, nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
 		}
 	}
-	results, err := runWithRequired(names, required, minOverrides, goos, lookup)
+	results, err := runWithRequired(names, required, minOverrides, goos, lookup, p)
 	return results, loaded, err
 }
 
@@ -258,7 +274,8 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 	return req, minOverrides
 }
 
-func runWithRequired(names []string, required map[string]bool, minOverrides map[string]string, goos string, lookup LookupFunc) ([]CheckResult, error) {
+func runWithRequired(names []string, required map[string]bool, minOverrides map[string]string, goos string, lookup LookupFunc, p probeFuncs) ([]CheckResult, error) {
+	p = p.withDefaults()
 	if goos == "" {
 		goos = runtime.GOOS
 	}
@@ -307,7 +324,7 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 		}
 		found := err == nil
 		if found && spec.Name == "mcp" {
-			if probeErr := probeMCP(resolved); probeErr != nil {
+			if probeErr := p.mcp(resolved); probeErr != nil {
 				found = false
 				hint = fmt.Sprintf("MCP stdio self-test failed (%v); reinstall or check %s in PATH", probeErr, resolved)
 			} else {
@@ -317,7 +334,7 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 		probedVersion := ""
 		versionOK := true
 		if found && spec.VersionCommand != "" {
-			if v := probeVersion(spec.Binary, spec.VersionCommand); v != "" {
+			if v := p.version(spec.Binary, spec.VersionCommand); v != "" {
 				probedVersion = v
 				if spec.MinVersion != "" && !version.AtLeast(v, spec.MinVersion) {
 					versionOK = false
@@ -337,13 +354,14 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 	return results, nil
 }
 
-// probeVersion runs "<binary> <flag>" and returns the first version-like token
-// (e.g. "v23.6.0" from "v23.6.0\n"), or "" when the probe fails.
-// Overridable in tests for deterministic unit testing.
-var probeVersion = defaultProbeVersion
-
+// defaultProbeVersion runs "<binary> <flag>" and returns the first version-like
+// token (e.g. "23.6.0" from "v23.6.0\n"), or "" when the probe fails.
 func defaultProbeVersion(binary, flag string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	return probeVersionWithTimeout(binary, flag, defaultProbeTimeout)
+}
+
+func probeVersionWithTimeout(binary, flag string, timeout time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, binary, flag).Output()
 	if err != nil {
@@ -370,7 +388,11 @@ func looksDottedNumber(s string) bool {
 }
 
 func defaultProbeMCP(binPath string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	return probeMCPWithTimeout(binPath, defaultProbeTimeout)
+}
+
+func probeMCPWithTimeout(binPath string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binPath, "mcp")

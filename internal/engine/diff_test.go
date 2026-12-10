@@ -144,13 +144,9 @@ func TestUnifiedDiff(t *testing.T) {
 }
 
 func TestDiffLinesFallbackForHugeInputs(t *testing.T) {
-	orig := maxLCSCells
-	t.Cleanup(func() { maxLCSCells = orig })
-	maxLCSCells = 4
-
 	a := []string{"a1", "a2", "a3", "a4", "a5"}
 	b := []string{"b1"}
-	ops := diffLines(a, b)
+	ops := diffLinesWithLimit(a, b, 4)
 	if len(ops) != len(a)+len(b) {
 		t.Fatalf("fallback should emit all deletions then all additions, got %d ops", len(ops))
 	}

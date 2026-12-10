@@ -152,14 +152,14 @@ func TestDefaultProbeMCPReportsFailures(t *testing.T) {
 
 // A hung tool must not hang doctor. The helper sleeps for a minute.
 func TestProbesTimeOutOnHungTool(t *testing.T) {
-	doctor.SetProbeTimeout(t, 300*time.Millisecond)
+	const timeout = 300 * time.Millisecond
 	const limit = 20 * time.Second
 
 	start := time.Now()
-	if got := doctor.DefaultProbeVersion(fakeTool(t, "hang", "--version", ""), "--version"); got != "" {
+	if got := doctor.ProbeVersionWithTimeout(fakeTool(t, "hang", "--version", ""), "--version", timeout); got != "" {
 		t.Errorf("hung version probe returned %q, want empty", got)
 	}
-	if err := doctor.DefaultProbeMCP(fakeTool(t, "hang", "mcp", "")); err == nil {
+	if err := doctor.ProbeMCPWithTimeout(fakeTool(t, "hang", "mcp", ""), timeout); err == nil {
 		t.Error("hung MCP probe returned no error")
 	}
 	if elapsed := time.Since(start); elapsed > limit {

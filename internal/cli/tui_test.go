@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/huh"
+
+	"github.com/marekbrtkwcz/qakit/assets"
+	"github.com/marekbrtkwcz/qakit/internal/adapter"
 )
 
 func TestInitUsesTUIWhenTTYAndNoFlags(t *testing.T) {
@@ -306,5 +309,26 @@ func TestRunInitWizardRealFormLoadsTargetDirManifestAndPreservesModules(t *testi
 	}
 	if !strings.Contains(out.String(), "Update existing .qakit.json now?") {
 		t.Errorf("expected existing manifest prompt in wizard output, got:\n%s", out.String())
+	}
+}
+
+func TestTUILabelsDerivedFromCatalogMetadata(t *testing.T) {
+	for _, p := range assets.AvailablePresets() {
+		label := presetLabel(p)
+		if !strings.HasPrefix(label, p+" — ") {
+			t.Errorf("presetLabel(%q) = %q, want canonical description", p, label)
+		}
+	}
+	for _, m := range assets.AvailableModules() {
+		label := moduleLabel(m)
+		if !strings.HasPrefix(label, m+" — ") {
+			t.Errorf("moduleLabel(%q) = %q, want MODULE.md description", m, label)
+		}
+	}
+	for _, a := range adapter.Available() {
+		label := adapterLabel(a)
+		if !strings.HasPrefix(label, a+" — ") {
+			t.Errorf("adapterLabel(%q) = %q, want canonical description", a, label)
+		}
 	}
 }
