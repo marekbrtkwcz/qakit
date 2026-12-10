@@ -12,5 +12,7 @@ description: Enforce security regression testing standards (BOLA/IDOR, BFLA, Mas
 
 ## Non-Negotiable Safety Rules
 - **Hard Kill Switch:** Every security regression suite MUST compare exact URL origins (`new URL(x).origin`) against an explicit allowlist (`QAKIT_SEC_ALLOWLIST`) — never use `startsWith(...)` — and abort immediately if the target origin is not in an explicitly configured allowlist. Never target production. Without an explicit `QAKIT_SEC_ALLOWLIST`, suites MUST skip (not run) against any target other than the local default — never auto-allow the target URL.
+- **Denials must be specific:** A BOLA/BFLA denial MUST assert exactly `403` or `404` — never "any 4xx/5xx". A `401` means the token was not applied, and `5xx` means the endpoint is broken; neither is a security pass.
+- **Probes are authenticated with a control attempt:** Every probe MUST run with an explicit identity (`QAKIT_SEC_TOKEN`) and a control request to a reachable endpoint (`QAKIT_SEC_CONTROL_URL`) that the identity can access. Without a passing control, a denial on the probe URL proves nothing — skip or fail, never pass.
 - **Zero Secret Leakage:** Mask all tokens, cookies, and API keys (`redactSecret(...)`) before any log, trace, or assertion message.
 - **No Destructive Payloads:** Security regression tests verify authorization and hardening boundaries — never run brute-force, DoS, or unapproved fuzzing payloads.

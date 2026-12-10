@@ -287,6 +287,37 @@ func TestHooksModuleDeliversScriptsAndWarnsAboutExistingSettings(t *testing.T) {
 	if !found {
 		t.Fatalf("expected settings.json merge warning, got %+v", res2.Warnings)
 	}
+
+	// A settings.json with a hooks block that silently dropped the qakit
+	// entries must still warn — a bare "hooks" key is not protection.
+	dir3 := t.TempDir()
+	customHooks := []byte(`{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "my-own-hook.sh" } ] }
+    ]
+  }
+}
+`)
+	if err := os.MkdirAll(filepath.Join(dir3, ".claude"), 0o755); err != nil {
+		t.Fatalf("mkdir .claude: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir3, ".claude", "settings.json"), customHooks, 0o644); err != nil {
+		t.Fatalf("seed settings.json: %v", err)
+	}
+	res3, err := engine.Init(engine.InitOptions{Dir: dir3, Preset: "ai-overlay", Adapters: []string{"claude"}, Modules: []string{"hooks"}})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	found = false
+	for _, w := range res3.Warnings {
+		if strings.Contains(w, ".claude/settings.json") && strings.Contains(w, "qakit hooks") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected warning for custom hooks block without qakit entries, got %+v", res3.Warnings)
+	}
 }
 
 func TestModulePresetCompatibility(t *testing.T) {

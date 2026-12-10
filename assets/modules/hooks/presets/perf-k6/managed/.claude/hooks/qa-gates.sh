@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 # qakit Stop hook (perf-k6 preset): typecheck and the smoke profile must pass
-# before Claude finishes. QAKIT_HOOK_GATES=0 disables this gate temporarily.
+# before Claude finishes.
+# - QAKIT_HOOK_GATES=0 disables this gate temporarily.
+# - stop_hook_active=true (Claude Code) means the agent already continued once
+#   because of this hook; allowing the stop prevents an infinite block loop.
+# - Gates are skipped when the working tree is unchanged since the last green
+#   run, so the full suite is not re-run after every single response.
 set -u
 if [ "${QAKIT_HOOK_GATES:-1}" = "0" ]; then
   echo "qakit gates skipped (QAKIT_HOOK_GATES=0)" >&2
   exit 0
 fi
+INPUT="$(cat || true)"
+if printf '%s' "$INPUT" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then
+  echo "qakit gates: allowing stop (stop_hook_active is set — fix the failures before the next response)" >&2
+  exit 0
+fi
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
+STATE_DIR=".claude/hooks"
+STATE="$STATE_DIR/.qa-gates-state"
+SIG="$(git status --porcelain=v1 2>/dev/null | sha256sum | cut -d' ' -f1)"
+if [ -n "$SIG" ] && [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$SIG" ]; then
+  echo "qakit gates skipped (working tree unchanged since the last green run)" >&2
+  exit 0
+fi
 fail() { echo "qakit gates FAILED: $1" >&2; exit 2; }
 npm run typecheck || fail "npm run typecheck"
 npm run smoke || fail "npm run smoke (k6 smoke profile)"
+if [ -n "$SIG" ]; then mkdir -p "$STATE_DIR" && printf '%s' "$SIG" > "$STATE"; fi
 echo "qakit gates passed (perf-k6)" >&2
 exit 0

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
@@ -21,6 +22,10 @@ func TestVerifyHelperProcess(t *testing.T) {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "helper gate failure")
 		os.Exit(7)
+	case "hang":
+		// Killed by the gate timeout in TestVerifyGateTimesOut.
+		time.Sleep(60 * time.Second)
+		os.Exit(0)
 	default:
 		os.Exit(3)
 	}
@@ -111,7 +116,71 @@ func TestVerifyWithoutGatesReportsNote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
-	if !res.Passed || len(res.Gates) != 0 || res.Note == "" || !strings.Contains(res.Note, "ai-overlay") {
-		t.Fatalf("expected a no-gates note for ai-overlay, got %+v", res)
+	if !res.Passed || len(res.Gates) != 0 || res.Rounds != 0 || res.Note == "" || !strings.Contains(res.Note, "ai-overlay") {
+		t.Fatalf("expected a no-gates note with zero rounds for ai-overlay, got %+v", res)
+	}
+}
+
+func TestVerifyGateTimesOut(t *testing.T) {
+	origGates := presetGates
+	t.Cleanup(func() { presetGates = origGates })
+	t.Setenv("QAKIT_VERIFY_TIMEOUT", "1s")
+
+	hangGate := GateCommand{
+		Name:    "hang",
+		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=hang"},
+	}
+	presetGates = func(string) []GateCommand { return []GateCommand{hangGate} }
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	start := time.Now()
+	res, err := Verify(VerifyOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if time.Since(start) > 30*time.Second {
+		t.Fatalf("verify did not stop at the 1s gate timeout, took %s", time.Since(start))
+	}
+	if res.Passed || res.Failed != 2 || len(res.Gates) != 2 {
+		t.Fatalf("expected both rounds of the hung gate to fail, got %+v", res)
+	}
+	for _, g := range res.Gates {
+		if !g.TimedOut || g.ExitCode != -1 {
+			t.Fatalf("expected timed-out gate run, got %+v", g)
+		}
+		if !strings.Contains(g.Output, "gate timed out after") {
+			t.Fatalf("expected timeout explanation in output, got %q", g.Output)
+		}
+	}
+}
+
+func TestVerifyRejectsInvalidTimeoutEnv(t *testing.T) {
+	t.Setenv("QAKIT_VERIFY_TIMEOUT", "not-a-duration")
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	if _, err := Verify(VerifyOptions{Dir: dir}); err == nil || !strings.Contains(err.Error(), "QAKIT_VERIFY_TIMEOUT") {
+		t.Fatalf("expected an error naming QAKIT_VERIFY_TIMEOUT, got %v", err)
+	}
+}
+
+func TestDefaultPresetGates(t *testing.T) {
+	if gates := defaultPresetGates("ai-overlay"); gates != nil {
+		t.Fatalf("ai-overlay must have no gates, got %+v", gates)
+	}
+	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "go-api"} {
+		if gates := defaultPresetGates(preset); len(gates) == 0 {
+			t.Fatalf("preset %s must define gates", preset)
+		}
+	}
+	// Round 2 must really re-run Go tests, not replay the test cache.
+	goTests := defaultPresetGates("go-api")[1]
+	want := []string{"go", "test", "-count=1", "./..."}
+	if strings.Join(goTests.Command, " ") != strings.Join(want, " ") {
+		t.Fatalf("go-api test gate = %v, want %v", goTests.Command, want)
 	}
 }

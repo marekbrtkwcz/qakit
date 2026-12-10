@@ -44,6 +44,11 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if res.Note != "" {
 				fmt.Fprintf(out, "%s%s\n", headerPrefix("ℹ️", plain), res.Note)
 			}
+			if len(res.Gates) == 0 {
+				// Nothing was executed: this must not read as a green run.
+				fmt.Fprintf(out, "\n%sNo gates executed — nothing was verified.\n", headerPrefix("⚠️", plain))
+				return nil
+			}
 			for _, g := range res.Gates {
 				badge := "✅ pass"
 				if plain {

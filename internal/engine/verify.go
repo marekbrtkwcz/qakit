@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +19,11 @@ const verifyRounds = 2
 
 // verifyOutputTail caps the captured command output recorded per gate run.
 const verifyOutputTail = 4096
+
+// defaultGateTimeout bounds a single gate run so a hung test can never block
+// the CLI or the MCP server indefinitely. Override with QAKIT_VERIFY_TIMEOUT
+// (Go duration syntax, e.g. "30m"; a bare number is read as seconds).
+const defaultGateTimeout = 10 * time.Minute
 
 // GateCommand is a single named verification gate.
 type GateCommand struct {
@@ -50,7 +57,9 @@ func defaultPresetGates(preset string) []GateCommand {
 	case "go-api":
 		return []GateCommand{
 			{Name: "vet", Command: []string{"go", "vet", "./..."}},
-			{Name: "tests", Command: []string{"go", "test", "./..."}},
+			// -count=1 bypasses the Go test cache: round 2 must really re-run
+			// the tests, not replay a cached "(ok)" result.
+			{Name: "tests", Command: []string{"go", "test", "-count=1", "./..."}},
 		}
 	default:
 		// ai-overlay ships skills and roles only; there are no code gates to run.
@@ -70,6 +79,7 @@ type GateRun struct {
 	Round      int      `json:"round"`
 	ExitCode   int      `json:"exitCode"`
 	DurationMs int64    `json:"durationMs"`
+	TimedOut   bool     `json:"timedOut,omitempty"`
 	Output     string   `json:"output,omitempty"` // tail, capped
 }
 
@@ -108,6 +118,9 @@ func Verify(opts VerifyOptions) (VerifyResult, error) {
 		Passed:  true,
 	}
 	if len(gates) == 0 {
+		// No gates means nothing was verified — the result must not read as a
+		// green run. Rounds is zeroed so CLI/MCP output cannot claim "green 2x".
+		res.Rounds = 0
 		res.Note = fmt.Sprintf("no verification gates configured for preset %q; attach a domain preset to get typecheck/test gates", prev.Preset)
 		return res, nil
 	}
@@ -132,12 +145,20 @@ func Verify(opts VerifyOptions) (VerifyResult, error) {
 	return res, nil
 }
 
-// runGate executes one gate command in the target directory.
+// runGate executes one gate command in the target directory, bounded by the
+// gate timeout (defaultGateTimeout, overridable via QAKIT_VERIFY_TIMEOUT).
 func runGate(dir string, gate GateCommand, round int) (GateRun, error) {
 	if len(gate.Command) == 0 {
 		return GateRun{}, fmt.Errorf("gate %q has an empty command", gate.Name)
 	}
-	cmd := exec.Command(gate.Command[0], gate.Command[1:]...)
+	timeout, err := gateTimeout()
+	if err != nil {
+		return GateRun{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, gate.Command[0], gate.Command[1:]...)
 	cmd.Dir = dir
 	if len(gate.Env) > 0 {
 		cmd.Env = append(os.Environ(), gate.Env...)
@@ -152,10 +173,19 @@ func runGate(dir string, gate GateCommand, round int) (GateRun, error) {
 		Round:      round,
 		DurationMs: duration,
 	}
+	appendOutput := func(s string) {
+		run.Output = strings.TrimSpace(strings.TrimSpace(run.Output) + "\n" + strings.TrimSpace(s))
+	}
 	if output := strings.TrimSpace(string(out)); len(output) > verifyOutputTail {
 		run.Output = "...\n" + output[len(output)-verifyOutputTail:]
 	} else {
 		run.Output = output
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		run.TimedOut = true
+		run.ExitCode = -1
+		appendOutput(fmt.Sprintf("gate timed out after %s and was killed (raise QAKIT_VERIFY_TIMEOUT if this gate legitimately needs longer)", timeout))
+		return run, nil
 	}
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -164,8 +194,24 @@ func runGate(dir string, gate GateCommand, round int) (GateRun, error) {
 		} else {
 			// The command could not be started at all.
 			run.ExitCode = -1
-			run.Output = strings.TrimSpace(run.Output + "\n" + err.Error())
+			appendOutput(err.Error())
 		}
 	}
 	return run, nil
+}
+
+// gateTimeout resolves the per-gate timeout from QAKIT_VERIFY_TIMEOUT.
+// Accepts Go duration syntax ("30m", "45s"); a bare number means seconds.
+func gateTimeout() (time.Duration, error) {
+	raw := strings.TrimSpace(os.Getenv("QAKIT_VERIFY_TIMEOUT"))
+	if raw == "" {
+		return defaultGateTimeout, nil
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+		return d, nil
+	}
+	if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second, nil
+	}
+	return 0, fmt.Errorf("invalid QAKIT_VERIFY_TIMEOUT %q (use Go duration syntax like \"30m\" or seconds)", raw)
 }

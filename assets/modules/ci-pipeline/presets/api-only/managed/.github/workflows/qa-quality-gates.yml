@@ -33,5 +33,15 @@ jobs:
         if: ${{ vars.API_BASE_URL != '' }}
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
+          # Security regression probes (qa-security-reg): unset probes skip.
+          # QAKIT_SEC_TOKEN and QAKIT_SEC_CONTROL_URL make BOLA/BFLA/MA denials
+          # verifiable instead of accidental (any-4xx) passes.
           QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST }}
+          QAKIT_SEC_TOKEN: ${{ vars.QAKIT_SEC_TOKEN }}
+          QAKIT_SEC_CONTROL_URL: ${{ vars.QAKIT_SEC_CONTROL_URL }}
+          QAKIT_SEC_BOLA_URL: ${{ vars.QAKIT_SEC_BOLA_URL }}
+          QAKIT_SEC_BFLA_URL: ${{ vars.QAKIT_SEC_BFLA_URL }}
+          QAKIT_SEC_BFLA_METHOD: ${{ vars.QAKIT_SEC_BFLA_METHOD }}
+          QAKIT_SEC_MA_URL: ${{ vars.QAKIT_SEC_MA_URL }}
+          QAKIT_SEC_MA_FIELDS: ${{ vars.QAKIT_SEC_MA_FIELDS }}
         run: npm test && npm test

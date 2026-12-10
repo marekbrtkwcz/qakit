@@ -19,6 +19,17 @@ const maFields: Record<string, unknown> = JSON.parse(
   process.env.QAKIT_SEC_MA_FIELDS ?? '{"role":"admin","isAdmin":true}'
 );
 const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS ?? "{}");
+// Probes are authenticated attacks: they need the identity under test
+// (QAKIT_SEC_TOKEN, sent as Bearer) and a control URL that this identity can
+// reach, so a denial on the probe URL is a real authorization decision and not
+// a broken endpoint or a rejected token.
+const secToken = (process.env.QAKIT_SEC_TOKEN ?? "").trim();
+const controlURL = (process.env.QAKIT_SEC_CONTROL_URL ?? "").trim();
+
+const authHeaders: Record<string, string> = { ...secHeaders };
+if (secToken !== "" && !Object.keys(secHeaders).some((k) => k.toLowerCase() === "authorization")) {
+  authHeaders.authorization = `Bearer ${secToken}`;
+}
 
 function parseOrigin(raw: string): string {
   const parsed = new URL(raw);
@@ -49,6 +60,34 @@ function assertAllowlistedTarget(url: string): void {
 
 const skipWithoutAllowlist = allowlistRaw === "" && !targetAllowed(target);
 
+// probeReady returns false when the probe preconditions hold, or the skip reason.
+function probeReady(url: string): string | false {
+  if (url === "") {
+    return "probe URL not set";
+  }
+  if (secToken === "") {
+    return "QAKIT_SEC_TOKEN not set (probes are authenticated attacks)";
+  }
+  if (controlURL === "") {
+    return "QAKIT_SEC_CONTROL_URL not set (a reachable control endpoint proves denials are real)";
+  }
+  return false;
+}
+
+const bolaReady = probeReady(bolaURL);
+const bflaReady = probeReady(bflaURL);
+const maReady = probeReady(maURL);
+
+// Control attempt: the probe identity must reach the control endpoint. Without
+// it, a 403/404 on the probe URL could just be a broken app or a rejected token.
+async function assertControlReachable(request: import("@playwright/test").APIRequestContext, probe: string) {
+  const res = await request.get(controlURL, { headers: authHeaders });
+  expect(
+    res.status(),
+    `${probe}: control request to QAKIT_SEC_CONTROL_URL failed; the probe would be inconclusive (token rejected or app broken) — fix the identity/endpoint before trusting the probe`
+  ).toBeLessThan(400);
+}
+
 test.describe("Security regression baseline", () => {
   test.skip(
     skipWithoutAllowlist,
@@ -66,46 +105,73 @@ test.describe("Security regression baseline", () => {
 });
 
 test.describe("BOLA (IDOR) baseline", () => {
-  test.skip(bolaURL === "", "QAKIT_SEC_BOLA_URL is not set");
+  test.skip(!!bolaReady, `QAKIT_SEC_BOLA_URL probe skipped: ${bolaReady}`);
 
   test.beforeEach(() => {
     assertAllowlistedTarget(bolaURL);
+    assertAllowlistedTarget(controlURL);
+  });
+
+  test("control: the probe identity can reach the control endpoint", async ({ request }) => {
+    await assertControlReachable(request, "BOLA");
   });
 
   test("cross-user resource access is denied", async ({ request }) => {
-    const res = await request.get(bolaURL, { headers: secHeaders });
-    expect(res.status()).toBeGreaterThanOrEqual(400);
+    const res = await request.get(bolaURL, { headers: authHeaders });
+    expect(
+      res.status(),
+      "BOLA: 401 means the token was not applied, 5xx means the endpoint is broken"
+    ).toBeGreaterThanOrEqual(403);
+    expect([403, 404], "BOLA: expected a real authorization denial").toContain(res.status());
   });
 });
 
 test.describe("BFLA baseline", () => {
-  test.skip(bflaURL === "", "QAKIT_SEC_BFLA_URL is not set");
+  test.skip(!!bflaReady, `QAKIT_SEC_BFLA_URL probe skipped: ${bflaReady}`);
 
   test.beforeEach(() => {
     assertAllowlistedTarget(bflaURL);
+    assertAllowlistedTarget(controlURL);
+  });
+
+  test("control: the probe identity can reach the control endpoint", async ({ request }) => {
+    await assertControlReachable(request, "BFLA");
   });
 
   test(`privileged function (${bflaMethod}) is denied`, async ({ request }) => {
     const res = await request.fetch(bflaURL, {
       method: bflaMethod,
-      headers: { ...secHeaders, "content-type": "application/json" },
+      headers: { ...authHeaders, "content-type": "application/json" },
     });
-    expect(res.status()).toBeGreaterThanOrEqual(400);
+    expect(
+      res.status(),
+      "BFLA: 401 means the token was not applied, 5xx means the endpoint is broken"
+    ).toBeGreaterThanOrEqual(403);
+    expect([403, 404], "BFLA: expected a real authorization denial").toContain(res.status());
   });
 });
 
 test.describe("Mass Assignment baseline", () => {
-  test.skip(maURL === "", "QAKIT_SEC_MA_URL is not set");
+  test.skip(!!maReady, `QAKIT_SEC_MA_URL probe skipped: ${maReady}`);
 
   test.beforeEach(() => {
     assertAllowlistedTarget(maURL);
+    assertAllowlistedTarget(controlURL);
+  });
+
+  test("control: the probe identity can reach the control endpoint", async ({ request }) => {
+    await assertControlReachable(request, "Mass Assignment");
   });
 
   test("elevated fields are rejected or not reflected", async ({ request }) => {
     const res = await request.post(maURL, {
-      headers: { ...secHeaders, "content-type": "application/json" },
+      headers: { ...authHeaders, "content-type": "application/json" },
       data: maFields,
     });
+    expect(
+      res.status(),
+      "Mass Assignment: a server error is not a security pass — fix the endpoint before trusting this baseline"
+    ).toBeLessThan(500);
     if (res.status() < 400) {
       const body = await res.text();
       for (const [field, value] of Object.entries(maFields)) {

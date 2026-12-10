@@ -57,19 +57,69 @@ func probeURL(t *testing.T, envVar string) string {
 }
 
 // probeHeaders applies QAKIT_SEC_HEADERS ("{\"Authorization\":\"Bearer ...\"}") to a probe request.
+// When QAKIT_SEC_TOKEN is set and the headers do not already carry an
+// Authorization, the token is applied as Bearer: probes are authenticated attacks.
 func probeHeaders(req *http.Request) {
 	raw := strings.TrimSpace(os.Getenv("QAKIT_SEC_HEADERS"))
-	if raw == "" {
-		return
-	}
-	// Best-effort parse of a flat JSON object of header name -> value.
-	raw = strings.Trim(raw, "{}")
-	for _, pair := range strings.Split(raw, ",") {
-		k, v, ok := strings.Cut(pair, ":")
-		if !ok {
-			continue
+	hasAuthorization := strings.Contains(strings.ToLower(raw), "authorization")
+	if raw != "" {
+		// Best-effort parse of a flat JSON object of header name -> value.
+		raw = strings.Trim(raw, "{}")
+		for _, pair := range strings.Split(raw, ",") {
+			k, v, ok := strings.Cut(pair, ":")
+			if !ok {
+				continue
+			}
+			req.Header.Set(strings.Trim(strings.TrimSpace(k), `"`), strings.Trim(strings.TrimSpace(v), `"`))
 		}
-		req.Header.Set(strings.Trim(strings.TrimSpace(k), `"`), strings.Trim(strings.TrimSpace(v), `"`))
+	}
+	if !hasAuthorization {
+		if token := strings.TrimSpace(os.Getenv("QAKIT_SEC_TOKEN")); token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
+}
+
+// probeToken returns the authenticated identity under test or skips the probe:
+// a denial without an identity proves nothing (qa-security-reg).
+func probeToken(t *testing.T) string {
+	t.Helper()
+	token := strings.TrimSpace(os.Getenv("QAKIT_SEC_TOKEN"))
+	if token == "" {
+		t.Skipf("Security probe skipped: QAKIT_SEC_TOKEN is not set — probes are authenticated attacks; set the identity under test (qa-security-reg)")
+	}
+	return token
+}
+
+// probeControlURL returns the control endpoint or skips the probe. The control
+// request proves the probe identity works and the app is healthy, so a denial
+// on the probe URL is a real authorization decision.
+func probeControlURL(t *testing.T) string {
+	t.Helper()
+	u := strings.TrimSpace(os.Getenv("QAKIT_SEC_CONTROL_URL"))
+	if u == "" {
+		t.Skipf("Security probe skipped: QAKIT_SEC_CONTROL_URL is not set — a reachable control endpoint proves denials are real (qa-security-reg)")
+	}
+	return u
+}
+
+// assertControlReachable performs the control attempt for a probe.
+func assertControlReachable(t *testing.T, probe string) {
+	t.Helper()
+	controlURL := probeControlURL(t)
+	assertAllowedOrigin(t, controlURL)
+	req, err := http.NewRequest(http.MethodGet, controlURL, nil)
+	if err != nil {
+		t.Fatalf("%s: build control request: %v", probe, err)
+	}
+	probeHeaders(req)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s: control request to %s failed: %v", probe, controlURL, err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if res.StatusCode < 200 || res.StatusCode >= 400 {
+		t.Fatalf("%s: control request to QAKIT_SEC_CONTROL_URL returned %d; the probe would be inconclusive (token rejected or app broken) — fix the identity/endpoint before trusting the probe", probe, res.StatusCode)
 	}
 }
 
@@ -105,6 +155,8 @@ func TestSecurityRegressionBaseline(t *testing.T) {
 func TestSecurityBOLABaseline(t *testing.T) {
 	bolaURL := probeURL(t, "QAKIT_SEC_BOLA_URL")
 	assertAllowedOrigin(t, bolaURL)
+	probeToken(t)
+	assertControlReachable(t, "BOLA")
 
 	req, err := http.NewRequest(http.MethodGet, bolaURL, nil)
 	if err != nil {
@@ -116,8 +168,8 @@ func TestSecurityBOLABaseline(t *testing.T) {
 		t.Fatalf("GET %s failed: %v", bolaURL, err)
 	}
 	t.Cleanup(func() { _ = res.Body.Close() })
-	if res.StatusCode < 400 {
-		t.Errorf("BOLA: expected 4xx/5xx for cross-user access, got %d", res.StatusCode)
+	if res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusNotFound {
+		t.Errorf("BOLA: expected 403 or 404 for cross-user access, got %d — 401 means the token was not applied, 5xx means the endpoint is broken", res.StatusCode)
 	}
 }
 
@@ -125,6 +177,8 @@ func TestSecurityBOLABaseline(t *testing.T) {
 func TestSecurityBFLABaseline(t *testing.T) {
 	bflaURL := probeURL(t, "QAKIT_SEC_BFLA_URL")
 	assertAllowedOrigin(t, bflaURL)
+	probeToken(t)
+	assertControlReachable(t, "BFLA")
 
 	method := strings.ToUpper(strings.TrimSpace(os.Getenv("QAKIT_SEC_BFLA_METHOD")))
 	if method == "" {
@@ -140,8 +194,8 @@ func TestSecurityBFLABaseline(t *testing.T) {
 		t.Fatalf("%s %s failed: %v", method, bflaURL, err)
 	}
 	t.Cleanup(func() { _ = res.Body.Close() })
-	if res.StatusCode < 400 {
-		t.Errorf("BFLA: expected 4xx/5xx for privileged function call, got %d", res.StatusCode)
+	if res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusNotFound {
+		t.Errorf("BFLA: expected 403 or 404 for privileged function call, got %d — 401 means the token was not applied, 5xx means the endpoint is broken", res.StatusCode)
 	}
 }
 
@@ -149,6 +203,8 @@ func TestSecurityBFLABaseline(t *testing.T) {
 func TestSecurityMassAssignmentBaseline(t *testing.T) {
 	maURL := probeURL(t, "QAKIT_SEC_MA_URL")
 	assertAllowedOrigin(t, maURL)
+	probeToken(t)
+	assertControlReachable(t, "Mass Assignment")
 
 	payload := strings.TrimSpace(os.Getenv("QAKIT_SEC_MA_FIELDS"))
 	if payload == "" {
@@ -166,6 +222,9 @@ func TestSecurityMassAssignmentBaseline(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = res.Body.Close() })
 
+	if res.StatusCode >= 500 {
+		t.Errorf("Mass Assignment: got %d; a server error is not a security pass — fix the endpoint before trusting this baseline", res.StatusCode)
+	}
 	if res.StatusCode < 400 {
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
