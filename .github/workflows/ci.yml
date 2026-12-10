@@ -102,6 +102,12 @@ jobs:
             '{"tool_input":{"command":"K6_VUS=500 k6 run k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run --vus 5 --vus 500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"QAKIT_HEAVY_OK=1 k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"cd . && k6 run --vus 500 k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"echo ok; k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"env K6_VUS=500 k6 run k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"npx k6 run --vus 500 k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"bash -c \"k6 run --vus 500 k6/scenarios/checkout.ts\""}}' \
+            '{"tool_input":{"command":"npm run smoke -- --vus 500"}}' \
             '{"tool_name":"mcp__k6__run-test","tool_input":{"profile":"load"}}' \
             '{"tool_name":"mcp__k6__run-test","tool_input":{"options":{"vus":500}}}'; do
             if printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null 2>&1; then
@@ -111,7 +117,9 @@ jobs:
           done
           for PAYLOAD in \
             '{"tool_input":{"command":"npm run smoke"}}' \
+            '{"tool_input":{"command":"cd perf && npm run smoke"}}' \
             '{"tool_input":{"command":"k6 run -e PROFILE=smoke k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"k6 run -e \"PROFILE=smoke\" k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"npm test"}}' \
             '{"tool_input":{"command":"docker run -u 1000 grafana/k6 run x.js"},"cwd":"/repo/k6-lab"}'; do

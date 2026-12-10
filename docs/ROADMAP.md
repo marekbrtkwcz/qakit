@@ -11,7 +11,7 @@ flowchart LR
     V04["v0.4.0–0.4.3 ✅<br/>go-api + Copilot<br/>hardening MCP/init/doctor"]
     V044["v0.4.4 ✅<br/>batch JSON-RPC, wersje w doctorze,<br/>podpisy + arm64, dedup refactor"]
     V045["v0.4.5 ✅<br/>moduł hooks, qakit verify,<br/>sondy BOLA/BFLA/MA"]
-    V048["v0.4.6–0.4.10 ✅<br/>uczciwe bramki, poprawki MCP,<br/>weryfikowalne sondy, release czeka na CI"]
+    V048["v0.4.6–0.4.12 ✅<br/>uczciwe bramki, poprawki MCP,<br/>Job Object, szczelny hook k6"]
     V05["v0.5+<br/>Nowe kartridże<br/>+ overlaye zespołowe"]
 
     V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05
@@ -184,12 +184,14 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Patche `v0.4.6–v0.4.10` — Szczelności protokołu, uczciwe bramki i weryfikowalne sondy ✅ *(zrealizowane)*
+### Patche `v0.4.6–v0.4.12` — Szczelności protokołu, uczciwe bramki i weryfikowalne sondy ✅ *(zrealizowane)*
 * [x] **v0.4.6:** MCP przyjmuje rezerwowane `_meta` (progressToken, Claude Code), schemat `qakit_verify` deklaruje `type: object`; naprawione joby CI (fixture `.cjs`, `govulncheck@v1.9.0`); `ci-pipeline` przypina wersję qakit z manifestu `.qakit.json` (nadpisanie `vars.QAKIT_VERSION`), a wydania są otagowane, więc pin wskazuje realne wydanie.
 * [x] **v0.4.7:** `qakit verify` uczciwy — brak bramek to nie „zielono” (`rounds=0`), `go test -count=1` (bez cache), timeout bramki (`QAKIT_VERIFY_TIMEOUT`); hook Stop respektuje `stop_hook_active` i pomija bramki przy niezmienionym worktree; kill switch k6 łapie wielkość liter/cudzysłowy/JSON, `--vus`/`--duration` i samodzielne `QAKIT_HEAVY_OK`; BOLA/BFLA asertują dokładnie 403/404 z wymaganym tokenem i próbą kontrolną (`QAKIT_SEC_TOKEN`, `QAKIT_SEC_CONTROL_URL`).
 * [x] **v0.4.8:** kody wyjścia — `sync --json` i `init` zwracają 3 przy konfliktach (zgodnie z `exit.go`); `sync` nie ostrzega ponownie o zwykłych edycjach plików startowych (init/add zachowuje podpowiedź scalenia); batch MCP z jednym żądaniem zwraca tablicę (JSON-RPC 2.0); w vibe role read-only nie dostają `bash` (brak narzędzia tylko-do-odczytu → rezygnacja z wyszukiwania zamiast utraty gwarancji); doctor wymaga Node 23.6+ tylko od `api-only` (pozostałe presety Node: 18+); `QAKIT_SEC_HEADERS` w Go parsowany jako JSON (wartości z przecinkami nietknięte).
 * [x] **v0.4.9:** sygnatura hooka Stop hashuje HEAD + `git diff HEAD` + treść plików untracked (nie tylko nazwy); plik stanu `.qa-gates-state` gitignowany; odczyty env w security-reg przez `||` (puste stringi z Actions); `QAKIT_SEC_TOKEN` z `secrets` w workflow ci-pipeline.
 * [x] **v0.4.10:** timeout `verify` zabija całe drzewo procesów (`WaitDelay` + group kill / `taskkill /T`), więc zawieszony `npm`/`npx` nie blokuje MCP; ochrona przed downgrade przeniesiona do `reconcile` (kryje też `add`/`remove`, które dodatkowo zwracają 3 przy konfliktach); ostrzeżenie o przestarzałym matcherze w `.claude/settings.json`; workflow Release czeka na zielone CI dla tagowanego commita przed publikacją.
+* [x] **v0.4.11:** kill switch k6 przepisany na allowlistę na polu `tool_input.command`; `qakit verify` dla `ai-overlay` zwraca `passed: false` z `rounds: 0` w JSON.
+* [x] **v0.4.12:** poprawiony endpoint oczekiwania na CI w `release.yml` (`actions/runs?head_sha=...`); `verify` bez wyścigu na `cmd.Process` + Win32 Job Object na Windowsie; `block-heavy-k6.sh` z obsługą łańcuchów powłoki (`&&`/`;`/`env`/`npx`/`bash -c`), cudzysłowów i `set -f`; uzupełnione `AGENTS.md` i `README.md`.
 
 ---
 

@@ -38,9 +38,10 @@ Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated.
 # Install via Go (or download a release archive from GitHub Releases)
 go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 
-# Check local environment (runtimes + AI CLIs + optional MCP stdio check)
+# Check local environment (runtimes + AI CLIs + optional MCP stdio check; --dir auto-promotes preset requirements)
 qakit doctor
-qakit doctor --check git,go,node,k6,agy,claude,gemini,vibe,codex,mcp
+qakit doctor --dir ./path/to/repo
+qakit doctor --check git,go,golangci-lint,node,k6,agy,claude,gemini,vibe,codex,copilot,mcp
 
 # Browse available presets, modules, and adapters
 qakit list
@@ -48,9 +49,10 @@ qakit list
 # Interactive TUI wizard (in a TTY with no flags)
 qakit init
 
-# Preview or initialize a domain preset (flag-first)
+# Preview or initialize a domain preset (flag-first; --go-module sets module path for go-api)
 qakit init --preset web-e2e --adapters all --dry-run
 qakit init --preset web-e2e --adapters agy,claude,codex --dir ./path/to/repo
+qakit init --preset go-api --go-module github.com/acme/orders-api --dir ./path/to/repo
 
 # Attach or detach optional modules (with or without leading '+')
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run

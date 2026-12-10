@@ -13,7 +13,7 @@
 # named "k6-lab" or an image like grafana/k6 must not trigger or bypass this.
 #
 # Hook protocol: exit 0 allows the call, exit 2 blocks it and feeds stderr back.
-set -u
+set -uf
 
 INPUT="$(cat)"
 
@@ -51,61 +51,199 @@ if [ "${QAKIT_HEAVY_OK:-0}" = "1" ]; then
   exit 0
 fi
 
-# Skip leading VAR=value assignments, but remember them: env-tuned k6 runs
-# (K6_VUS=500 k6 run ...) must not slip through as a plain k6 run.
-set -- $CMD
-LEADENV=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-  *=*) LEADENV=1; shift ;;
-  *) break ;;
-  esac
-done
-FIRST="${1:-}"
-shift
+# Block command substitutions / backticks that reference k6 (fail closed).
+if printf '%s' "$CMD" | grep -Eq '(\$\([^)]*k6|`[^`]*k6)'; then
+  deny "command substitution invoking k6 is not allowed in an agent run: $CMD"
+fi
 
-case "$FIRST" in
-k6 | k6.exe | */k6 | */k6.exe)
-  [ "$LEADENV" = "1" ] && deny "env assignments before k6 are not allowed in an agent run: $CMD"
-  [ "${1:-}" = "run" ] || deny "only 'k6 run' is allowed for agents, got: $CMD"
-  shift
-  SCRIPT=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-    -e | --env)
-      [ "${2:-}" = "PROFILE=smoke" ] || deny "only PROFILE=smoke is allowed, got '${2:-}': $CMD"
-      shift 2 ;;
-    PROFILE=smoke | -e=PROFILE=smoke | --env=PROFILE=smoke)
-      shift ;;
-    -*) deny "extra flag '$1' is not allowed in an agent k6 run: $CMD" ;;
-    *=*) deny "env assignment '$1' is not allowed in an agent k6 run: $CMD" ;;
-    *)
-      [ -z "$SCRIPT" ] || deny "multiple script arguments: $CMD"
-      SCRIPT="$1"
-      shift ;;
-    esac
-  done
-  [ -n "$SCRIPT" ] || deny "k6 run without a script: $CMD"
-  exit 0
-  ;;
-npm | npm.cmd | npx | npx.cmd)
-  [ "${1:-}" = "run" ] || exit 0 # npm test / npm install / npx tsc ... are not k6 runs
-  SCRIPT_NAME="${2:-}"
-  if [ "$SCRIPT_NAME" = "smoke" ] && [ $# -eq 2 ]; then
-    exit 0
-  fi
-  # Another npm script is fine unless it invokes k6 (checked in package.json).
-  PKG="${CLAUDE_PROJECT_DIR:-.}/package.json"
-  if [ -f "$PKG" ]; then
-    SCRIPT_BODY="$(perl -0777 -ne 'BEGIN { $s = shift @ARGV } if (/"scripts"\s*:\s*\{(.*?)\}/s && $1 =~ /"\Q$s\E"\s*:\s*"([^"]*)"/s) { print $1 }' "$SCRIPT_NAME" "$PKG" 2>/dev/null)"
-    if printf '%s' "$SCRIPT_BODY" | grep -qi 'k6'; then
-      deny "npm run $SCRIPT_NAME invokes k6; only 'npm run smoke' is allowed for agents."
-    fi
-  fi
-  exit 0
-  ;;
-*)
-  # Any other command is not a k6 run (docker run grafana/k6, curl -u 5000, ...).
-  exit 0
-  ;;
-esac
+# Parse CMD into shell segments (split on unquoted &&, ||, ;, |, &, newline)
+# and validate every segment against the allowlist (prevents bypasses via
+# `cd . && k6 run --vus 500`, `env K6_VUS=500 k6 ...`, `npx k6 ...`,
+# `bash -c "k6 ..."`, or `npm run smoke -- --vus 500`, while properly unquoting
+# legal invocations like `k6 run -e "PROFILE=smoke" script.ts`).
+PKG="${CLAUDE_PROJECT_DIR:-.}/package.json"
+REASON="$(perl -e '
+use strict;
+use warnings;
+
+my ($cmd, $pkg) = @ARGV;
+
+sub npm_script_uses_k6 {
+  my ($name) = @_;
+  return 0 if !defined($name) || $name eq "" || !-f $pkg;
+  open my $fh, "<", $pkg or return 0;
+  local $/;
+  my $json = <$fh>;
+  close $fh;
+  if ($json =~ /"scripts"\s*:\s*\{(.*?)\}/s) {
+    my $block = $1;
+    if ($block =~ /"\Q$name\E"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
+      return $1 =~ /k6/i ? 1 : 0;
+    }
+  }
+  return 0;
+}
+
+# Split into segments of unquoted tokens on shell control operators.
+my @segments;
+my @cur;
+my $tok = "";
+my $in_tok = 0;
+my $quote = "";
+my @chars = split //, $cmd;
+my $i = 0;
+while ($i < @chars) {
+  my $c = $chars[$i];
+  if ($quote ne "") {
+    if ($quote eq "\x27") {
+      if ($c eq "\x27") { $quote = ""; } else { $tok .= $c; }
+    } else {
+      if ($c eq "\\" && $i + 1 < @chars) { $i++; $tok .= $chars[$i]; }
+      elsif ($c eq "\"") { $quote = ""; }
+      else { $tok .= $c; }
+    }
+    $i++;
+    next;
+  }
+  if ($c eq "\\" && $i + 1 < @chars) {
+    $in_tok = 1;
+    $i++;
+    $tok .= $chars[$i];
+    $i++;
+    next;
+  }
+  if ($c eq "\x27" || $c eq "\"") {
+    $in_tok = 1;
+    $quote = $c;
+    $i++;
+    next;
+  }
+  if ($c =~ /[ \t\r]/) {
+    if ($in_tok) { push @cur, $tok; $tok = ""; $in_tok = 0; }
+    $i++;
+    next;
+  }
+  if ($c eq "\n" || $c eq ";" || $c eq "|" || $c eq "&") {
+    if ($in_tok) { push @cur, $tok; $tok = ""; $in_tok = 0; }
+    if (@cur) { push @segments, [@cur]; @cur = (); }
+    if (($c eq "|" || $c eq "&") && $i + 1 < @chars && $chars[$i + 1] eq $c) {
+      $i++;
+    }
+    $i++;
+    next;
+  }
+  $in_tok = 1;
+  $tok .= $c;
+  $i++;
+}
+if ($in_tok) { push @cur, $tok; }
+if (@cur) { push @segments, [@cur]; }
+
+for my $seg (@segments) {
+  my @args = @$seg;
+  my $lead_env = 0;
+
+  # Strip leading VAR=val assignments and `env` wrappers.
+  while (@args) {
+    if ($args[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+      $lead_env = 1;
+      shift @args;
+    } elsif ($args[0] eq "env" || $args[0] =~ m{[/\\]env$}) {
+      shift @args;
+      while (@args && ($args[0] =~ /^-/ || $args[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/)) {
+        $lead_env = 1;
+        shift @args;
+      }
+    } else {
+      last;
+    }
+  }
+  next unless @args;
+
+  my $first = shift @args;
+
+  if ($first =~ m{(?:^|[/\\])k6(?:\.exe)?$}i) {
+    if ($lead_env) {
+      print "env assignments before k6 are not allowed in an agent run: $cmd";
+      exit 0;
+    }
+    my $sub = shift @args;
+    if (!defined($sub) || $sub ne "run") {
+      print "only \x27k6 run\x27 is allowed for agents, got: $cmd";
+      exit 0;
+    }
+    my $script = "";
+    while (@args) {
+      my $a = shift @args;
+      if ($a eq "-e" || $a eq "--env") {
+        my $val = shift @args;
+        if (!defined($val) || $val ne "PROFILE=smoke") {
+          my $shown = defined($val) ? $val : "";
+          print "only PROFILE=smoke is allowed, got \x27$shown\x27: $cmd";
+          exit 0;
+        }
+      } elsif ($a eq "PROFILE=smoke" || $a eq "-e=PROFILE=smoke" || $a eq "--env=PROFILE=smoke") {
+        # allowed
+      } elsif ($a =~ /^-/) {
+        print "extra flag \x27$a\x27 is not allowed in an agent k6 run: $cmd";
+        exit 0;
+      } elsif ($a =~ /=/) {
+        print "env assignment \x27$a\x27 is not allowed in an agent k6 run: $cmd";
+        exit 0;
+      } else {
+        if ($script ne "") {
+          print "multiple script arguments: $cmd";
+          exit 0;
+        }
+        $script = $a;
+      }
+    }
+    if ($script eq "") {
+      print "k6 run without a script: $cmd";
+      exit 0;
+    }
+    next;
+  }
+
+  if ($first =~ m{(?:^|[/\\])npx(?:\.cmd)?$}i) {
+    for my $a (@args) {
+      if ($a =~ m{(?:^|[/\\])k6(?:\.exe)?$}i) {
+        print "invoking k6 via npx is not allowed for agents; use \x27npm run smoke\x27: $cmd";
+        exit 0;
+      }
+    }
+    next;
+  }
+
+  if ($first =~ m{(?:^|[/\\])npm(?:\.cmd)?$}i) {
+    my $sub = $args[0] // "";
+    next unless ($sub eq "run" || $sub eq "run-script");
+    my $sname = $args[1] // "";
+    if ($sname eq "smoke") {
+      if (@args > 2) {
+        print "extra arguments to \x27npm run smoke\x27 are not allowed: $cmd";
+        exit 0;
+      }
+      next;
+    }
+    if (npm_script_uses_k6($sname)) {
+      print "npm run $sname invokes k6; only \x27npm run smoke\x27 is allowed for agents.";
+      exit 0;
+    }
+    next;
+  }
+
+  # Shell/process wrappers invoking k6 cannot be safely verified -> fail closed.
+  if ($first =~ m{(?:^|[/\\])(?:bash|sh|zsh|dash|pwsh|powershell|cmd|eval|exec|nohup|timeout|xargs)(?:\.exe)?$}i) {
+    if (grep { /\bk6\b/i } @args) {
+      print "shell wrapper invoking k6 is not allowed for agents: $cmd";
+      exit 0;
+    }
+  }
+}
+' "$CMD" "$PKG" 2>/dev/null)"
+
+if [ -n "$REASON" ]; then
+  deny "$REASON"
+fi
+exit 0
