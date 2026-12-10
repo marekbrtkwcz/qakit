@@ -10,7 +10,9 @@ import (
 	"time"
 )
 
-const overlayGitTimeout = 60 * time.Second
+// overlayGitTimeout bounds a single `git clone` of a remote overlay. A var so
+// tests can shrink it to exercise the timeout path without waiting 60s.
+var overlayGitTimeout = 60 * time.Second
 
 // isGitOverlaySource reports whether source should be fetched via `git clone`.
 func isGitOverlaySource(source string) bool {

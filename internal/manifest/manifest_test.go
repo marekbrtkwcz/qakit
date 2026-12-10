@@ -3,6 +3,7 @@ package manifest
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -121,5 +122,64 @@ func TestWriteFileAtomicCreatesOverwritesAndCleansTempFiles(t *testing.T) {
 		if strings.HasPrefix(e.Name(), ".qakit-tmp-") {
 			t.Errorf("leftover temp file found: %s", e.Name())
 		}
+	}
+}
+
+func assertNoTempLeftovers(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("readdir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".qakit-tmp-") {
+			t.Errorf("leftover temp file found: %s", e.Name())
+		}
+	}
+}
+
+// Error paths of WriteFileAtomic (which writes .qakit.json): a missing target
+// directory, a rename onto an existing directory, and Save into a missing
+// directory — each must fail and leave no temp files behind.
+func TestWriteFileAtomicErrorPaths(t *testing.T) {
+	// 1. Target directory does not exist: CreateTemp fails.
+	missingDir := filepath.Join(t.TempDir(), "no-such-dir")
+	if err := WriteFileAtomic(filepath.Join(missingDir, "f.txt"), []byte("x"), 0o644); err == nil {
+		t.Fatalf("expected error when target dir is missing")
+	}
+
+	// 2. Target path is an existing directory: the final rename fails and the
+	//    temp file must be cleaned up.
+	dir := t.TempDir()
+	target := filepath.Join(dir, "occupied")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatalf("mkdir occupied: %v", err)
+	}
+	if err := WriteFileAtomic(target, []byte("x"), 0o644); err == nil {
+		t.Fatalf("expected rename onto a directory to fail")
+	}
+	assertNoTempLeftovers(t, dir)
+
+	// 3. Save into a missing directory surfaces the same error.
+	if err := Save(missingDir, Manifest{Preset: "ai-overlay", Adapters: []string{"agy"}}); err == nil {
+		t.Fatalf("expected Save into missing dir to fail")
+	}
+}
+
+func TestWriteFileAtomicAppliesPerm(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits are not meaningful on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "mode.txt")
+	if err := WriteFileAtomic(target, []byte("x"), 0o600); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("expected mode 0600, got %o", perm)
 	}
 }

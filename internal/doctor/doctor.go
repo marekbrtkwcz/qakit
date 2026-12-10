@@ -20,6 +20,9 @@ import (
 // Overridable in tests for deterministic unit testing.
 var probeMCP = defaultProbeMCP
 
+// probeTimeout bounds a single tool probe. A var so tests can shrink it.
+var probeTimeout = 5 * time.Second
+
 // ToolSpec defines a binary to check and OS-specific install hints.
 type ToolSpec struct {
 	Name     string `json:"name"`
@@ -340,7 +343,7 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 var probeVersion = defaultProbeVersion
 
 func defaultProbeVersion(binary, flag string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, binary, flag).Output()
 	if err != nil {
@@ -367,7 +370,7 @@ func looksDottedNumber(s string) bool {
 }
 
 func defaultProbeMCP(binPath string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binPath, "mcp")
