@@ -80,8 +80,16 @@ func presetDescription(name string) string {
 		return "Lightweight Node.js + TypeScript + Zod API & contract testing scaffold"
 	case "go-api":
 		return "Go Web API + net/http/httptest contract testing scaffold (zero external deps)"
+	case "llm-evals":
+		return "Deterministic + calibrated rubric evaluation suite for prompts, agents & RAG"
+	case "pact":
+		return "Consumer-Driven Contract Testing (Pact V3 + Vitest + provider verification)"
 	case "perf-k6":
 		return "Grafana k6 + TypeScript scenario with switchable profiles (smoke/load/stress/spike/soak)"
+	case "qa-tooling":
+		return "Internal QA CLI & test-harness scaffold (flag-first, --json, Zod & Vitest)"
+	case "vitest":
+		return "Vitest + TypeScript + Biome unit & integration testing scaffold"
 	case "web-e2e":
 		return "Playwright E2E with 3-layer API client, Page Objects & Zod contracts"
 	default:

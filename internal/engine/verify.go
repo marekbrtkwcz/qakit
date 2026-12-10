@@ -44,7 +44,7 @@ var lookPath = exec.LookPath
 
 func defaultPresetGates(preset string) []GateCommand {
 	switch preset {
-	case "api-only":
+	case "api-only", "vitest", "pact", "llm-evals", "qa-tooling":
 		return []GateCommand{
 			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},

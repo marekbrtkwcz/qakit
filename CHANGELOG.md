@@ -6,6 +6,15 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.0] — Phase 5 domain presets: vitest, pact, llm-evals, and qa-tooling
+
+### Added
+- **`vitest` preset (`qa-vitest`):** Vitest + TypeScript + Biome unit and integration testing scaffold with `restoreMocks`/`clearMocks`/`unstubGlobals` isolation and table-driven `test.each` boundary starter (`src/pricing.ts`, `tests/pricing.test.ts`).
+- **`pact` preset (`qa-pact`):** Consumer-Driven Contract Testing scaffold with Pact V3 + Vitest (`src/client.ts`, `tests/consumer/health.pact.test.ts` using `MatchersV3`, and `tests/provider/health.verify.test.ts` gated on `PROVIDER_BASE_URL`).
+- **`llm-evals` preset (`qa-llm-evals`):** Prompt, agent, and RAG evaluation suite with versioned JSONL golden datasets (`datasets/smoke.jsonl`), Tier-1 offline deterministic graders (`src/graders/deterministic.ts`), and Tier-2 calibrated rubric contract (`src/graders/rubric.ts`, live calls gated behind `EVAL_LIVE=1`).
+- **`qa-tooling` preset (`qa-qa-tooling`):** Internal QA CLI and test-harness scaffold with pure Zod-validated core (`src/core/report.ts`), flag-first `--json` CLI returning explicit exit codes (`0`/`1`/`2`), and in-process Vitest tests (`tests/cli.test.ts`).
+- Full integration across `qakit list`, interactive TUI, MCP server, `qakit doctor` (Node 18+ requirement), `qakit verify` (`npm run lint`, `npm run typecheck`, `npm test`), `ci-pipeline` GitHub Actions workflows, and `hooks` Stop gates (with `EVAL_LIVE=0` enforced for `llm-evals`).
+
 ## [0.5.1] — WCAG 2.2 starter checks, first-run storageState fix, Windows atomic rename retry, and internal cleanup
 
 ### Added

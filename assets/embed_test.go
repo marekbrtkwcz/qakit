@@ -7,14 +7,14 @@ import (
 
 func TestAvailablePresetsAndModules(t *testing.T) {
 	presets := AvailablePresets()
-	for _, want := range []string{"ai-overlay", "api-only", "go-api", "perf-k6", "web-e2e"} {
+	for _, want := range []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "qa-tooling", "vitest", "web-e2e"} {
 		if !containsString(presets, want) {
 			t.Errorf("expected preset %q in %v", want, presets)
 		}
 	}
 
 	modules := AvailableModules()
-	for _, want := range []string{"ci-pipeline", "mcp-config", "security-reg", "ux-wcag"} {
+	for _, want := range []string{"ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"} {
 		if !containsString(modules, want) {
 			t.Errorf("expected module %q in %v", want, modules)
 		}
