@@ -17,8 +17,22 @@ jobs:
         with:
           go-version: stable
       - name: Install qakit
-        # Pinned so a new qakit release changing embedded assets never breaks this
-        # workflow. Override the version via the QAKIT_VERSION repository variable.
-        run: go install github.com/marekbrtkwcz/qakit/cmd/qakit@${{ vars.QAKIT_VERSION || 'v0.4.4' }}
+        # Pinned to the qakitVersion recorded in .qakit.json (kept in sync by
+        # `qakit sync`) so a newer qakit release changing embedded assets can
+        # never break this workflow. Override via the QAKIT_VERSION repository
+        # variable when the manifest does not hold a released version.
+        env:
+          QAKIT_VERSION: ${{ vars.QAKIT_VERSION }}
+        run: |
+          VERSION="${QAKIT_VERSION:-v$(jq -r '.qakitVersion' .qakit.json)}"
+          case "$VERSION" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "::error::.qakit.json qakitVersion is not a released version ($VERSION)."
+              echo "::error::Set the QAKIT_VERSION repository variable to a tagged qakit release (e.g. v0.4.6)."
+              exit 1
+              ;;
+          esac
+          go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"
       - name: Verify qakit manifest status
         run: qakit status --plain
