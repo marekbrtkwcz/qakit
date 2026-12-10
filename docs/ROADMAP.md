@@ -131,6 +131,16 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
+### Patch `v0.3.3` — Poprawki TUI, CI i ról *(zaplanowane przed v0.4.0)*
+* [ ] **TUI gubi podpięte moduły (`huh.MultiSelect`):** naprawić zachowanie zaznaczenia przy `OptionsFunc` + `Value` i dodać prawdziwy test integracyjny przechodzący przez `huh.Form` (bez mockowania kreatora).
+* [ ] **TUI sprawdza tylko bieżący katalog (`.`):** przenieść wybór `Target directory` na pierwszy krok kreatora i dopiero po nim wczytywać `.qakit.json` z wybranego katalogu (z ostrzeżeniem przy istniejącym manifeście).
+* [ ] **`ci-pipeline` + `security-reg`:** przekazywać `QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.BASE_URL }}` (oraz `API_BASE_URL` dla `api-only`) w wygenerowanych workflowach CI.
+* [ ] **Jawne ostrzeżenie przy pomijaniu testów w CI:** dodać krok `::warning::` w workflowach `web-e2e`, `api-only` i `perf-k6`, gdy `vars.BASE_URL` / `vars.API_BASE_URL` nie jest ustawione.
+* [ ] **Ostrzeżenie dla własnego `CLAUDE.md` / `GEMINI.md`:** raportować `Warnings` w `qakit init` i `qakit status`, gdy plik istnieje bez referencji do `AGENTS.md` (bez zgłaszania fałszywego driftu i bez nadpisywania pliku).
+* [ ] **Uprawnienia narzędzi w rolach:** zamienić zbyt restrykcyjne `tools: Read, Grep, Glob` w `qa-review` i `qa-ux-auditor` na `disallowedTools: Edit, Write` (zachowując `Bash` i narzędzia MCP przeglądarki przy fizycznej blokadzie edycji plików; `qa-planner` pozostaje `tools: Read, Grep, Glob`).
+
+---
+
 ### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
 * [ ] **Nowe kartridże domenowe:** Web API w Go (`go test -race -count=2 ./...`), Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
 * [ ] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/`).
