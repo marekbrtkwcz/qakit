@@ -33,7 +33,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			out := cmd.OutOrStdout()
 			missingRequired := 0
 			for _, r := range results {
-				if !r.Found && !r.Tool.Optional {
+				if !r.Satisfied() && !r.Tool.Optional {
 					missingRequired++
 				}
 			}
@@ -80,7 +80,11 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			for _, r := range results {
 				badge := doctorBadge(r.Found, r.Tool.Optional, plain)
 				if r.Found {
-					fmt.Fprintf(out, "  %s %-13s (%s) -> %s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath)
+					versionPart := ""
+					if r.Version != "" {
+						versionPart = fmt.Sprintf(" (%s)", r.Version)
+					}
+					fmt.Fprintf(out, "  %s %-13s (%s) -> %s%s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath, versionPart)
 					continue
 				}
 				fmt.Fprintf(out, "  %s %-13s (%s)\n", badge, r.Tool.Name, r.Tool.Category)

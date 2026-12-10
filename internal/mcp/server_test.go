@@ -230,3 +230,52 @@ func TestMCPErrorHandling(t *testing.T) {
 		t.Fatalf("expected invalid params (-32602), got %+v", responses[2].Error)
 	}
 }
+
+// MCP 2025-03-26 requires JSON-RPC batch support: an array line must produce a
+// single batch response, and a notification-only batch must produce nothing.
+func TestMCPJSONRPCBatchSupport(t *testing.T) {
+	batch := `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/list"}]`
+	notificationOnly := `[{"jsonrpc":"2.0","method":"notifications/initialized"}]`
+
+	input := strings.NewReader(strings.Join([]string{batch, notificationOnly, `[not valid json`}, "\n") + "\n")
+	var out bytes.Buffer
+	srv := mcp.NewServer("0.4.4-test")
+	if err := srv.Serve(input, &out); err != nil {
+		t.Fatalf("Serve failed: %v", err)
+	}
+
+	var lines []string
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+		}
+	}
+	// Notification-only batch produces no response, so only the batch response
+	// and the parse error must appear.
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 output lines (batch + parse error), got %d: %q", len(lines), lines)
+	}
+
+	// 1. Batch of two requests -> one line holding an array of two responses.
+	var responses []mcp.Response
+	if err := json.Unmarshal([]byte(lines[0]), &responses); err != nil {
+		t.Fatalf("expected array batch response, got: %s", lines[0])
+	}
+	if len(responses) != 2 {
+		t.Fatalf("expected 2 responses inside batch, got %d", len(responses))
+	}
+	for i, r := range responses {
+		if r.Error != nil {
+			t.Fatalf("batch response %d returned error: %+v", i, r.Error)
+		}
+	}
+
+	// 2. Notification-only batch -> no response; the next line is the parse error.
+	var parseErrResp mcp.Response
+	if err := json.Unmarshal([]byte(lines[1]), &parseErrResp); err != nil {
+		t.Fatalf("expected single parse-error response, got: %s", lines[1])
+	}
+	if parseErrResp.Error == nil || parseErrResp.Error.Code != mcp.ErrCodeParseError {
+		t.Fatalf("expected parse error, got %+v", parseErrResp.Error)
+	}
+}

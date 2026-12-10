@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 
@@ -92,4 +93,38 @@ func headerPrefix(icon string, plain bool) string {
 		return ""
 	}
 	return icon + " "
+}
+
+// managedTag renders the managed/local-overlay suffix used by file tables.
+func managedTag(managed bool) string {
+	if managed {
+		return "managed"
+	}
+	return "local-overlay"
+}
+
+// printFileResults renders the shared action table (init, add, remove, sync).
+func printFileResults(out io.Writer, files []engine.FileResult, plain bool) {
+	for _, f := range files {
+		fmt.Fprintf(out, "  %-18s %-48s (%s)\n", actionBadge(f.Action, plain), f.Path, managedTag(f.Managed))
+	}
+}
+
+// printStatusFiles renders the shared drift table (status).
+func printStatusFiles(out io.Writer, files []engine.StatusFile, plain bool) {
+	for _, f := range files {
+		fmt.Fprintf(out, "  %-14s %-48s (%s)\n", statusBadge(f.State, plain), f.Path, managedTag(f.Managed))
+	}
+}
+
+// printWarnings renders warnings on their own lines. blankFirst inserts an
+// empty line before the first warning (used by mutating commands).
+func printWarnings(out io.Writer, warnings []string, plain bool, blankFirst bool) {
+	prefix := ""
+	if blankFirst {
+		prefix = "\n"
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(out, "%s%s%s\n", prefix, headerPrefix("⚠️", plain), w)
+	}
 }

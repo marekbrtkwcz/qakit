@@ -15,11 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: true
@@ -57,14 +57,14 @@ jobs:
     name: Typecheck Generated Scaffolds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
 
@@ -183,14 +183,137 @@ jobs:
     name: golangci-lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: true
 
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: v2.15
           verify: true
+
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Scan for known vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          govulncheck ./...
+
+  e2e-runtime:
+    name: Playwright runtime (web-e2e scaffold)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Build qakit
+        run: go build -trimpath -o ./qakit ./cmd/qakit
+
+      - name: Scaffold web-e2e + ux-wcag + security-reg
+        run: |
+          TMPDIR="$(mktemp -d)"
+          echo "SCAFFOLD=$TMPDIR" >> "$GITHUB_ENV"
+          ./qakit init --preset web-e2e --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ux-wcag security-reg --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+
+      - name: Run Playwright tests against a fixture app
+        working-directory: ${{ env.SCAFFOLD }}
+        env:
+          BASE_URL: http://127.0.0.1:39887
+        run: |
+          npx playwright install --with-deps chromium
+          cat > fixture-server.js << 'EOF'
+          const http = require("node:http");
+          const page = `<!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <title>Fixture app</title>
+            </head>
+            <body>
+              <main id="main">
+                <h1>Fitness app under test</h1>
+                <a href="#main">Skip to content</a>
+              </main>
+            </body>
+          </html>`;
+          const srv = http.createServer((req, res) => {
+            res.setHeader("x-content-type-options", "nosniff");
+            res.setHeader("content-type", "text/html; charset=utf-8");
+            res.end(page);
+          });
+          srv.listen(39887, "127.0.0.1");
+          EOF
+          node fixture-server.js &
+          SRV_PID=$!
+          trap 'kill $SRV_PID' EXIT
+          npx playwright test --repeat-each=2 --fail-on-flaky-tests
+
+  k6-runtime:
+    name: k6 runtime (perf-k6 scaffold)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
+
+      - name: Build qakit
+        run: go build -trimpath -o ./qakit ./cmd/qakit
+
+      - name: Scaffold perf-k6 and run smoke gate against a fixture API
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset perf-k6 --adapters all --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          cat > "$TMPDIR/fixture-server.js" << 'EOF'
+          const http = require("node:http");
+          const srv = http.createServer((req, res) => {
+            res.setHeader("x-content-type-options", "nosniff");
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ id: "user-1", tier: "standard" }));
+          });
+          srv.listen(39886, "127.0.0.1");
+          EOF
+          (cd "$TMPDIR" && node fixture-server.js &) 
+          sleep 1
+          (cd "$TMPDIR" && k6 run -e PROFILE=smoke -e BASE_URL=http://127.0.0.1:39886 k6/scenarios/checkout.ts)
+          set +e
+          (cd "$TMPDIR" && OUT="$(k6 run -e PROFILE=load -e BASE_URL=http://127.0.0.1:39886 k6/scenarios/checkout.ts 2>&1)")
+          CODE=$?
+          set -e
+          if [ "$CODE" -eq 0 ] || ! echo "$OUT" | grep -q "KILL SWITCH"; then
+            echo "Expected the smoke-only kill switch to block the load profile without QAKIT_HEAVY_OK, got:"
+            echo "$OUT"
+            exit 1
+          fi
+          pkill -f fixture-server.js || true

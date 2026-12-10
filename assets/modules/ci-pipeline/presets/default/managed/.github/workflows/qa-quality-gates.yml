@@ -12,13 +12,13 @@ jobs:
   qakit-drift-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
       - name: Install qakit
         # Pinned so a new qakit release changing embedded assets never breaks this
         # workflow. Override the version via the QAKIT_VERSION repository variable.
-        run: go install github.com/marekbrtkwcz/qakit/cmd/qakit@${{ vars.QAKIT_VERSION || 'v0.4.1' }}
+        run: go install github.com/marekbrtkwcz/qakit/cmd/qakit@${{ vars.QAKIT_VERSION || 'v0.4.4' }}
       - name: Verify qakit manifest status
         run: qakit status --plain

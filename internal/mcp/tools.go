@@ -207,7 +207,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 		}
 		missing := 0
 		for _, r := range results {
-			if !r.Found && !r.Tool.Optional {
+			if !r.Satisfied() && !r.Tool.Optional {
 				missing++
 			}
 		}

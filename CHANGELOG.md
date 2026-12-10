@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to `qakit` are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres
+to semantic versioning.
+
+## [Unreleased]
+
+### Fixed
+- perf-k6: `TestUser` type now matches `k6/data/users.json` (`tier` field, was `role`).
+- doctor: `copilot` CLI is checked alongside the other AI clients, and `node` is
+  probed for version with a 23.6+ minimum (native TypeScript test files).
+- MCP: JSON-RPC batching (required by the advertised 2025-03-26 revision) is now
+  supported; batch and notification-only lines behave per the JSON-RPC 2.0 spec.
+
+### Changed
+- Engine: `Status`, `Diff`, and `reconcile` share one drift classification
+  (`computeDrift`) so the three can never disagree; CLI commands share the file
+  table and warning printers.
+- Release: builds add `linux/arm64`; `checksums.txt` is signed with keyless
+  Sigstore cosign (`checksums.txt.sig` + `checksums.txt.pem`).
+- CI: all GitHub Actions are pinned to full commit SHAs (Dependabot updates them),
+  macOS joined the test matrix, and `govulncheck` (v1.1.4) is a required gate.
+- CI: new `e2e-runtime` (Playwright `--repeat-each=2 --fail-on-flaky-tests` against
+  a fixture app) and `k6-runtime` (smoke gate + smoke-only kill-switch negative
+  test) jobs run the generated scaffolds for real.
+- Generated `ci-pipeline` workflows pin actions to commit SHAs and default the
+  qakit install to `v0.4.4`.
+
+## [0.4.3] — hardening of roles and lifecycle
+
+### Added
+- Roles for `agy`, `codex`, and `gemini` are delivered as user-invocable skills
+  (`.agents/skills/<role>/SKILL.md`) so `qa-workflow-routing` references resolve
+  in every adapter.
+- Role tool restrictions survive translation: `tools`/`disallowedTools`
+  frontmatter is parsed and translated for `vibe` (`enabled_tools`/`disabled_tools`)
+  and `copilot` (`tools` allowlist with `read`/`search`/`execute`/`todo`).
+- Downgrade guard: `sync`/`init` refuse to reconcile a `.qakit.json written by a
+  newer qakit binary (`--force` overrides); `status` warns.
+- Distinguishable exit codes: drift → 2, sync conflicts → 3, runtime error → 1.
+- `init` warns when preset starter files (e.g. `package.json`) already exist with
+  different content and were left untouched.
+
+### Changed
+- perf-k6: the smoke-only ban for AI agents is enforced deterministically in
+  `k6/profiles.ts` (heavy profiles throw without an explicit `-e QAKIT_HEAVY_OK=1`).
+
+## [0.4.2] — deterministic MCP and kill switches
+
+### Fixed
+- MCP: unknown tool arguments are rejected (`DisallowUnknownFields`,
+  `additionalProperties: false`); a `dryRun` typo no longer writes files to disk.
+  Input and output share the `dry_run` field name.
+- security-reg: CI workflows no longer fall back to `BASE_URL` for
+  `QAKIT_SEC_ALLOWLIST`; without an explicit allowlist suites skip non-local
+  targets instead of attacking them (api-only, web-e2e, go-api).
+- `init` inherits preset and adapters from an existing `.qakit.json` when they
+  are not explicitly requested (CLI, TUI, MCP), so re-init never switches presets.
+- `doctor` promotes preset-required tools even without an explicit `--check` list.
+- web-e2e: `retries: 0` + `--fail-on-flaky-tests` in CI so flaky tests fail the
+  green-twice gate.
+
+## [0.4.1] — polish
+
+- Hardened diff/MCP capabilities, dynamic MCP schemas, manifest-aware doctor,
+  template variable substitution.
+
+## [0.4.0] — go-api preset and Copilot adapter
+
+- New `go-api` preset (Go Web API scaffold with security regression tests).
+- New `copilot` adapter (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`).
+
+## [0.3.0] — MCP server
+
+- `qakit mcp`: stdio MCP server (Tools, Resources, Prompts) on the same engine;
+  `mcp-config` module generates starter `.mcp.json` + `qa-mcp-server` skill.
+
+## [0.2.0] — domain presets and modules
+
+- Presets: `web-e2e` (Playwright), `perf-k6` (Grafana k6), `api-only`.
+- Modules: `ux-wcag`, `security-reg`, `ci-pipeline`; `qakit add`/`qakit remove`.
+
+## [0.1.x] — foundation
+
+- Single Go binary (`cobra` + `//go:embed`), commands `doctor`/`init`/`sync`/
+  `status`, `.qakit.json` manifest with SHA-256 digests and local-overlay
+  protection, 5 AI client adapters, interactive TUI (`huh`).

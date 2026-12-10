@@ -8,10 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
+	"github.com/marekbrtkwcz/qakit/internal/version"
 )
 
 // probeMCP executes a lightweight MCP stdio handshake against the resolved qakit binary.
@@ -20,10 +22,14 @@ var probeMCP = defaultProbeMCP
 
 // ToolSpec defines a binary to check and OS-specific install hints.
 type ToolSpec struct {
-	Name        string            `json:"name"`
-	Binary      string            `json:"binary"`
-	Category    string            `json:"category"` // "runtime" or "ai-cli"
-	Optional    bool              `json:"optional"`
+	Name     string `json:"name"`
+	Binary   string `json:"binary"`
+	Category string `json:"category"` // "runtime" or "ai-cli"
+	Optional bool   `json:"optional"`
+	// VersionCommand probes the installed version (e.g. "--version"); empty skips the probe.
+	VersionCommand string `json:"versionCommand,omitempty"`
+	// MinVersion is the lowest acceptable version for required checks (e.g. "23.6").
+	MinVersion  string            `json:"minVersion,omitempty"`
 	InstallHint map[string]string `json:"-"` // goos -> command
 }
 
@@ -33,6 +39,16 @@ type CheckResult struct {
 	Found        bool     `json:"found"`
 	ResolvedPath string   `json:"resolvedPath,omitempty"`
 	InstallHint  string   `json:"installHint,omitempty"`
+	// Version is the probed version string ("" when no probe ran or it failed).
+	Version string `json:"version,omitempty"`
+	// VersionOK is false when the tool was found but is older than MinVersion.
+	VersionOK bool `json:"versionOK"`
+}
+
+// Satisfied reports whether the tool can be used for required work:
+// found and, when a minimum version is set, not older than it.
+func (r CheckResult) Satisfied() bool {
+	return r.Found && r.VersionOK
 }
 
 // LookupFunc matches exec.LookPath for dependency injection in tests.
@@ -78,6 +94,9 @@ func DefaultTools() []ToolSpec {
 			Binary:   "node",
 			Category: "runtime",
 			Optional: true,
+			// Node 23.6+ runs native TypeScript test files (node --test *.ts) without flags.
+			VersionCommand: "--version",
+			MinVersion:     "23.6",
 			InstallHint: map[string]string{
 				"windows": "winget install --id OpenJS.NodeJS.LTS -e",
 				"darwin":  "brew install node",
@@ -148,6 +167,17 @@ func DefaultTools() []ToolSpec {
 				"windows": "npm install -g @openai/codex",
 				"darwin":  "npm install -g @openai/codex",
 				"linux":   "npm install -g @openai/codex",
+			},
+		},
+		{
+			Name:     "copilot",
+			Binary:   "copilot",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "See https://docs.github.com/en/copilot/reference/custom-agents-configuration (Copilot CLI in preview; VS Code has Copilot built in)",
+				"darwin":  "See https://docs.github.com/en/copilot/reference/custom-agents-configuration (Copilot CLI in preview; VS Code has Copilot built in)",
+				"linux":   "See https://docs.github.com/en/copilot/reference/custom-agents-configuration (Copilot CLI in preview; VS Code has Copilot built in)",
 			},
 		},
 		{
@@ -268,14 +298,59 @@ func runWithRequired(names []string, required map[string]bool, goos string, look
 				resolved += " (mcp stdio ok)"
 			}
 		}
+		probedVersion := ""
+		versionOK := true
+		if found && spec.VersionCommand != "" {
+			if v := probeVersion(spec.Binary, spec.VersionCommand); v != "" {
+				probedVersion = v
+				if spec.MinVersion != "" && !version.AtLeast(v, spec.MinVersion) {
+					versionOK = false
+					hint = fmt.Sprintf("%s found as %s but %s+ is required (e.g. for native TypeScript test files); upgrade it", spec.Binary, v, spec.MinVersion)
+				}
+			}
+		}
 		results = append(results, CheckResult{
 			Tool:         spec,
 			Found:        found,
 			ResolvedPath: resolved,
 			InstallHint:  hint,
+			Version:      probedVersion,
+			VersionOK:    versionOK,
 		})
 	}
 	return results, nil
+}
+
+// probeVersion runs "<binary> <flag>" and returns the first version-like token
+// (e.g. "v23.6.0" from "v23.6.0\n"), or "" when the probe fails.
+// Overridable in tests for deterministic unit testing.
+var probeVersion = defaultProbeVersion
+
+func defaultProbeVersion(binary, flag string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, binary, flag).Output()
+	if err != nil {
+		return ""
+	}
+	for _, field := range strings.Fields(string(out)) {
+		if v := strings.TrimPrefix(field, "v"); looksDottedNumber(v) {
+			return v
+		}
+	}
+	return ""
+}
+
+func looksDottedNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, part := range strings.Split(s, ".") {
+		if _, err := strconv.Atoi(part); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func defaultProbeMCP(binPath string) error {

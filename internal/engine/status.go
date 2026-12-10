@@ -88,59 +88,36 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		res.Warnings = append(res.Warnings, w)
 	}
 
-	planned := make(map[string]bool, len(paths))
-	for _, relPath := range paths {
-		planned[relPath] = true
-		pf := byPath[relPath]
-		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
-
-		disk, exists, err := readIfExists(fullPath)
-		if err != nil {
-			return StatusResult{}, fmt.Errorf("read %s: %w", relPath, err)
-		}
-
-		prevEntry, tracked := prev.Files[relPath]
-		var state FileState
-
-		switch {
-		case !exists && !pf.Managed && tracked:
-			// Repository-owned starter/overlay was intentionally deleted by the user.
-			state = StatusOK
+	entries, err := computeDrift(opts.Dir, paths, byPath, prev)
+	if err != nil {
+		return StatusResult{}, err
+	}
+	for _, e := range entries {
+		switch e.State {
+		case StatusOK:
 			res.OK++
-		case !exists:
-			state = StatusMissing
+		case StatusMissing:
 			res.Missing++
-		case !pf.Managed:
-			// Unmanaged overlays (e.g. AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are owned by the repository.
-			state = StatusOK
-			res.OK++
-			if w := overlayReferenceWarning(relPath, disk); w != "" {
+		case StatusOutdated:
+			res.Outdated++
+		case StatusModified:
+			res.Modified++
+		case StatusOrphaned:
+			res.Orphaned++
+		}
+		if !e.Managed && e.Exists {
+			if w := overlayReferenceWarning(e.RelPath, e.Disk); w != "" {
 				res.Warnings = append(res.Warnings, w)
 			}
-		case sameContent(disk, pf.Content):
-			state = StatusOK
-			res.OK++
-		case tracked && contentHash(disk) == prevEntry.SHA256:
-			// Disk file matches what qakit last wrote, but embedded assets changed.
-			state = StatusOutdated
-			res.Outdated++
-		default:
-			// Managed file differs from both current assets and manifest digest.
-			state = StatusModified
-			res.Modified++
 		}
-
-		res.Files = append(res.Files, StatusFile{Path: relPath, State: state, Managed: pf.Managed})
+		res.Files = append(res.Files, StatusFile{Path: e.RelPath, State: e.State, Managed: e.Managed})
 	}
 
-	orphans := make([]string, 0)
-	for relPath := range prev.Files {
-		if !planned[relPath] {
-			orphans = append(orphans, relPath)
-		}
+	planned := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		planned[p] = true
 	}
-	sort.Strings(orphans)
-	for _, relPath := range orphans {
+	for _, relPath := range orphanPaths(prev, planned) {
 		res.Orphaned++
 		res.Files = append(res.Files, StatusFile{Path: relPath, State: StatusOrphaned, Managed: prev.Files[relPath].Managed})
 	}
