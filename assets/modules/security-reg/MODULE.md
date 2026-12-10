@@ -13,14 +13,24 @@ probes for the three rule categories of the skill. Each probe targets an
 explicit URL and skips (with a warning) when the variable is not set — baselines
 never guess application internals:
 
-- `QAKIT_SEC_BOLA_URL` — BOLA/IDOR: cross-user access to this URL must return 4xx/5xx.
+- `QAKIT_SEC_BOLA_URL` — BOLA/IDOR: cross-user access to this URL must return
+  exactly 403 or 404.
 - `QAKIT_SEC_BFLA_URL` (+ `QAKIT_SEC_BFLA_METHOD`, default `POST`) — BFLA: calling
-  this privileged function must return 4xx/5xx.
+  this privileged function must return exactly 403 or 404.
 - `QAKIT_SEC_MA_URL` (+ `QAKIT_SEC_MA_FIELDS`, default
   `{"role":"admin","isAdmin":true}`) — Mass Assignment: the POST must be rejected
-  or the response must not reflect the elevated fields.
-- `QAKIT_SEC_HEADERS` (optional JSON object) — headers attached to every probe
-  (e.g. `{"Authorization":"Bearer <attacker-token>"}`).
+  or the response must not reflect the elevated fields; a 5xx fails the probe
+  (a broken endpoint is not a security pass).
+- `QAKIT_SEC_TOKEN` (required for every probe) — the authenticated identity
+  under test, sent as `Authorization: Bearer <token>` unless `QAKIT_SEC_HEADERS`
+  already carries an Authorization header. Without it the probes skip: a denial
+  without an identity proves nothing.
+- `QAKIT_SEC_CONTROL_URL` (required for every probe) — a control endpoint the
+  probe identity can reach (expect 2xx/3xx). The control attempt proves the
+  token is valid and the app is healthy, so a 403/404 on the probe URL is a
+  real authorization decision and not a broken endpoint or a rejected token.
+- `QAKIT_SEC_HEADERS` (optional JSON object) — extra headers attached to every
+  probe (e.g. `{"X-Tenant":"acme"}`).
 
 Every probe URL is enforced by the `QAKIT_SEC_ALLOWLIST` kill switch: an origin
 not on the explicit allowlist is never attacked. Without an explicit allowlist

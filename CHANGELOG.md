@@ -6,6 +6,37 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.7] — honest gates, hook loop prevention, and verifiable security probes
+
+### Fixed
+- `qakit verify`: presets without gates (ai-overlay) no longer claim "All gates
+  green 2 times in a row" — rounds are zeroed and the CLI prints "No gates
+  executed — nothing was verified". The go-api test gate runs with `-count=1`
+  so round 2 is a real re-run, not a cached result. Every gate is bounded by a
+  timeout (default 10m, `QAKIT_VERIFY_TIMEOUT` to override) so a hung test can
+  no longer block the CLI or the MCP server; timed-out gates fail with
+  `timedOut: true` in the JSON report.
+- hooks (Stop): `qa-gates.sh` respects Claude Code's `stop_hook_active` (at
+  most one block per response — no infinite loop when the app is broken) and
+  skips gates when the working tree is unchanged since the last green run, so
+  the full suite is not re-run after every response. The go-api variant also
+  uses `go test -count=1`.
+- hooks (PreToolUse): `block-heavy-k6.sh` now blocks heavy profiles in any
+  casing or quoting (`PROFILE=LOAD`, `PROFILE="load"`, JSON `"profile":"load"`
+  from k6 MCP tools), explicit `--vus` above 10 and `--duration` above 10
+  minutes, and rejects `QAKIT_HEAVY_OK=1` typed into the command — only the
+  user's environment can authorize heavy runs. The matcher covers Bash,
+  PowerShell, and k6 MCP tools.
+- hooks: a `.claude/settings.json` whose `hooks` block silently dropped the
+  qakit entries now triggers a precise warning (which hook is missing) instead
+  of a bare "contains the word hooks" check.
+- security-reg: BOLA/BFLA probes assert exactly 403/404 (a 401 means the token
+  was not applied, 5xx means a broken endpoint — neither is a pass), require an
+  authenticated identity (`QAKIT_SEC_TOKEN`) and a passing control attempt
+  (`QAKIT_SEC_CONTROL_URL`); Mass Assignment fails on 5xx. The ci-pipeline
+  workflows now pass all `QAKIT_SEC_*` variables so probes run in CI instead of
+  silently skipping.
+
 ## [0.4.6] — MCP meta params, schema validity, and CI reliability
 
 ### Fixed

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -252,11 +253,55 @@ func overlayReferenceWarning(relPath string, disk []byte) string {
 			return ".github/copilot-instructions.md exists without referencing AGENTS.md; link '../AGENTS.md' so GitHub Copilot loads project rules"
 		}
 	case ".claude/settings.json":
-		if !bytes.Contains(disk, []byte("hooks")) {
-			return ".claude/settings.json exists without a hooks block; merge the qakit hooks from the +hooks module so Claude Code enforces the QA gates"
-		}
+		return settingsHooksWarning(disk)
 	}
 	return ""
+}
+
+// hookCommandEntry mirrors one Claude Code hooks entry in .claude/settings.json.
+type hookCommandEntry struct {
+	Matcher string `json:"matcher"`
+	Hooks   []struct {
+		Type    string `json:"type"`
+		Command string `json:"command"`
+	} `json:"hooks"`
+}
+
+// settingsHooksWarning verifies that the repo-owned .claude/settings.json still
+// wires the qakit hooks. A "hooks" key alone is not enough: custom or generated
+// settings can silently drop the qakit entries and disable the QA gates.
+func settingsHooksWarning(disk []byte) string {
+	var s struct {
+		Hooks struct {
+			PreToolUse []hookCommandEntry `json:"PreToolUse"`
+			Stop       []hookCommandEntry `json:"Stop"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(disk, &s); err != nil {
+		return ".claude/settings.json is not valid JSON; fix it so Claude Code can load the qakit hooks"
+	}
+	hasKillSwitch := hookEntriesContain(s.Hooks.PreToolUse, "block-heavy-k6.sh")
+	hasGates := hookEntriesContain(s.Hooks.Stop, "qa-gates.sh")
+	switch {
+	case !hasKillSwitch && !hasGates:
+		return ".claude/settings.json has a hooks block without the qakit hooks; merge the PreToolUse block-heavy-k6.sh and Stop qa-gates.sh entries from the +hooks module so Claude Code enforces the QA gates"
+	case !hasKillSwitch:
+		return ".claude/settings.json is missing the PreToolUse block-heavy-k6.sh hook; the k6 kill switch is silently disabled. Merge it from the +hooks module"
+	case !hasGates:
+		return ".claude/settings.json is missing the Stop qa-gates.sh hook; the Stop gates are silently disabled. Merge it from the +hooks module"
+	}
+	return ""
+}
+
+func hookEntriesContain(entries []hookCommandEntry, script string) bool {
+	for _, e := range entries {
+		for _, h := range e.Hooks {
+			if strings.Contains(h.Command, script) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // normalizeEOL converts CRLF to LF so Git autocrlf checkouts on Windows never register as drift.

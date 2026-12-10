@@ -20,7 +20,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `web-e2e` | `qa-security-reg` skill and preset-tailored security regression baseline with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
-| `hooks` | All presets | Claude Code hooks enforcing QA gates deterministically: a PreToolUse kill switch blocking heavy k6 profiles and a Stop hook running the preset's lint/test gates (`.claude/settings.json` + `.claude/hooks/`). |
+| `hooks` | All presets | Claude Code hooks enforcing QA gates deterministically: a PreToolUse kill switch blocking heavy k6 profiles (any casing/quoting, `--vus`/`--duration` thresholds, Bash/PowerShell/k6 MCP) and a Stop hook running the preset's lint/test gates (`.claude/settings.json` + `.claude/hooks/`). |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)

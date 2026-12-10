@@ -7,7 +7,7 @@ description: Enforce qakit QA gates through Claude Code hooks (heavy k6 kill swi
 
 ## Non-Negotiable Rules
 - **Never fight the hooks:** The `.claude/hooks/` scripts are the enforcement layer — a blocked `k6` command or a failing Stop gate is a hard signal, not a suggestion to retry with different flags.
-- **Smoke-Only for Agents:** `block-heavy-k6.sh` rejects `PROFILE=load|stress|spike|soak` without `QAKIT_HEAVY_OK=1`. Never add `QAKIT_HEAVY_OK=1` yourself; only a human or scheduled CI may.
-- **Stop gate discipline:** `qa-gates.sh` runs the preset's typecheck and tests before a response can finish. Fix the failure instead of setting `QAKIT_HOOK_GATES=0`; that switch is reserved for humans.
-- **Config belongs to the repository:** `.claude/settings.json` is repository-owned. If it already exists, merge the qakit `hooks` block manually — never replace user settings.
+- **Smoke-Only for Agents:** `block-heavy-k6.sh` rejects heavy k6 runs — `PROFILE=load|stress|spike|soak` in any casing, quoting, or JSON form (also from k6 MCP tools), plus `--vus` above 10 or `--duration` above 10 minutes. Never add `QAKIT_HEAVY_OK=1` yourself (the hook blocks self-authorization); only a human or scheduled CI may set it in their environment.
+- **Stop gate discipline:** `qa-gates.sh` runs the preset's typecheck and tests before a response can finish. Fix the failure instead of setting `QAKIT_HOOK_GATES=0`; that switch is reserved for humans. When `stop_hook_active` is set the hook allows the stop — use that response to fix the failures, do not try to end again unchanged. Gates are skipped automatically when the working tree has not changed since the last green run.
+- **Config belongs to the repository:** `.claude/settings.json` is repository-owned. If it already exists, merge the qakit `hooks` block manually — never replace user settings. Dropping the qakit entries disables the gates; qakit warns exactly which hook is missing.
 - **Managed scripts:** `.claude/hooks/*.sh` are managed by qakit (`qakit sync` updates them); local edits will surface as drift.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/marekbrtkwcz/qakit/internal/cli"
@@ -218,8 +219,17 @@ func TestCLIVerify(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("unmarshal verify JSON: %v\nraw:\n%s", err, out)
 	}
-	if !res.Passed || res.Note == "" || res.Rounds != 2 {
+	if !res.Passed || res.Note == "" || res.Rounds != 0 {
 		t.Fatalf("unexpected verify result: %+v", res)
+	}
+
+	// Plain mode must not claim "all gates green" when nothing ran.
+	out, _, err = runCLI("verify", "--dir", dir, "--plain")
+	if err != nil {
+		t.Fatalf("plain verify on ai-overlay should exit 0, got: %v", err)
+	}
+	if strings.Contains(out, "green") || !strings.Contains(out, "nothing was verified") {
+		t.Fatalf("plain verify must not claim green without gates, got:\n%s", out)
 	}
 
 	// Missing manifest is a runtime error (exit 1).
