@@ -27,7 +27,9 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				if err := writeJSON(out, res); err != nil {
 					return err
 				}
-				if !res.Passed {
+				// Exit 4 only when gates actually ran and failed; a preset
+				// without gates reports passed:false + note but exits 0.
+				if !res.Passed && len(res.Gates) > 0 {
 					return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed: %d gate run(s) did not pass (exit code %d)", res.Failed, ExitCodeVerifyFailed))
 				}
 				return nil
@@ -77,7 +79,6 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed: %d gate run(s) did not pass (exit code %d)", res.Failed, ExitCodeVerifyFailed))
 		},
 	}
-
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 
 	return cmd

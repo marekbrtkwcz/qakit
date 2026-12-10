@@ -6,6 +6,24 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.11] — k6 kill switch as an allowlist; verify no-gates JSON is honest
+
+### Changed
+- hooks (PreToolUse): `block-heavy-k6.sh` is now an allowlist on the
+  `tool_input.command` field instead of regex blocklists: only `npm run smoke`
+  or `k6 run [-e PROFILE=smoke] <script>` with no extra flags/env/stages pass.
+  Other `npm run <script>` commands are checked against `package.json` and
+  blocked when the script invokes k6; k6 MCP tool calls (no command field) are
+  blocked for agents. This closes the bypasses (`--stage 1m:500`, `K6_VUS=500`,
+  `--vus 5 --vus 500`, MCP `vus: 500`) and the false alarms (`docker run -u
+  1000 grafana/k6`, `curl -u 5000` in a `k6-*` directory — only the command
+  field is inspected, never cwd). Inline `QAKIT_HEAVY_OK=1` stays blocked.
+- `qakit verify`: a preset without gates (ai-overlay) now reports
+  `passed: false` with `rounds: 0` and the note in JSON, so an MCP agent cannot
+  read it as a success. The CLI still exits 0 (nothing ran, nothing failed) and
+  prints "No gates executed — nothing was verified"; exit code 4 is reserved
+  for gates that actually ran and failed.
+
 ## [0.4.10] — real process-tree timeout, downgrade guard for add/remove, CI-gated releases
 
 ### Fixed

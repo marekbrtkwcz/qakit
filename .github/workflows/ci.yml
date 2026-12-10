@@ -90,25 +90,32 @@ jobs:
           bash -n "$TMPDIR/.claude/hooks/block-heavy-k6.sh" "$TMPDIR/.claude/hooks/qa-gates.sh"
           # The Stop-hook state file is local runtime data and must be gitignored.
           grep -q '.qa-gates-state' "$TMPDIR/.claude/hooks/.gitignore"
-          # The kill switch must block heavy profiles in every encoding, heavy
-          # CLI flags, and self-authorization via an inline QAKIT_HEAVY_OK.
+          # The kill switch is an allowlist: only 'npm run smoke' / smoke k6
+          # runs pass; every heavy encoding, extra flag, env tuning, or
+          # self-authorization is blocked.
           for PAYLOAD in \
             '{"tool_input":{"command":"k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run -e PROFILE=LOAD k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run -e PROFILE=\"load\" k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run --vus 500 --duration 1h k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"k6 run --stage 1m:500 k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"K6_VUS=500 k6 run k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"k6 run --vus 5 --vus 500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"QAKIT_HEAVY_OK=1 k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
-            '{"tool_name":"mcp__k6__run-test","tool_input":{"profile":"load"}}'; do
+            '{"tool_name":"mcp__k6__run-test","tool_input":{"profile":"load"}}' \
+            '{"tool_name":"mcp__k6__run-test","tool_input":{"options":{"vus":500}}}'; do
             if printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null 2>&1; then
               echo "kill switch failed to block: $PAYLOAD"
               exit 1
             fi
           done
           for PAYLOAD in \
+            '{"tool_input":{"command":"npm run smoke"}}' \
             '{"tool_input":{"command":"k6 run -e PROFILE=smoke k6/scenarios/checkout.ts"}}' \
-            '{"tool_input":{"command":"k6 run --vus 5 --duration 30s k6/scenarios/checkout.ts"}}' \
-            '{"tool_input":{"command":"npm test"}}'; do
-            printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null || exit 1
+            '{"tool_input":{"command":"k6 run k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"npm test"}}' \
+            '{"tool_input":{"command":"docker run -u 1000 grafana/k6 run x.js"},"cwd":"/repo/k6-lab"}'; do
+            printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null || { echo "kill switch false alarm: $PAYLOAD"; exit 1; }
           done
 
       - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline + mcp-config
