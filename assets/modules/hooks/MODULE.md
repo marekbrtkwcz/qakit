@@ -17,9 +17,12 @@ Generates `.claude/settings.json` (only when the file does not exist yet; merge 
   from finishing when they fail. Set `QAKIT_HOOK_GATES=0` to disable temporarily.
   When Claude Code reports `stop_hook_active`, the hook allows the stop instead
   of blocking in a loop (at most one block per response). When the working tree
-  is unchanged since the last green run (state in
-  `.claude/hooks/.qa-gates-state`), gates are skipped so the full suite is not
-  re-run after every response.
+  is unchanged since the last green run, gates are skipped so the full suite is
+  not re-run after every response. The skip signature hashes HEAD, `git diff
+  HEAD`, and the contents of untracked files — file names alone would miss an
+  edit inside an already-modified file. The signature state
+  (`.claude/hooks/.qa-gates-state`) is local runtime data, gitignored via the
+  managed `.claude/hooks/.gitignore`.
 
 Restrictions are enforced by hooks, never by prompt request alone. Scripts are
 managed files updated by `qakit sync`; the settings block is repository-owned.

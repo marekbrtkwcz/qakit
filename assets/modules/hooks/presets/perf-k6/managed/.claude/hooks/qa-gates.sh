@@ -19,7 +19,10 @@ fi
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 STATE_DIR=".claude/hooks"
 STATE="$STATE_DIR/.qa-gates-state"
-SIG="$(git status --porcelain=v1 2>/dev/null | sha256sum | cut -d' ' -f1)"
+# Signature covers HEAD, tracked diffs, and untracked file contents — names alone would miss
+# an edit inside an already-modified file. The state file is excluded (and gitignored).
+SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null;   git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null   | while IFS= read -r f; do printf '%s
+' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)"
 if [ -n "$SIG" ] && [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$SIG" ]; then
   echo "qakit gates skipped (working tree unchanged since the last green run)" >&2
   exit 0

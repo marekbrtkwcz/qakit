@@ -6,6 +6,23 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.9] — content-keyed Stop-hook skip, CI-safe env handling, token as secret
+
+### Fixed
+- hooks (Stop): the "unchanged since last green run" signature hashed only
+  `git status` file names, so an edit inside an already-modified file was
+  reported as "unchanged". The signature now covers HEAD, `git diff HEAD`,
+  and the contents of untracked files. The state file
+  `.claude/hooks/.qa-gates-state` is excluded from the signature and gitignored
+  via a managed `.claude/hooks/.gitignore`.
+- security-reg (api-only, web-e2e): env reads switched from `??` to `||` —
+  GitHub Actions renders unset repository variables as empty strings, not
+  undefined, so `JSON.parse("")` threw a SyntaxError in CI. Verified live with
+  all `QAKIT_SEC_*` set to empty strings (suite skips probes, exit 0).
+- ci-pipeline (api-only, web-e2e, go-api): `QAKIT_SEC_TOKEN` now comes from
+  `secrets.QAKIT_SEC_TOKEN` — repository variables are not masked in Actions
+  logs.
+
 ## [0.4.8] — exit codes, batch shape, read-only vibe roles, and honest doctor
 
 ### Fixed

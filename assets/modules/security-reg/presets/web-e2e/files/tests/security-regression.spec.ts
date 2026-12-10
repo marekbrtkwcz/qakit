@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-const target = process.env.BASE_URL ?? "http://localhost:3000";
+// Env reads use || (not ??): GitHub Actions renders unset repository variables
+// as empty strings, not undefined, and JSON.parse("") would throw.
+const target = process.env.BASE_URL || "http://localhost:3000";
 // Explicit allowlist wins. Without QAKIT_SEC_ALLOWLIST only the local default
 // target is allowed; any other target skips the suite instead of attacking it.
-const allowlistRaw = (process.env.QAKIT_SEC_ALLOWLIST ?? "").trim();
+const allowlistRaw = (process.env.QAKIT_SEC_ALLOWLIST || "").trim();
 const allowlist = (allowlistRaw !== "" ? allowlistRaw : "http://localhost:3000")
   .split(",")
   .map((s) => s.trim())
@@ -11,20 +13,20 @@ const allowlist = (allowlistRaw !== "" ? allowlistRaw : "http://localhost:3000")
 
 // Configurable security probes (BOLA/IDOR, BFLA, Mass Assignment). Each probe
 // targets an explicit URL; an unset probe skips instead of guessing app internals.
-const bolaURL = (process.env.QAKIT_SEC_BOLA_URL ?? "").trim();
-const bflaURL = (process.env.QAKIT_SEC_BFLA_URL ?? "").trim();
-const bflaMethod = (process.env.QAKIT_SEC_BFLA_METHOD ?? "POST").toUpperCase();
-const maURL = (process.env.QAKIT_SEC_MA_URL ?? "").trim();
+const bolaURL = (process.env.QAKIT_SEC_BOLA_URL || "").trim();
+const bflaURL = (process.env.QAKIT_SEC_BFLA_URL || "").trim();
+const bflaMethod = (process.env.QAKIT_SEC_BFLA_METHOD || "POST").toUpperCase();
+const maURL = (process.env.QAKIT_SEC_MA_URL || "").trim();
 const maFields: Record<string, unknown> = JSON.parse(
-  process.env.QAKIT_SEC_MA_FIELDS ?? '{"role":"admin","isAdmin":true}'
+  process.env.QAKIT_SEC_MA_FIELDS || '{"role":"admin","isAdmin":true}'
 );
-const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS ?? "{}");
+const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS || "{}");
 // Probes are authenticated attacks: they need the identity under test
 // (QAKIT_SEC_TOKEN, sent as Bearer) and a control URL that this identity can
 // reach, so a denial on the probe URL is a real authorization decision and not
 // a broken endpoint or a rejected token.
-const secToken = (process.env.QAKIT_SEC_TOKEN ?? "").trim();
-const controlURL = (process.env.QAKIT_SEC_CONTROL_URL ?? "").trim();
+const secToken = (process.env.QAKIT_SEC_TOKEN || "").trim();
+const controlURL = (process.env.QAKIT_SEC_CONTROL_URL || "").trim();
 
 const authHeaders: Record<string, string> = { ...secHeaders };
 if (secToken !== "" && !Object.keys(secHeaders).some((k) => k.toLowerCase() === "authorization")) {
