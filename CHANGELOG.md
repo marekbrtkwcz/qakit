@@ -6,6 +6,25 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.6] — MCP meta params, schema validity, and CI reliability
+
+### Fixed
+- MCP: `tools/call` params now accept the spec-reserved `_meta` field (e.g.
+  `progressToken` sent by Claude Code); strict validation stays on `arguments`.
+- MCP: the `qakit_verify` input schema declares `"type": "object"` like every
+  other tool, so schema-validating clients no longer risk rejecting
+  `tools/list`.
+- CI (k6-runtime): the fixture server is `fixture-server.cjs` (the perf-k6
+  scaffold sets `"type": "module"`, which broke `require` in a `.js` file), and
+  the kill-switch check captures `k6` output outside the subshell so it is no
+  longer lost.
+- CI (govulncheck): the pinned `v1.1.4` crashed on current toolchains
+  (golang/go#75991); pinned to `v1.9.0`.
+- ci-pipeline module: the generated workflow pins qakit to the `qakitVersion`
+  recorded in `.qakit.json` (kept in sync by `qakit sync`) instead of a
+  hardcoded fallback, overridable via the `QAKIT_VERSION` repository variable.
+  `v0.4.6` is tagged so the referenced release actually exists.
+
 ## [0.4.5] — hooks module, verify command, and security probes
 
 ### Added

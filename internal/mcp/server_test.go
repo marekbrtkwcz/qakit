@@ -231,6 +231,59 @@ func TestMCPErrorHandling(t *testing.T) {
 	}
 }
 
+// The MCP spec reserves `_meta` in tools/call params (e.g. progressToken), so it
+// must be accepted like Claude Code and other spec-compliant clients send it.
+func TestMCPAcceptsMetaParam(t *testing.T) {
+	dir := t.TempDir()
+
+	responses := sendRequests(t,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"qakit_init","arguments":{"dir":"`+filepath.ToSlash(dir)+`","preset":"ai-overlay","adapters":["agy"],"dry_run":true},"_meta":{"progressToken":1}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"qakit_status","arguments":{"dir":"`+filepath.ToSlash(dir)+`"},"_meta":{"progressToken":"status-1"}}}`,
+	)
+	if len(responses) != 2 {
+		t.Fatalf("expected 2 responses, got %d", len(responses))
+	}
+	for i, r := range responses {
+		if r.Error != nil {
+			t.Fatalf("call %d with _meta returned RPC error: %+v", i+1, r.Error)
+		}
+	}
+}
+
+// Every advertised tool schema must be a valid JSON Schema object so
+// schema-validating clients do not reject the whole tools/list response.
+func TestMCPToolSchemasAreObjects(t *testing.T) {
+	responses := sendRequests(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if len(responses) != 1 || responses[0].Error != nil {
+		t.Fatalf("tools/list failed: %+v", responses)
+	}
+
+	var result struct {
+		Tools []struct {
+			Name        string         `json:"name"`
+			InputSchema map[string]any `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	raw, _ := json.Marshal(responses[0].Result)
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("unmarshal tools/list result: %v", err)
+	}
+	if len(result.Tools) == 0 {
+		t.Fatal("expected tools in tools/list result")
+	}
+	for _, tool := range result.Tools {
+		if tool.InputSchema["type"] != "object" {
+			t.Errorf("tool %s: inputSchema.type = %v, want object", tool.Name, tool.InputSchema["type"])
+		}
+		if _, ok := tool.InputSchema["properties"]; !ok {
+			t.Errorf("tool %s: inputSchema missing properties", tool.Name)
+		}
+		if tool.InputSchema["additionalProperties"] != false {
+			t.Errorf("tool %s: inputSchema.additionalProperties = %v, want false", tool.Name, tool.InputSchema["additionalProperties"])
+		}
+	}
+}
+
 // MCP 2025-03-26 requires JSON-RPC batch support: an array line must produce a
 // single batch response, and a notification-only batch must produce nothing.
 func TestMCPJSONRPCBatchSupport(t *testing.T) {

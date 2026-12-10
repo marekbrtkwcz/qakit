@@ -137,6 +137,7 @@ func (s *Server) listTools() []Tool {
 			},
 			InputSchema: map[string]any{
 				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 				},
@@ -196,7 +197,9 @@ func (s *Server) listTools() []Tool {
 }
 
 type callToolParams struct {
-	Name      string          `json:"name"`
+	Name string `json:"name"`
+	// _meta is reserved by the MCP spec (e.g. progressToken); accepted and ignored.
+	Meta      json.RawMessage `json:"_meta,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 }
 
