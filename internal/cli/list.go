@@ -9,7 +9,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newListCmd() *cobra.Command {
+func newListCmd(opts *globalOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List available presets, attachable modules, and AI client adapters",
@@ -21,11 +21,11 @@ func newListCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			fmt.Fprintf(out, "%sPresets:\n", headerPrefix("📦", plain))
 			for _, p := range res.Presets {
 				fmt.Fprintf(out, "  %-14s %s\n", p.Name, p.Description)

@@ -6,11 +6,19 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
+
+	"github.com/marekbrtkwcz/qakit/assets"
 )
 
 // Server implements a newline-delimited JSON-RPC 2.0 MCP server over stdio.
 type Server struct {
 	version string
+
+	catalogOnce sync.Once
+	resources   []embeddedResource
+	agents      []assets.Agent
+	catalogErr  error
 }
 
 // NewServer creates a new qakit MCP server reporting the given version.

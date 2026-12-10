@@ -17,44 +17,66 @@ type embeddedResource struct {
 	content string
 }
 
-func collectResources() ([]embeddedResource, error) {
+func (s *Server) ensureCatalog() error {
+	s.catalogOnce.Do(func() {
+		s.resources, s.agents, s.catalogErr = collectCatalog()
+	})
+	return s.catalogErr
+}
+
+func collectCatalog() ([]embeddedResource, []assets.Agent, error) {
 	byURI := map[string]embeddedResource{}
+	agentsByName := map[string]assets.Agent{}
+
+	addSkill := func(sk assets.Skill) {
+		uri := "qakit://skills/" + sk.Name
+		if _, exists := byURI[uri]; !exists {
+			byURI[uri] = embeddedResource{
+				meta: Resource{
+					URI:         uri,
+					Name:        sk.Name,
+					Description: sk.Description,
+					MimeType:    "text/markdown",
+				},
+				content: string(sk.RawContent),
+			}
+		}
+	}
+	addAgent := func(ag assets.Agent) {
+		uri := "qakit://agents/" + ag.Name
+		if _, exists := byURI[uri]; !exists {
+			byURI[uri] = embeddedResource{
+				meta: Resource{
+					URI:         uri,
+					Name:        ag.Name,
+					Description: ag.Description,
+					MimeType:    "text/markdown",
+				},
+				content: string(ag.RawContent),
+			}
+		}
+		if _, exists := agentsByName[ag.Name]; !exists {
+			agentsByName[ag.Name] = ag
+		}
+	}
 
 	// 1. Core bundle skills & agents.
 	coreBundle, err := assets.LoadBundle("ai-overlay")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, sk := range coreBundle.Skills {
-		uri := "qakit://skills/" + sk.Name
-		byURI[uri] = embeddedResource{
-			meta: Resource{
-				URI:         uri,
-				Name:        sk.Name,
-				Description: sk.Description,
-				MimeType:    "text/markdown",
-			},
-			content: string(sk.RawContent),
-		}
+		addSkill(sk)
 	}
 	for _, ag := range coreBundle.Agents {
-		uri := "qakit://agents/" + ag.Name
-		byURI[uri] = embeddedResource{
-			meta: Resource{
-				URI:         uri,
-				Name:        ag.Name,
-				Description: ag.Description,
-				MimeType:    "text/markdown",
-			},
-			content: string(ag.RawContent),
-		}
+		addAgent(ag)
 	}
 
 	// 2. Preset AGENTS.md overlays and preset-specific skills/agents.
 	for _, preset := range assets.AvailablePresets() {
 		bundle, err := assets.LoadBundle(preset)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		presetURI := fmt.Sprintf("qakit://presets/%s/AGENTS.md", preset)
 		byURI[presetURI] = embeddedResource{
@@ -67,18 +89,10 @@ func collectResources() ([]embeddedResource, error) {
 			content: string(bundle.AgentsMD),
 		}
 		for _, sk := range bundle.Skills {
-			uri := "qakit://skills/" + sk.Name
-			if _, exists := byURI[uri]; !exists {
-				byURI[uri] = embeddedResource{
-					meta: Resource{
-						URI:         uri,
-						Name:        sk.Name,
-						Description: sk.Description,
-						MimeType:    "text/markdown",
-					},
-					content: string(sk.RawContent),
-				}
-			}
+			addSkill(sk)
+		}
+		for _, ag := range bundle.Agents {
+			addAgent(ag)
 		}
 	}
 
@@ -86,7 +100,7 @@ func collectResources() ([]embeddedResource, error) {
 	for _, mod := range assets.AvailableModules() {
 		info, err := assets.LoadModuleInfo(mod)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if raw, err := assets.FS.ReadFile(path.Join("modules", mod, "MODULE.md")); err == nil {
 			modURI := "qakit://modules/" + mod
@@ -108,55 +122,41 @@ func collectResources() ([]embeddedResource, error) {
 		}
 		bundle, err := assets.LoadBundle(samplePreset, mod)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, sk := range bundle.Skills {
-			uri := "qakit://skills/" + sk.Name
-			if _, exists := byURI[uri]; !exists {
-				byURI[uri] = embeddedResource{
-					meta: Resource{
-						URI:         uri,
-						Name:        sk.Name,
-						Description: sk.Description,
-						MimeType:    "text/markdown",
-					},
-					content: string(sk.RawContent),
-				}
-			}
+			addSkill(sk)
 		}
 		for _, ag := range bundle.Agents {
-			uri := "qakit://agents/" + ag.Name
-			if _, exists := byURI[uri]; !exists {
-				byURI[uri] = embeddedResource{
-					meta: Resource{
-						URI:         uri,
-						Name:        ag.Name,
-						Description: ag.Description,
-						MimeType:    "text/markdown",
-					},
-					content: string(ag.RawContent),
-				}
-			}
+			addAgent(ag)
 		}
 	}
 
-	out := make([]embeddedResource, 0, len(byURI))
+	resources := make([]embeddedResource, 0, len(byURI))
 	for _, r := range byURI {
-		out = append(out, r)
+		resources = append(resources, r)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].meta.URI < out[j].meta.URI
+	sort.Slice(resources, func(i, j int) bool {
+		return resources[i].meta.URI < resources[j].meta.URI
 	})
-	return out, nil
+
+	agents := make([]assets.Agent, 0, len(agentsByName))
+	for _, ag := range agentsByName {
+		agents = append(agents, ag)
+	}
+	sort.Slice(agents, func(i, j int) bool {
+		return agents[i].Name < agents[j].Name
+	})
+
+	return resources, agents, nil
 }
 
 func (s *Server) listResources() ([]Resource, error) {
-	items, err := collectResources()
-	if err != nil {
+	if err := s.ensureCatalog(); err != nil {
 		return nil, err
 	}
-	out := make([]Resource, 0, len(items))
-	for _, item := range items {
+	out := make([]Resource, 0, len(s.resources))
+	for _, item := range s.resources {
 		out = append(out, item.meta)
 	}
 	return out, nil
@@ -170,11 +170,10 @@ func (s *Server) readResource(rawParams json.RawMessage) ([]ResourceContent, *RP
 		return nil, &RPCError{Code: ErrCodeInvalidParams, Message: "uri is required"}
 	}
 
-	items, err := collectResources()
-	if err != nil {
+	if err := s.ensureCatalog(); err != nil {
 		return nil, &RPCError{Code: ErrCodeInternalError, Message: err.Error()}
 	}
-	for _, item := range items {
+	for _, item := range s.resources {
 		if item.meta.URI == params.URI {
 			return []ResourceContent{{
 				URI:      item.meta.URI,
@@ -187,12 +186,11 @@ func (s *Server) readResource(rawParams json.RawMessage) ([]ResourceContent, *RP
 }
 
 func (s *Server) listPrompts() ([]Prompt, error) {
-	bundle, err := assets.LoadBundle("ai-overlay")
-	if err != nil {
+	if err := s.ensureCatalog(); err != nil {
 		return nil, err
 	}
-	prompts := make([]Prompt, 0, len(bundle.Agents))
-	for _, ag := range bundle.Agents {
+	prompts := make([]Prompt, 0, len(s.agents))
+	for _, ag := range s.agents {
 		prompts = append(prompts, Prompt{
 			Name:        ag.Name,
 			Description: ag.Description,
@@ -222,15 +220,14 @@ func (s *Server) getPrompt(rawParams json.RawMessage) (GetPromptResult, *RPCErro
 		return GetPromptResult{}, &RPCError{Code: ErrCodeInvalidParams, Message: "prompt name is required"}
 	}
 
-	bundle, err := assets.LoadBundle("ai-overlay")
-	if err != nil {
+	if err := s.ensureCatalog(); err != nil {
 		return GetPromptResult{}, &RPCError{Code: ErrCodeInternalError, Message: err.Error()}
 	}
 
 	var matched *assets.Agent
-	for i := range bundle.Agents {
-		if bundle.Agents[i].Name == params.Name {
-			matched = &bundle.Agents[i]
+	for i := range s.agents {
+		if s.agents[i].Name == params.Name {
+			matched = &s.agents[i]
 			break
 		}
 	}

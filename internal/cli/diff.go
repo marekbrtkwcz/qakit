@@ -9,7 +9,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newDiffCmd() *cobra.Command {
+func newDiffCmd(opts *globalOptions) *cobra.Command {
 	var dir string
 
 	cmd := &cobra.Command{
@@ -25,11 +25,11 @@ func newDiffCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			if len(res.Entries) == 0 {
 				fmt.Fprintf(out, "%sNo drift detected (preset=%s dir=%s)\n", headerPrefix("✅", plain), res.Preset, res.Dir)
 				return nil

@@ -13,9 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
       - uses: grafana/setup-k6-action@v1
       # Smoke profile only; heavier profiles must be triggered deliberately by humans.
       - name: k6 smoke gate (run 1)
-        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.js
+        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.ts
       - name: k6 smoke gate (run 2, green twice in a row)
-        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.js
+        run: k6 run -e PROFILE=smoke k6/scenarios/checkout.ts

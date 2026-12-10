@@ -35,8 +35,10 @@ func TestInitDomainPresets(t *testing.T) {
 			preset: "perf-k6",
 			expectedFiles: []string{
 				"AGENTS.md",
-				"k6/profiles.js",
-				"k6/scenarios/checkout.js",
+				"package.json",
+				"tsconfig.json",
+				"k6/profiles.ts",
+				"k6/scenarios/checkout.ts",
 				"k6/data/users.json",
 			},
 			expectedSkill: ".agents/skills/qa-perf-k6/SKILL.md",

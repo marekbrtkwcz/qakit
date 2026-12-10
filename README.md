@@ -8,7 +8,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | :--- | :--- |
 | `ai-overlay` | Portable QA skills (`qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and local `AGENTS.md` overlay. |
 | `web-e2e` | Playwright + TypeScript + Zod scaffold (3-layer API client, Page Objects, `qa-web-e2e` skill). |
-| `perf-k6` | Grafana k6 scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, URL tag cardinality control, and `qa-perf-k6` skill. |
+| `perf-k6` | Grafana k6 + TypeScript scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, URL tag cardinality control, and `qa-perf-k6` skill. |
 | `api-only` | Lightweight Node.js + TypeScript + Zod API & contract testing scaffold (`qa-api-testing` skill). |
 
 ## 🧩 Attachable Modules (`qakit add`)

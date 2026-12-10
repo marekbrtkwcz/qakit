@@ -10,7 +10,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 )
 
-func newDoctorCmd() *cobra.Command {
+func newDoctorCmd(opts *globalOptions) *cobra.Command {
 	var checkCSV string
 
 	cmd := &cobra.Command{
@@ -35,7 +35,7 @@ func newDoctorCmd() *cobra.Command {
 				}
 			}
 
-			if globalJSON {
+			if opts.json {
 				payload := struct {
 					OS              string               `json:"os"`
 					Arch            string               `json:"arch"`
@@ -56,7 +56,7 @@ func newDoctorCmd() *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			fmt.Fprintf(out, "%sqakit doctor (%s/%s)\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH)
 
 			for _, r := range results {

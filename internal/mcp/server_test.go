@@ -101,9 +101,9 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 		t.Fatalf("expected qa-quality-gates content in resources/read, got: %s", string(readBytes))
 	}
 
-	// 5. prompts/list
+	// 5. prompts/list (includes core roles and module roles like qa-ux-auditor)
 	promptsBytes, _ := json.Marshal(responses[4].Result)
-	for _, role := range []string{"qa-planner", "qa-writer", "qa-refactor", "qa-review"} {
+	for _, role := range []string{"qa-planner", "qa-writer", "qa-refactor", "qa-review", "qa-ux-auditor"} {
 		if !strings.Contains(string(promptsBytes), role) {
 			t.Errorf("expected prompt %q in prompts/list", role)
 		}
@@ -113,6 +113,16 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 	getBytes, _ := json.Marshal(responses[5].Result)
 	if !strings.Contains(string(getBytes), "Custom Local QA Rules") || !strings.Contains(string(getBytes), "Plan API contract tests for /orders") {
 		t.Fatalf("expected AGENTS.md and task in prompts/get, got: %s", string(getBytes))
+	}
+
+	// 7. prompts/get also resolves module-contributed roles like qa-ux-auditor.
+	modPromptRes := sendRequests(t, `{"jsonrpc":"2.0","id":7,"method":"prompts/get","params":{"name":"qa-ux-auditor","arguments":{"task":"Audit checkout modal"}}}`)
+	if len(modPromptRes) != 1 || modPromptRes[0].Error != nil {
+		t.Fatalf("expected qa-ux-auditor prompt to succeed, got: %+v", modPromptRes)
+	}
+	modPromptBytes, _ := json.Marshal(modPromptRes[0].Result)
+	if !strings.Contains(string(modPromptBytes), "Audit checkout modal") {
+		t.Fatalf("expected task in qa-ux-auditor prompt, got: %s", string(modPromptBytes))
 	}
 }
 

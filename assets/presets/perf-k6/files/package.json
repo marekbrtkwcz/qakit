@@ -1,0 +1,14 @@
+{
+  "name": "qa-perf-k6",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "smoke": "k6 run -e PROFILE=smoke k6/scenarios/checkout.ts"
+  },
+  "devDependencies": {
+    "@types/k6": "^1.0.0",
+    "typescript": "^7.0.2"
+  }
+}

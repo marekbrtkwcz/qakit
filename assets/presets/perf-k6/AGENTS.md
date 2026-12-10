@@ -8,15 +8,16 @@
 - **Execution Profile:** Selected via `PROFILE` (`smoke`, `load`, `stress`, `spike`, `soak`; default `smoke`).
 
 ## 2. Verification Commands (Quality Gates)
-- **Smoke check (allowed for AI agents):** `k6 run -e PROFILE=smoke k6/scenarios/checkout.js`
-- **Green twice in a row:** Run `k6 run -e PROFILE=smoke k6/scenarios/checkout.js` twice consecutively with zero threshold breaches.
+- **Typecheck:** `npm run typecheck`
+- **Smoke check (allowed for AI agents):** `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts`
+- **Green twice in a row:** Run `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts` twice consecutively with zero threshold breaches.
 
 ## 3. Environment & Auth Notes
 - **HARD SAFETY RULE:** AI agents may ONLY run `PROFILE=smoke`. Never run `load`, `stress`, `spike`, or `soak` from an agent session or against production.
 - Never log raw Authorization headers, tokens, or credentials in k6 console output.
 
 ## 4. Architecture Conventions
-- Keep one business scenario per file in `k6/scenarios/` and import profiles from `k6/profiles.js`.
+- Keep one business scenario per file in `k6/scenarios/` (TypeScript) and import profiles from `k6/profiles.ts`.
 - Load static datasets with `SharedArray` in the `init` stage only.
 - Normalize dynamic URLs with `tags: { name: "GET /items/:id" }` to prevent metric cardinality explosion.
 

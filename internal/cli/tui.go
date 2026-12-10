@@ -16,6 +16,7 @@ import (
 
 type initWizardResult struct {
 	Preset   string
+	Modules  []string
 	Adapters []string
 	Dir      string
 	DryRun   bool
@@ -26,8 +27,8 @@ var (
 	runInitWizard    = defaultRunInitWizard
 )
 
-func shouldUseInitTUI(cmd *cobra.Command) bool {
-	if globalJSON || cmd.Flags().NFlag() > 0 {
+func shouldUseInitTUI(cmd *cobra.Command, jsonMode bool) bool {
+	if jsonMode || cmd.Flags().NFlag() > 0 {
 		return false
 	}
 	return isInteractiveTTY(cmd.InOrStdin(), cmd.OutOrStdout())
@@ -56,6 +57,7 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 	if len(selectedAdapters) == 0 {
 		selectedAdapters = append([]string(nil), availableAdapters...)
 	}
+	selectedModules := append([]string(nil), defaults.Modules...)
 
 	targetDir := defaults.Dir
 	if strings.TrimSpace(targetDir) == "" {
@@ -81,6 +83,15 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 				Description("Choose the template bundle to install into your repository.").
 				Options(presetOpts...).
 				Value(&selectedPreset),
+		),
+		huh.NewGroup(
+			huh.NewMultiSelect[string]().
+				Title("Select optional QA modules").
+				Description("Filtered to modules compatible with the selected preset (leave empty for none).").
+				OptionsFunc(func() []huh.Option[string] {
+					return compatibleModuleOptions(selectedPreset)
+				}, &selectedPreset).
+				Value(&selectedModules),
 
 			huh.NewMultiSelect[string]().
 				Title("Select AI client adapters").
@@ -119,10 +130,38 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 
 	return initWizardResult{
 		Preset:   selectedPreset,
+		Modules:  filterCompatibleModules(selectedPreset, selectedModules),
 		Adapters: selectedAdapters,
 		Dir:      strings.TrimSpace(targetDir),
 		DryRun:   !applyNow,
 	}, nil
+}
+
+func compatibleModuleOptions(preset string) []huh.Option[string] {
+	var opts []huh.Option[string]
+	for _, mod := range assets.AvailableModules() {
+		info, err := assets.LoadModuleInfo(mod)
+		if err != nil || !info.SupportsPreset(preset) {
+			continue
+		}
+		label := mod
+		if info.Description != "" {
+			label = fmt.Sprintf("%s — %s", mod, info.Description)
+		}
+		opts = append(opts, huh.NewOption(label, mod))
+	}
+	return opts
+}
+
+func filterCompatibleModules(preset string, modules []string) []string {
+	var out []string
+	for _, mod := range modules {
+		info, err := assets.LoadModuleInfo(mod)
+		if err == nil && info.SupportsPreset(preset) {
+			out = append(out, mod)
+		}
+	}
+	return out
 }
 
 func presetLabel(name string) string {
@@ -132,7 +171,7 @@ func presetLabel(name string) string {
 	case "api-only":
 		return "api-only — Lightweight API & Zod contract testing scaffold"
 	case "perf-k6":
-		return "perf-k6 — Grafana k6 scenarios with switchable smoke/load/stress/spike/soak profiles"
+		return "perf-k6 — Grafana k6 + TypeScript scenarios with switchable smoke/load/stress/spike/soak profiles"
 	case "web-e2e":
 		return "web-e2e — Playwright E2E with 3-layer API client, Page Objects & Zod contracts"
 	default:
