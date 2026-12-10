@@ -152,3 +152,83 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 		t.Errorf("vibe: unexpected TOML content:\n%s", tomlText)
 	}
 }
+
+func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
+	bundle := assets.CoreBundle{
+		Preset:   "ai-overlay",
+		AgentsMD: []byte("# Project Overlay\n"),
+		Agents: []assets.Agent{
+			{
+				Name:        "qa-planner",
+				Description: "Plan QA flows",
+				Body:        "# Planner Role",
+				Tools:       []string{"Read", "Grep", "Glob"},
+			},
+			{
+				Name:            "qa-review",
+				Description:     "Review QA flows",
+				Body:            "# Review Role",
+				DisallowedTools: []string{"Edit", "Write"},
+			},
+		},
+	}
+
+	indexByPath := func(t *testing.T, files []PlannedFile) map[string]PlannedFile {
+		t.Helper()
+		m := make(map[string]PlannedFile, len(files))
+		for _, f := range files {
+			m[f.Path] = f
+		}
+		return m
+	}
+
+	// agy/codex/gemini: roles must be delivered as invocable skills.
+	for _, name := range []string{"agy", "codex", "gemini"} {
+		files, err := registry[name].Render(bundle)
+		if err != nil {
+			t.Fatalf("%s Render: %v", name, err)
+		}
+		m := indexByPath(t, files)
+		f, ok := m[".agents/skills/qa-review/SKILL.md"]
+		if !ok || !f.Managed {
+			t.Errorf("%s: expected role skill .agents/skills/qa-review/SKILL.md, got %+v", name, f)
+			continue
+		}
+		if !strings.Contains(string(f.Content), "user-invocable: true") || !strings.Contains(string(f.Content), "# Review Role") {
+			t.Errorf("%s: role skill must be user-invocable and carry the role body:\n%s", name, f.Content)
+		}
+	}
+
+	// vibe: tool restrictions translated to enabled_tools/disabled_tools.
+	vibeFiles, err := registry["vibe"].Render(bundle)
+	if err != nil {
+		t.Fatalf("vibe Render: %v", err)
+	}
+	vibeMap := indexByPath(t, vibeFiles)
+	plannerTOML := string(vibeMap[".vibe/agents/qa-planner.toml"].Content)
+	if !strings.Contains(plannerTOML, `enabled_tools = ["read_file", "bash"]`) {
+		t.Errorf("vibe qa-planner.toml: expected enabled_tools translation, got:\n%s", plannerTOML)
+	}
+	reviewTOML := string(vibeMap[".vibe/agents/qa-review.toml"].Content)
+	if !strings.Contains(reviewTOML, `disabled_tools = ["edit", "write_file"]`) {
+		t.Errorf("vibe qa-review.toml: expected disabled_tools translation, got:\n%s", reviewTOML)
+	}
+
+	// copilot: tools allowlist translated to Copilot aliases.
+	copilotFiles, err := registry["copilot"].Render(bundle)
+	if err != nil {
+		t.Fatalf("copilot Render: %v", err)
+	}
+	copilotMap := indexByPath(t, copilotFiles)
+	plannerMD := string(copilotMap[".github/agents/qa-planner.agent.md"].Content)
+	if !strings.Contains(plannerMD, `tools: ["read", "search"]`) {
+		t.Errorf("copilot qa-planner.agent.md: expected tools allowlist, got:\n%s", plannerMD)
+	}
+	reviewMD := string(copilotMap[".github/agents/qa-review.agent.md"].Content)
+	if !strings.Contains(reviewMD, `tools: ["read", "search", "execute", "todo"]`) {
+		t.Errorf("copilot qa-review.agent.md: expected complement tools allowlist, got:\n%s", reviewMD)
+	}
+	if strings.Contains(reviewMD, `"edit"`) {
+		t.Errorf("copilot qa-review.agent.md: edit must not be allowlisted:\n%s", reviewMD)
+	}
+}

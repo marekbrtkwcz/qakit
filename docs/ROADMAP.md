@@ -47,10 +47,10 @@ flowchart LR
 
 | Adapter | Status | Kontekst projektu (always-on) | Skille (`SKILL.md`) | Role / Agenci |
 | :--- | :--- | :--- | :--- | :--- |
-| **`agy`** (Google Antigravity) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | przez skille / `AGENTS.md` |
+| **`agy`** (Google Antigravity) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
 | **`claude`** (Claude Code) | ✅ v0.1 | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/<name>/SKILL.md` | `.claude/agents/<name>.md` |
-| **`codex`** (OpenAI Codex CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | przez skille / `AGENTS.md` |
-| **`gemini`** (Gemini CLI) | ✅ v0.1 | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | przez skille / `GEMINI.md` |
+| **`codex`** (OpenAI Codex CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
+| **`gemini`** (Gemini CLI) | ✅ v0.1 | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
 | **`vibe`** (Mistral Vibe CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.vibe/agents/<name>.toml` + `.vibe/prompts/<name>.md` |
 | **`copilot`** (GitHub Copilot) | ✅ v0.4 | `.github/copilot-instructions.md` | `.agents/skills/<name>/SKILL.md` | `.github/agents/*.agent.md` |
 
@@ -148,6 +148,16 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`doctor` bez `--check` wymaga narzędzi presetu:** naprawiona mutacja kopii elementu pętli w `runWithRequired` — promocja `optional → required` działa też przy domyślnej liście narzędzi.
 * [x] **`ci-pipeline` przypina wersję qakita:** `go install ...@${{ vars.QAKIT_VERSION || 'v0.4.1' }}` zamiast `@latest` — nowe wydanie nie zaświeca CI użytkowników.
 * [x] **Playwright bez retry w CI:** `retries: 0` + `--fail-on-flaky-tests` w workflowie i presetowym `AGENTS.md` — flaky test nie przejdzie bramki „green twice" przez ponowienie.
+
+---
+
+### Patch `v0.4.3` — Role wszędzie, twarde ograniczenia i bezpieczny cykl życia ✅ *(zrealizowane)*
+* [x] **Role działają we wszystkich 6 adapterach:** `agy`, `codex` i `gemini` dostają teraz każdą rolę potoku jako skill `user-invocable` (`.agents/skills/<rola>/SKILL.md`), więc odwołania z `qa-workflow-routing` (`qa-planner` itd.) zawsze się rozwiązują — tabela adapterów powyżej mówi prawdę.
+* [x] **Ograniczenia narzędzi ról przetrwałają translację:** `tools`/`disallowedTools` z frontmatteru ról są tłumaczone dla `vibe` (`enabled_tools`/`disabled_tools`, np. `qa-review` bez `edit`/`write_file`) i `copilot` (`tools:` z aliasami `read`/`search`/`execute`/`todo` z dokumentacji GitHub); `qa-review` nie edytuje już plików poza Claude. Claude zachowuje oryginalny frontmatter.
+* [x] **Twarde zakazy deterministyczne, nie tylko w promptach:** zakaz `perf-k6` (agent nigdy nie uruchamia profili cięższych niż `smoke`) egzekwuje kill switch w `k6/profiles.ts` — profile ciężkie niż `smoke` rzucają błąd bez jawnego `-e QAKIT_HEAVY_OK=1` ustawionego przez człowieka/CI (wzorzec `QAKIT_SEC_ALLOWLIST`).
+* [x] **Ochrona przed downgrade:** `sync` i `init` odmawiają pracy, gdy `.qakit.json` zostało zapisane przez nowszy qakit (starsza binarka nie cofnie nowszych plików); `status` ostrzega; `--force` i buildy `dev` omijają zabezpieczenie.
+* [x] **Rozróżnialne kody wyjścia:** dryf → `2`, konflikty `sync` → `3`, błąd wykonania → `1` (typowany `ExitError`; CI może programowo odróżnić stany).
+* [x] **Istniejące projekty:** gdy plik startowy (np. `package.json`) już istnieje z inną treścią, `init` nie nadpisuje go i wyraźnie ostrzega, że zależności/skrypty presetu trzeba dograć ręcznie.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.3.3-0.20261210010841-980a24967d73+dirty",
+  "qakitVersion": "0.4.2-0.20261210121321-e7b96d5db47a+dirty",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -10,12 +10,28 @@
     "vibe"
   ],
   "files": {
+    ".agents/skills/qa-planner/SKILL.md": {
+      "sha256": "4356dd233efa6836a6f582bdb96d30027106452c896ea19e8f9065144d40b648",
+      "managed": true
+    },
     ".agents/skills/qa-quality-gates/SKILL.md": {
       "sha256": "c7416db149766fd0f70495dcc28cd7aee5df0123438153e706dd29f0bd4cdde6",
       "managed": true
     },
+    ".agents/skills/qa-refactor/SKILL.md": {
+      "sha256": "3db8a3ab890337870bda4ee503e4ea33f49e806b4a1cbd8ba109c6fda7ece151",
+      "managed": true
+    },
+    ".agents/skills/qa-review/SKILL.md": {
+      "sha256": "3f1ecc31fe979abc5f44b4e799d16e855492ec5eb719f64e9306e640764a2b9c",
+      "managed": true
+    },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
       "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
+      "managed": true
+    },
+    ".agents/skills/qa-writer/SKILL.md": {
+      "sha256": "bbf3cca6aeb3f9ea0b357adf87fd7cc84d748d4f5b288e8c75c016546c5f0ceb",
       "managed": true
     },
     ".claude/agents/qa-planner.md": {
@@ -43,7 +59,7 @@
       "managed": true
     },
     ".vibe/agents/qa-planner.toml": {
-      "sha256": "a9153f538d33636c931a0e21d3fc50a5e7d51e7b79bee2dc7d9e2561f733acf8",
+      "sha256": "9ce7e8ad6ab3f7cc9b633b7e5560d7e5713793cb10eb65a910b5fd4ba06485a5",
       "managed": true
     },
     ".vibe/agents/qa-refactor.toml": {
@@ -51,7 +67,7 @@
       "managed": true
     },
     ".vibe/agents/qa-review.toml": {
-      "sha256": "1e6186396e7b916cb0848a903a3720dc9422121f1e87e39ab7f375e8bd0ac779",
+      "sha256": "7a6ff3dec0e1afad41df2a1abc9c870b9e70c58467a304926f03b3545b4009dd",
       "managed": true
     },
     ".vibe/agents/qa-writer.toml": {
@@ -75,7 +91,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "ca2a88ad3ad5c548584baf62839191132302774ed6580942908cbd61d6c15dfa",
+      "sha256": "606e7040047dfc119ecb31c23119be3154a724b6b44e73fde19a07094f3e2f83",
       "managed": false
     },
     "CLAUDE.md": {

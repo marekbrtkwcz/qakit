@@ -101,3 +101,25 @@ func sharedAgentsFiles(bundle assets.CoreBundle) []PlannedFile {
 	}
 	return files
 }
+
+// roleSkillContent renders a pipeline role as a user-invocable skill for clients
+// without a native agent mechanism, so roles referenced by skills always resolve.
+func roleSkillContent(agent assets.Agent) []byte {
+	skill := fmt.Sprintf("---\nname: %s\ndescription: Invoke the %s pipeline role. %s\nuser-invocable: true\n---\n\n%s\n",
+		agent.Name, agent.Name, agent.Description, agent.Body)
+	return []byte(skill)
+}
+
+// agentsWithRoleFiles appends the bundle roles as invocable skills for adapters
+// that have no native agents directory.
+func agentsWithRoleFiles(bundle assets.CoreBundle) []PlannedFile {
+	files := sharedAgentsFiles(bundle)
+	for _, agent := range bundle.Agents {
+		files = append(files, PlannedFile{
+			Path:    path.Join(".agents", "skills", agent.Name, "SKILL.md"),
+			Content: roleSkillContent(agent),
+			Managed: true,
+		})
+	}
+	return files
+}

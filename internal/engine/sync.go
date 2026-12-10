@@ -38,6 +38,10 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 		return SyncResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
+	if err := assertNotDowngrade(&prev, opts.QakitVersion, opts.Force); err != nil {
+		return SyncResult{}, err
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,

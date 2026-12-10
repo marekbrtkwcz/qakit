@@ -74,11 +74,12 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 	}
 
 	var (
-		results   = make([]FileResult, 0, len(paths))
-		writes    []pendingWrite
-		removals  []string
-		conflicts int
-		warnings  []string
+		results         = make([]FileResult, 0, len(paths))
+		writes          []pendingWrite
+		removals        []string
+		conflicts       int
+		warnings        []string
+		skippedExisting []string
 	)
 
 	for _, relPath := range paths {
@@ -109,6 +110,8 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 			action, recorded = ActionSkipUnmanaged, contentHash(disk)
 			if w := overlayReferenceWarning(relPath, disk); w != "" {
 				warnings = append(warnings, w)
+			} else if !isOverlayPath(relPath) {
+				skippedExisting = append(skippedExisting, relPath)
 			}
 		case tracked && contentHash(disk) == prevEntry.SHA256:
 			// Disk matches what qakit last wrote: safe clean update.
@@ -132,6 +135,10 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 
 		next.Files[relPath] = manifest.FileEntry{SHA256: recorded, Managed: pf.Managed}
 		results = append(results, FileResult{Path: relPath, Action: action, Managed: pf.Managed})
+	}
+
+	if w := existingStarterWarning(skippedExisting); w != "" {
+		warnings = append(warnings, w)
 	}
 
 	// Orphans: tracked by the previous manifest but no longer produced by the current preset/modules/adapters.
@@ -206,6 +213,35 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		Conflicts: conflicts,
 		Warnings:  warnings,
 	}, nil
+}
+
+// isOverlayPath reports whether a repository-owned path is a client context
+// overlay (AGENTS.md and friends) rather than a preset starter file.
+func isOverlayPath(relPath string) bool {
+	switch relPath {
+	case "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md":
+		return true
+	}
+	return false
+}
+
+// existingStarterWarning warns when preset starter files (e.g. package.json,
+// tsconfig.json) already existed with different content: qakit leaves them
+// untouched, so dependencies and scripts must be merged manually.
+func existingStarterWarning(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	sort.Strings(paths)
+	listed := paths
+	if len(listed) > 8 {
+		listed = listed[:8]
+		listed = append(listed, fmt.Sprintf("... and %d more", len(paths)-8))
+	}
+	return fmt.Sprintf(
+		"%d starter file(s) already existed with different content and were left untouched (%s); merge missing dependencies, scripts, and configuration from the preset manually",
+		len(paths), strings.Join(listed, ", "),
+	)
 }
 
 // overlayReferenceWarning warns when a repository-owned CLAUDE.md or GEMINI.md
