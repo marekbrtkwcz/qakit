@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# qakit managed Git pre-commit hook (client-agnostic: works for agy, claude,
+# codex, copilot, gemini, vibe, and humans).
+# Enable once per clone: git config core.hooksPath .githooks
+# Emergency human bypass: QAKIT_GIT_HOOKS=0 git commit ...
+set -u
+
+if [ "${QAKIT_GIT_HOOKS:-1}" = "0" ]; then
+  echo "qakit pre-commit skipped (QAKIT_GIT_HOOKS=0)" >&2
+  exit 0
+fi
+
+# 1. Block staged additions containing common live secret patterns.
+ADDED="$(git diff --cached --unified=0 --diff-filter=ACM 2>/dev/null | grep '^+[^+]' || true)"
+if printf '%s\n' "$ADDED" | grep -Eq '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'; then
+  echo "qakit pre-commit BLOCKED: potential live secret detected in staged changes." >&2
+  exit 1
+fi
+
+# 2. Check qakit manifest drift when qakit is installed on PATH.
+if [ -f ".qakit.json" ] && command -v qakit >/dev/null 2>&1; then
+  qakit status --plain >/dev/null || {
+    echo "qakit pre-commit FAILED: manifest drift detected (run 'qakit status' or 'qakit sync')." >&2
+    exit 1
+  }
+fi
+
+exit 0

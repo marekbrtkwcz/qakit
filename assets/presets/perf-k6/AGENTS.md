@@ -8,8 +8,10 @@
 - **Execution Profile:** Selected via `PROFILE` (`smoke`, `load`, `stress`, `spike`, `soak`; default `smoke`).
 
 ## 2. Verification Commands (Quality Gates)
+- **Lint (Biome):** `npm run lint`
 - **Typecheck:** `npm run typecheck`
 - **Smoke check (allowed for AI agents):** `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts`
+- **Baseline check (optional):** `npm run baseline:check`
 - **Green twice in a row:** Run `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts` twice consecutively with zero threshold breaches.
 
 ## 3. Environment & Auth Notes

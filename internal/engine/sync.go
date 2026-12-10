@@ -43,6 +43,7 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 	out, err := reconcile(reconcileInput{
 		Dir:               opts.Dir,
 		Preset:            prev.Preset,
+		Overlay:           prev.Overlay,
 		Modules:           prev.Modules,
 		Adapters:          prev.Adapters,
 		DryRun:            opts.DryRun,

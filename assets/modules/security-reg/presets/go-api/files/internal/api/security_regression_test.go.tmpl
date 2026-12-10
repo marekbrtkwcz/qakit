@@ -1,17 +1,24 @@
 package api_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"{{goModule}}/internal/api"
 )
+
+var secHTTPClient = &http.Client{Timeout: 10 * time.Second}
 
 // assertAllowedOrigin enforces the QAKIT_SEC_ALLOWLIST kill switch using exact
 // scheme+host origin matching so prefix bypasses (e.g. :3987 vs :39871) are blocked.
@@ -110,12 +117,12 @@ func assertControlReachable(t *testing.T, probe string) {
 	t.Helper()
 	controlURL := probeControlURL(t)
 	assertAllowedOrigin(t, controlURL)
-	req, err := http.NewRequest(http.MethodGet, controlURL, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, controlURL, nil)
 	if err != nil {
 		t.Fatalf("%s: build control request: %v", probe, err)
 	}
 	probeHeaders(req)
-	res, err := http.DefaultClient.Do(req)
+	res, err := secHTTPClient.Do(req)
 	if err != nil {
 		t.Fatalf("%s: control request to %s failed: %v", probe, controlURL, err)
 	}
@@ -134,12 +141,18 @@ func TestSecurityRegressionBaseline(t *testing.T) {
 		t.Cleanup(srv.Close)
 		baseURL = srv.URL
 		client = srv.Client()
+		client.Timeout = 10 * time.Second
 	} else {
 		assertAllowedOrigin(t, baseURL)
-		client = http.DefaultClient
+		client = secHTTPClient
 	}
 
-	resp, err := client.Get(strings.TrimRight(baseURL, "/") + "/health")
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimRight(baseURL, "/")+"/health", nil)
+	if err != nil {
+		t.Fatalf("build GET /health request: %v", err)
+	}
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("GET /health failed: %v", err)
 	}
@@ -151,6 +164,36 @@ func TestSecurityRegressionBaseline(t *testing.T) {
 	if server := resp.Header.Get("Server"); server != "" {
 		t.Errorf("unexpected Server header disclosure: %q", server)
 	}
+	acao := resp.Header.Get("Access-Control-Allow-Origin")
+	acac := strings.EqualFold(resp.Header.Get("Access-Control-Allow-Credentials"), "true")
+	if acac && (acao == "https://evil.example" || acao == "*") {
+		t.Errorf("CORS reflects untrusted origin %q with Access-Control-Allow-Credentials: true", acao)
+	}
+}
+
+// TestSecuritySecretHygiene scans Go test files in this package for committed
+// live secret patterns (AWS keys, GitHub PATs, private keys).
+func TestSecuritySecretHygiene(t *testing.T) {
+	patterns := []*regexp.Regexp{
+		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),
+		regexp.MustCompile(`\bghp_[A-Za-z0-9]{36}\b`),
+		regexp.MustCompile(`-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`),
+	}
+	matches, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatalf("glob test files: %v", err)
+	}
+	for _, path := range matches {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		for _, re := range patterns {
+			if re.Match(data) {
+				t.Errorf("potential live secret matching %s found in %s", re.String(), path)
+			}
+		}
+	}
 }
 
 // BOLA / IDOR: another user's resource must not be reachable with this identity.
@@ -160,12 +203,12 @@ func TestSecurityBOLABaseline(t *testing.T) {
 	probeToken(t)
 	assertControlReachable(t, "BOLA")
 
-	req, err := http.NewRequest(http.MethodGet, bolaURL, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, bolaURL, nil)
 	if err != nil {
 		t.Fatalf("build BOLA request: %v", err)
 	}
 	probeHeaders(req)
-	res, err := http.DefaultClient.Do(req)
+	res, err := secHTTPClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET %s failed: %v", bolaURL, err)
 	}
@@ -186,12 +229,12 @@ func TestSecurityBFLABaseline(t *testing.T) {
 	if method == "" {
 		method = http.MethodPost
 	}
-	req, err := http.NewRequest(method, bflaURL, nil)
+	req, err := http.NewRequestWithContext(t.Context(), method, bflaURL, nil)
 	if err != nil {
 		t.Fatalf("build BFLA request: %v", err)
 	}
 	probeHeaders(req)
-	res, err := http.DefaultClient.Do(req)
+	res, err := secHTTPClient.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s failed: %v", method, bflaURL, err)
 	}
@@ -212,13 +255,13 @@ func TestSecurityMassAssignmentBaseline(t *testing.T) {
 	if payload == "" {
 		payload = `{"role":"admin","isAdmin":true}`
 	}
-	req, err := http.NewRequest(http.MethodPost, maURL, strings.NewReader(payload))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, maURL, strings.NewReader(payload))
 	if err != nil {
 		t.Fatalf("build Mass Assignment request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	probeHeaders(req)
-	res, err := http.DefaultClient.Do(req)
+	res, err := secHTTPClient.Do(req)
 	if err != nil {
 		t.Fatalf("POST %s failed: %v", maURL, err)
 	}
@@ -242,5 +285,92 @@ func TestSecurityMassAssignmentBaseline(t *testing.T) {
 				t.Errorf("Mass Assignment: response reflects elevated %s; reject or strip it server-side", leaked)
 			}
 		}
+	}
+}
+
+// TestSecurityJWTAlgNoneBaseline verifies that unsigned alg:none JWTs are rejected with 401.
+func TestSecurityJWTAlgNoneBaseline(t *testing.T) {
+	jwtURL := probeURL(t, "QAKIT_SEC_JWT_URL")
+	assertAllowedOrigin(t, jwtURL)
+
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`))
+	pay := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"admin","role":"admin"}`))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, jwtURL, nil)
+	if err != nil {
+		t.Fatalf("build JWT request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+hdr+"."+pay+".")
+	res, err := secHTTPClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET %s failed: %v", jwtURL, err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("JWT alg:none: expected 401, got %d", res.StatusCode)
+	}
+}
+
+// TestSecuritySSRFBaseline verifies that cloud metadata addresses are blocked.
+func TestSecuritySSRFBaseline(t *testing.T) {
+	ssrfURL := probeURL(t, "QAKIT_SEC_SSRF_URL")
+	assertAllowedOrigin(t, ssrfURL)
+
+	param := strings.TrimSpace(os.Getenv("QAKIT_SEC_SSRF_PARAM"))
+	if param == "" {
+		param = "url"
+	}
+	bodyBytes, _ := json.Marshal(map[string]string{param: "http://169.254.169.254/latest/meta-data/"})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ssrfURL, strings.NewReader(string(bodyBytes)))
+	if err != nil {
+		t.Fatalf("build SSRF request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	probeHeaders(req)
+	res, err := secHTTPClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST %s failed: %v", ssrfURL, err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("SSRF: expected 400/403/422 for metadata URL, got %d", res.StatusCode)
+	}
+}
+
+// TestSecurityRateLimitBaseline verifies burst traffic triggers 429 or RateLimit-* headers.
+func TestSecurityRateLimitBaseline(t *testing.T) {
+	rlURL := probeURL(t, "QAKIT_SEC_RATELIMIT_URL")
+	assertAllowedOrigin(t, rlURL)
+
+	burst := 20
+	if raw := strings.TrimSpace(os.Getenv("QAKIT_SEC_RATELIMIT_BURST")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			burst = n
+		}
+	}
+	saw429 := false
+	sawHeader := false
+	for i := 0; i < burst; i++ {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, rlURL, nil)
+		if err != nil {
+			t.Fatalf("build rate-limit request: %v", err)
+		}
+		probeHeaders(req)
+		res, err := secHTTPClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", rlURL, err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode == http.StatusTooManyRequests {
+			saw429 = true
+		}
+		if res.Header.Get("RateLimit-Limit") != "" || res.Header.Get("X-RateLimit-Limit") != "" || res.Header.Get("Retry-After") != "" {
+			sawHeader = true
+		}
+		if saw429 {
+			break
+		}
+	}
+	if !saw429 && !sawHeader {
+		t.Errorf("Rate Limiting: no 429 or RateLimit-* header observed across %d requests", burst)
 	}
 }

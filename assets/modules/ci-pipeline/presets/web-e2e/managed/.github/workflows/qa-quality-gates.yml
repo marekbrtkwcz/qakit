@@ -23,6 +23,8 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
+      - name: Lint (Biome)
+        run: npm run lint
       - name: Typecheck
         run: npm run typecheck
       # Configure BASE_URL in repository variables (or start your SUT above) to run E2E tests in CI.

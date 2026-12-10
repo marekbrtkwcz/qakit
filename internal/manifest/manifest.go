@@ -20,13 +20,29 @@ type FileEntry struct {
 	Managed bool   `json:"managed"`
 }
 
+// VerifyGate defines a custom verification command configured in .qakit.json.
+type VerifyGate struct {
+	Name    string   `json:"name"`
+	Command []string `json:"command"`
+}
+
+// VerifyConfig holds repository-level verification gates in .qakit.json.
+// When present with one or more gates, qakit verify runs these gates instead of
+// (or in addition to missing) preset defaults — enabling verify on ai-overlay
+// and custom tech stacks.
+type VerifyConfig struct {
+	Gates []VerifyGate `json:"gates,omitempty"`
+}
+
 // Manifest is stored in .qakit.json at the target repository root.
 type Manifest struct {
 	SchemaVersion int                  `json:"schemaVersion"`
 	QakitVersion  string               `json:"qakitVersion"`
 	Preset        string               `json:"preset"`
+	Overlay       string               `json:"overlay,omitempty"`
 	Modules       []string             `json:"modules,omitempty"`
 	Adapters      []string             `json:"adapters"`
+	Verify        *VerifyConfig        `json:"verify,omitempty"`
 	Files         map[string]FileEntry `json:"files"`
 }
 

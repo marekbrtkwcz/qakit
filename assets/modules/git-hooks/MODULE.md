@@ -1,0 +1,21 @@
+---
+name: git-hooks
+description: Client-agnostic Git hooks (.githooks/pre-commit and .githooks/pre-push) enforcing qakit status, secret hygiene, and qakit verify across all AI clients (agy, claude, codex, copilot, gemini, vibe).
+---
+
+Generates managed Git hook scripts under `.githooks/`:
+
+- `.githooks/pre-commit`: scans staged additions for common live secret patterns
+  (AWS keys, GitHub PATs, private keys) and runs `qakit status --plain` when
+  `qakit` is on `PATH`.
+- `.githooks/pre-push`: runs `qakit verify --plain` (two consecutive green runs
+  of the repository's quality gates) before pushing to a remote.
+
+Enable once per clone with:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Set `QAKIT_GIT_HOOKS=0` to bypass temporarily in an emergency. AI agents must
+never pass `--no-verify` or set `QAKIT_GIT_HOOKS=0`.

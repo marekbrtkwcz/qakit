@@ -8,13 +8,14 @@
 - **3-Layer API Architecture:** `src/api/` (HTTP client + domain services) -> `src/schemas/` (Zod contracts) -> `src/pages/` (Page Objects) -> `tests/` (E2E specs).
 
 ## 2. Verification Commands (Quality Gates)
+- **Lint (Biome):** `npm run lint`
 - **Typecheck:** `npm run typecheck`
 - **Test (single run):** `npx playwright test`
 - **Test (green twice in a row):** `npx playwright test --repeat-each=2 --fail-on-flaky-tests`
 
 ## 3. Environment & Auth Notes
 - Keep credentials in `.env` (gitignored); never commit tokens or storageState files containing live cookies.
-- Prefer API-based login / `storageState` reuse over repeating UI login in every test.
+- Prefer API-based login / `storageState` reuse (`tests/auth.setup.ts` -> `.auth/user.json`) over repeating UI login in every test.
 
 ## 4. Architecture Conventions
 - Verify critical mutations on **both UI and API/backend state**.

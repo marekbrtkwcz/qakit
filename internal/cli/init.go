@@ -16,6 +16,7 @@ import (
 func newInitCmd(opts *globalOptions) *cobra.Command {
 	var (
 		preset      string
+		overlay     string
 		adaptersCSV string
 		modulesCSV  string
 		dir         string
@@ -62,6 +63,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			res, err := engine.Init(engine.InitOptions{
 				Dir:          dir,
 				Preset:       preset,
+				Overlay:      overlay,
 				Modules:      modules,
 				Adapters:     selectedAdapters,
 				DryRun:       dryRun,
@@ -114,6 +116,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&preset, "preset", "", fmt.Sprintf("Preset to install (%s); omit to keep the preset from an existing .qakit.json (default %s)", strings.Join(assets.AvailablePresets(), ", "), "ai-overlay"))
+	cmd.Flags().StringVar(&overlay, "overlay", "", "Optional team overlay directory or Git URL (pass 'none' to clear an existing overlay)")
 	cmd.Flags().StringVar(&adaptersCSV, "adapters", "", fmt.Sprintf("Comma-separated AI client adapters (%s, all); omit to keep adapters from an existing .qakit.json (default all)", strings.Join(adapter.Available(), ", ")))
 	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")

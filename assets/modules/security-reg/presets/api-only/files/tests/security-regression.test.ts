@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, it } from "node:test";
 
 // Env reads use || (not ??): GitHub Actions renders unset repository variables
@@ -19,8 +21,13 @@ const bflaURL = (process.env.QAKIT_SEC_BFLA_URL || "").trim();
 const bflaMethod = (process.env.QAKIT_SEC_BFLA_METHOD || "POST").toUpperCase();
 const maURL = (process.env.QAKIT_SEC_MA_URL || "").trim();
 const maFields: Record<string, unknown> = JSON.parse(
-  process.env.QAKIT_SEC_MA_FIELDS || '{"role":"admin","isAdmin":true}'
+  process.env.QAKIT_SEC_MA_FIELDS || '{"role":"admin","isAdmin":true}',
 );
+const jwtURL = (process.env.QAKIT_SEC_JWT_URL || "").trim();
+const ssrfURL = (process.env.QAKIT_SEC_SSRF_URL || "").trim();
+const ssrfParam = (process.env.QAKIT_SEC_SSRF_PARAM || "url").trim();
+const rateLimitURL = (process.env.QAKIT_SEC_RATELIMIT_URL || "").trim();
+const rateLimitBurst = Number(process.env.QAKIT_SEC_RATELIMIT_BURST || "20");
 const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS || "{}");
 // Probes are authenticated attacks: they need the identity under test
 // (QAKIT_SEC_TOKEN, sent as Bearer) and a control URL that this identity can
@@ -127,6 +134,91 @@ describe("Security regression baseline", { skip: skipWithoutAllowlist }, () => {
   it("responses include baseline security headers", async () => {
     const res = await fetch(target);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  });
+
+  it("CORS does not reflect arbitrary Origin with credentials", async () => {
+    const untrusted = "https://evil.example";
+    const res = await fetch(target, { headers: { origin: untrusted } });
+    const acao = res.headers.get("access-control-allow-origin") || "";
+    const acac = (res.headers.get("access-control-allow-credentials") || "").toLowerCase();
+    assert.ok(
+      !(acac === "true" && (acao === untrusted || acao === "*")),
+      `CORS reflects untrusted origin "${acao}" with Access-Control-Allow-Credentials: true`,
+    );
+  });
+});
+
+// Secret hygiene: deterministic scan ensuring no live keys are committed in tests/.
+describe("Secret hygiene baseline", () => {
+  it("test sources contain no committed live secret patterns", () => {
+    const secretPatterns = [
+      /\bAKIA[0-9A-Z]{16}\b/,
+      /\bghp_[A-Za-z0-9]{36}\b/,
+      /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+    ];
+    const testsDir = path.resolve("tests");
+    if (!fs.existsSync(testsDir)) return;
+    for (const entry of fs.readdirSync(testsDir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
+      const filePath = path.join(entry.parentPath, entry.name);
+      const content = fs.readFileSync(filePath, "utf8");
+      for (const re of secretPatterns) {
+        assert.ok(!re.test(content), `Potential live secret matching ${re} found in ${filePath}`);
+      }
+    }
+  });
+});
+
+// JWT hardening: alg:none / unsigned token must be rejected with 401.
+describe("JWT alg:none baseline", { skip: jwtURL === "" ? "QAKIT_SEC_JWT_URL not set" : false }, () => {
+  beforeEach(() => {
+    assertAllowlistedTarget(jwtURL);
+  });
+
+  it("rejects alg:none unsigned JWT with 401", async () => {
+    const unsigned = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString("base64url")}.${Buffer.from('{"sub":"admin","role":"admin"}').toString("base64url")}.`;
+    const res = await fetch(jwtURL, { headers: { authorization: `Bearer ${unsigned}` } });
+    assert.equal(res.status, 401, `JWT alg:none must return 401, got ${res.status}`);
+  });
+});
+
+// SSRF baseline: cloud metadata / loopback targets must be rejected.
+describe("SSRF baseline", { skip: ssrfURL === "" ? "QAKIT_SEC_SSRF_URL not set" : false }, () => {
+  beforeEach(() => {
+    assertAllowlistedTarget(ssrfURL);
+  });
+
+  it("blocks cloud metadata address", async () => {
+    const res = await fetch(ssrfURL, {
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: JSON.stringify({ [ssrfParam]: "http://169.254.169.254/latest/meta-data/" }),
+    });
+    assert.ok(
+      res.status === 400 || res.status === 403 || res.status === 422,
+      `SSRF: expected 400/403/422 for metadata URL, got ${res.status}`,
+    );
+  });
+});
+
+// Rate Limiting baseline: burst requests must trigger 429 or expose RateLimit headers.
+describe("Rate Limiting baseline", { skip: rateLimitURL === "" ? "QAKIT_SEC_RATELIMIT_URL not set" : false }, () => {
+  beforeEach(() => {
+    assertAllowlistedTarget(rateLimitURL);
+  });
+
+  it("enforces rate limiting under burst traffic", async () => {
+    let saw429 = false;
+    let sawHeader = false;
+    for (let i = 0; i < rateLimitBurst; i++) {
+      const res = await fetch(rateLimitURL, { headers: authHeaders });
+      if (res.status === 429) saw429 = true;
+      if (res.headers.has("ratelimit-limit") || res.headers.has("x-ratelimit-limit") || res.headers.has("retry-after")) {
+        sawHeader = true;
+      }
+      if (saw429) break;
+    }
+    assert.ok(saw429 || sawHeader, `Rate Limiting: no 429 or RateLimit-* header observed across ${rateLimitBurst} requests`);
   });
 });
 

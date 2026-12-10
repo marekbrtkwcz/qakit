@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
+    "openapi:check": "node scripts/openapi-drift.ts",
     "test": "node --test \"tests/**/*.test.ts\""
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.4.12",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"

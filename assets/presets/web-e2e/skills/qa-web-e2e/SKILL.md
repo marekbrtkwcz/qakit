@@ -1,6 +1,6 @@
 ---
 name: qa-web-e2e
-description: Enforce Playwright E2E standards — 3-layer API architecture, Page Objects, Zod schema validation, UI+API state checks, and anti-flakiness bans.
+description: Enforce Playwright E2E standards — 3-layer API architecture, Page Objects, Zod schema validation, storageState auth reuse, console/5xx guards, Biome linting, and anti-flakiness bans.
 ---
 
 # Web E2E Standards (Playwright — Constraints Only)
@@ -8,11 +8,15 @@ description: Enforce Playwright E2E standards — 3-layer API architecture, Page
 ## Architecture
 - **3-Layer API Separation:** Keep HTTP transport (`src/api/httpClient.ts`), domain API calls, and Zod response contracts (`src/schemas/`) decoupled from `tests/`.
 - **Page Objects (`src/pages/`):** Encapsulate locators and user flows; never put `expect()` assertions on business rules inside low-level locator getters.
+- **Auth State Reuse (`storageState`):** Authenticate once via API in `tests/auth.setup.ts` and reuse `.auth/user.json` across specs — never repeat UI login in every test (reserve UI login strictly for dedicated login tests).
+- **Zero Console & 5xx Background Noise:** Import `test` from `src/fixtures/test.ts` so uncaught `pageerror` exceptions and unexpected HTTP `5xx` responses fail the test automatically.
 - **UI + API Verification:** For state-mutating flows (create/update/delete), assert both the visible UI outcome and the persisted API state.
 - **Contract Validation:** Validate API payloads used for setup or verification against Zod schemas (`schema.parse(...)`).
+- **Failure Diagnostics & Linting:** Keep `trace: "retain-on-failure"`, `screenshot: "only-on-failure"`, and `video: "retain-on-failure"` in `playwright.config.ts`, and pass `npm run lint` (Biome) + `npm run typecheck`.
 
 ## Non-Negotiable Bans
 - **Zero `waitForTimeout`:** Never use arbitrary sleeps (`page.waitForTimeout`, `setTimeout`). Use web-first assertions (`expect(locator).toBeVisible()`) or explicit network/state waits.
+- **No Unstubbed 3rd-Party Calls:** Never let tests call external 3rd-party APIs (payments, analytics, maps, email) live — intercept them deterministically with `page.route(...)` or recorded HARs.
 - **Lifecycle Cleanup Only:** Use Playwright fixtures or `test.afterEach` for teardown — never ad-hoc `try/finally` inside test bodies.
 - **Resilient Locators:** Prefer `getByRole`, `getByLabel`, `getByTestId`; forbid brittle CSS chains and XPath.
-- **Test Isolation:** Every test must create its own data and pass in any execution order, including `--repeat-each=2`.
+- **Test Isolation:** Every test must create its own data and pass in any execution order, including `--repeat-each=2 --fail-on-flaky-tests`.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.4.12",
+  "qakitVersion": "0.5.0",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -10,6 +10,27 @@
     "gemini",
     "vibe"
   ],
+  "verify": {
+    "gates": [
+      {
+        "name": "vet",
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ]
+      },
+      {
+        "name": "tests",
+        "command": [
+          "go",
+          "test",
+          "-count=1",
+          "./..."
+        ]
+      }
+    ]
+  },
   "files": {
     ".agents/skills/qa-planner/SKILL.md": {
       "sha256": "4356dd233efa6836a6f582bdb96d30027106452c896ea19e8f9065144d40b648",

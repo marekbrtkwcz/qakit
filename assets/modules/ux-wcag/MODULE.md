@@ -1,6 +1,6 @@
 ---
 name: ux-wcag
-description: Deterministic WCAG 2.1 AA checks (axe-core, keyboard navigation, reduced motion) plus a heuristic UX auditor role.
+description: Deterministic WCAG 2.2 AA checks (axe-core, keyboard navigation, 320px reflow, forced-colors, reduced motion) plus a heuristic UX auditor role.
 presets: ai-overlay, web-e2e
 ---
 

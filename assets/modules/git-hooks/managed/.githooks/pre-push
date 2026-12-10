@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# qakit managed Git pre-push hook (client-agnostic: works for agy, claude,
+# codex, copilot, gemini, vibe, and humans).
+# Enable once per clone: git config core.hooksPath .githooks
+# Emergency human bypass: QAKIT_GIT_HOOKS=0 git push ...
+set -u
+
+if [ "${QAKIT_GIT_HOOKS:-1}" = "0" ]; then
+  echo "qakit pre-push skipped (QAKIT_GIT_HOOKS=0)" >&2
+  exit 0
+fi
+
+if [ ! -f ".qakit.json" ]; then
+  exit 0
+fi
+
+if ! command -v qakit >/dev/null 2>&1; then
+  echo "qakit pre-push: 'qakit' binary not found in PATH — skipping verify gate." >&2
+  exit 0
+fi
+
+echo "qakit pre-push: running quality gates (green twice)..." >&2
+qakit verify --plain

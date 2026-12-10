@@ -207,4 +207,64 @@ func TestDefaultPresetGates(t *testing.T) {
 	if strings.Join(goTests.Command, " ") != strings.Join(want, " ") {
 		t.Fatalf("go-api test gate = %v, want %v", goTests.Command, want)
 	}
+	// TypeScript presets include the Biome lint gate ahead of typecheck.
+	for _, preset := range []string{"api-only", "web-e2e", "perf-k6"} {
+		gates := defaultPresetGates(preset)
+		if gates[0].Name != "lint" || strings.Join(gates[0].Command, " ") != "npm run lint" {
+			t.Fatalf("%s first gate = %+v, want Biome lint gate", preset, gates[0])
+		}
+	}
+}
+
+func TestResolvePresetGatesIncludesGolangCILintWhenConfigured(t *testing.T) {
+	origLookPath := lookPath
+	t.Cleanup(func() { lookPath = origLookPath })
+
+	dir := t.TempDir()
+	lookPath = func(file string) (string, error) { return "/usr/bin/" + file, nil }
+
+	// Without .golangci.yml, golangci-lint is not added.
+	if gates := resolvePresetGates("go-api", dir); len(gates) != 2 {
+		t.Fatalf("expected 2 gates without .golangci.yml, got %+v", gates)
+	}
+
+	// With .golangci.yml and binary present, lint gate is appended.
+	if err := os.WriteFile(dir+"/.golangci.yml", []byte("version: \"2\"\n"), 0o644); err != nil {
+		t.Fatalf("write .golangci.yml: %v", err)
+	}
+	gates := resolvePresetGates("go-api", dir)
+	if len(gates) != 3 || gates[2].Name != "lint" {
+		t.Fatalf("expected 3 gates with golangci-lint appended, got %+v", gates)
+	}
+}
+
+func TestVerifyUsesManifestCustomGatesOnAIOverlay(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{
+				{
+					Name:    "custom-check",
+					Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+				},
+			},
+		},
+		Files: map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	t.Setenv("QAKIT_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_VERIFY_HELPER", "pass")
+
+	res, err := Verify(VerifyOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if !res.Passed || res.Rounds != 2 || len(res.Gates) != 2 || res.Gates[0].Gate != "custom-check" {
+		t.Fatalf("expected custom manifest gates to run twice and pass on ai-overlay, got %+v", res)
+	}
 }
