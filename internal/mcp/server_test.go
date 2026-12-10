@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -173,6 +174,40 @@ func TestMCPToolsCallLifecycle(t *testing.T) {
 	statusBytes, _ := json.Marshal(responses[3].Result)
 	if !strings.Contains(string(statusBytes), `\"modified\": 0`) || !strings.Contains(string(statusBytes), `\"missing\": 0`) {
 		t.Fatalf("expected clean status from qakit_status tool, got: %s", string(statusBytes))
+	}
+}
+
+func TestMCPRejectsUnknownToolArguments(t *testing.T) {
+	dir := t.TempDir()
+
+	mkCall := func(id int, name string, rawArgs string) string {
+		return `{"jsonrpc":"2.0","id":` + strconv.Itoa(id) + `,"method":"tools/call","params":{"name":"` + name + `","arguments":` + rawArgs + `}}`
+	}
+
+	responses := sendRequests(t,
+		// Wrong field name (dryRun instead of dry_run) must be rejected, not silently ignored.
+		mkCall(1, "qakit_init", `{"dir":"`+filepath.ToSlash(dir)+`","preset":"ai-overlay","dryRun":true}`),
+		// Unknown field on a read-only tool must also be rejected.
+		mkCall(2, "qakit_status", `{"dir":"`+filepath.ToSlash(dir)+`","verbose":true}`),
+		// Unknown field on tools/call params itself must be rejected.
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qakit_status","arguments":{"dir":"`+filepath.ToSlash(dir)+`"},"extra":true}}`,
+	)
+
+	if len(responses) != 3 {
+		t.Fatalf("expected 3 responses, got %d", len(responses))
+	}
+	for i, r := range responses {
+		if r.Error == nil || r.Error.Code != mcp.ErrCodeInvalidParams {
+			t.Fatalf("call %d: expected invalid params error, got %+v", i+1, r.Error)
+		}
+		if !strings.Contains(r.Error.Message, "dryRun") && !strings.Contains(r.Error.Message, "verbose") && !strings.Contains(r.Error.Message, "extra") {
+			t.Fatalf("call %d: expected unknown-field error naming the bad field, got: %s", i+1, r.Error.Message)
+		}
+	}
+
+	// No files may be written when arguments were rejected.
+	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected no AGENTS.md after rejected init, stat err: %v", err)
 	}
 }
 

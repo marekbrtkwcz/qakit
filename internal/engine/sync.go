@@ -20,7 +20,7 @@ type SyncResult struct {
 	Preset    string       `json:"preset"`
 	Modules   []string     `json:"modules,omitempty"`
 	Adapters  []string     `json:"adapters"`
-	DryRun    bool         `json:"dryRun"`
+	DryRun    bool         `json:"dry_run"`
 	Conflicts int          `json:"conflicts"`
 	Warnings  []string     `json:"warnings,omitempty"`
 	Files     []FileResult `json:"files"`

@@ -36,5 +36,5 @@ jobs:
         if: ${{ vars.BASE_URL != '' }}
         env:
           BASE_URL: ${{ vars.BASE_URL }}
-          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.BASE_URL }}
-        run: npx playwright test --repeat-each=2
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST }}
+        run: npx playwright test --repeat-each=2 --fail-on-flaky-tests

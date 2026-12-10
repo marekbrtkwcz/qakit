@@ -227,12 +227,12 @@ func runWithRequired(names []string, required map[string]bool, goos string, look
 	catalog := map[string]ToolSpec{}
 	defaults := DefaultTools()
 	knownNames := make([]string, 0, len(defaults))
-	for _, t := range defaults {
-		if required[t.Name] {
-			t.Optional = false
+	for i := range defaults {
+		if required[defaults[i].Name] {
+			defaults[i].Optional = false
 		}
-		catalog[t.Name] = t
-		knownNames = append(knownNames, t.Name)
+		catalog[defaults[i].Name] = defaults[i]
+		knownNames = append(knownNames, defaults[i].Name)
 	}
 
 	var specs []ToolSpec

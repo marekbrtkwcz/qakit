@@ -50,7 +50,7 @@ type InitResult struct {
 	Preset    string       `json:"preset"`
 	Modules   []string     `json:"modules,omitempty"`
 	Adapters  []string     `json:"adapters"`
-	DryRun    bool         `json:"dryRun"`
+	DryRun    bool         `json:"dry_run"`
 	Conflicts int          `json:"conflicts"`
 	Warnings  []string     `json:"warnings,omitempty"`
 	Files     []FileResult `json:"files"`
@@ -58,7 +58,8 @@ type InitResult struct {
 
 // Init renders the selected preset, modules, and adapters, writes files (unless DryRun),
 // and records SHA-256 digests in .qakit.json. Re-running init on an initialized repository
-// preserves attached modules and cleans up files orphaned by adapter/preset changes.
+// preserves attached modules, inherits preset and adapters from the existing .qakit.json
+// when they are not explicitly requested, and cleans up files orphaned by adapter/preset changes.
 func Init(opts InitOptions) (InitResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
@@ -69,6 +70,25 @@ func Init(opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 
+	// Unspecified preset/adapters inherit from an existing manifest so re-init
+	// never silently switches a repository to a different preset or adapter set.
+	preset := opts.Preset
+	if preset == "" {
+		if prev != nil && prev.Preset != "" {
+			preset = prev.Preset
+		} else {
+			preset = "ai-overlay"
+		}
+	}
+	adapters := opts.Adapters
+	if len(adapters) == 0 {
+		if prev != nil && len(prev.Adapters) > 0 {
+			adapters = prev.Adapters
+		} else {
+			adapters = []string{"all"}
+		}
+	}
+
 	modules := opts.Modules
 	if modules == nil && prev != nil {
 		modules = prev.Modules
@@ -76,9 +96,9 @@ func Init(opts InitOptions) (InitResult, error) {
 
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
-		Preset:       opts.Preset,
+		Preset:       preset,
 		Modules:      modules,
-		Adapters:     opts.Adapters,
+		Adapters:     adapters,
 		DryRun:       opts.DryRun,
 		Force:        opts.Force,
 		GoModule:     opts.GoModule,
@@ -91,7 +111,7 @@ func Init(opts InitOptions) (InitResult, error) {
 
 	return InitResult{
 		Dir:       opts.Dir,
-		Preset:    opts.Preset,
+		Preset:    preset,
 		Modules:   out.Modules,
 		Adapters:  out.Adapters,
 		DryRun:    opts.DryRun,

@@ -28,7 +28,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		Use:   "init",
 		Short: "Initialize QA skills, agent roles, and AI client adapters in a repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			selectedAdapters := strings.Split(adaptersCSV, ",")
+			selectedAdapters := splitCSVFlag(adaptersCSV)
 			var modules []string // nil = inherit modules from an existing .qakit.json
 
 			if shouldUseInitTUI(cmd, opts.json) {
@@ -112,8 +112,8 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&preset, "preset", "ai-overlay", fmt.Sprintf("Preset to install (%s)", strings.Join(assets.AvailablePresets(), ", ")))
-	cmd.Flags().StringVar(&adaptersCSV, "adapters", "all", fmt.Sprintf("Comma-separated AI client adapters (%s, all)", strings.Join(adapter.Available(), ", ")))
+	cmd.Flags().StringVar(&preset, "preset", "", fmt.Sprintf("Preset to install (%s); omit to keep the preset from an existing .qakit.json (default %s)", strings.Join(assets.AvailablePresets(), ", "), "ai-overlay"))
+	cmd.Flags().StringVar(&adaptersCSV, "adapters", "", fmt.Sprintf("Comma-separated AI client adapters (%s, all); omit to keep adapters from an existing .qakit.json (default all)", strings.Join(adapter.Available(), ", ")))
 	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")
 	cmd.Flags().StringVar(&goModule, "go-module", "", "Optional Go module path for go-api scaffolds (defaults to example.com/<dir-name>)")
@@ -121,4 +121,20 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
 
 	return cmd
+}
+
+// splitCSVFlag splits a comma-separated flag value, trimming whitespace.
+// It returns nil for an empty value so the engine can inherit from an existing .qakit.json.
+func splitCSVFlag(csv string) []string {
+	if csv == "" {
+		return nil
+	}
+	parts := strings.Split(csv, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

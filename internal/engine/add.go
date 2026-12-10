@@ -25,7 +25,7 @@ type AddResult struct {
 	Modules      []string     `json:"modules"`
 	AddedModules []string     `json:"addedModules"`
 	Adapters     []string     `json:"adapters"`
-	DryRun       bool         `json:"dryRun"`
+	DryRun       bool         `json:"dry_run"`
 	Conflicts    int          `json:"conflicts"`
 	Warnings     []string     `json:"warnings,omitempty"`
 	Files        []FileResult `json:"files"`

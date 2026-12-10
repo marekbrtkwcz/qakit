@@ -121,10 +121,15 @@ jobs:
               const base = `http://127.0.0.1:${port}`;
               const ok = await run("npm", ["test"], { API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base }, false);
               const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871", QAKIT_SEC_ALLOWLIST: "http://127.0.0.1:3987" }, true);
+              const skipped = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871" }, true);
               srv.close();
               if (ok.code !== 0) process.exit(ok.code || 1);
               if (blocked.code === 0 || !blocked.out.includes("KILL SWITCH")) {
                 console.error("Expected kill switch to block prefix-bypass origin, got:", blocked.out);
+                process.exit(1);
+              }
+              if (skipped.code !== 0 || !skipped.out.includes("Security regression tests skipped")) {
+                console.error("Expected security suite to skip without explicit allowlist, got:", skipped.out);
                 process.exit(1);
               }
             });
@@ -152,6 +157,15 @@ jobs:
           set -e
           if [ "$CODE" -eq 0 ] || ! echo "$OUT" | grep -q "KILL SWITCH"; then
             echo "Expected go-api security kill switch to block prefix-bypass origin, got:"
+            echo "$OUT"
+            exit 1
+          fi
+          set +e
+          OUT="$(cd "$TMPDIR" && API_BASE_URL="http://127.0.0.1:39871" go test -v -run TestSecurityRegressionBaseline ./internal/api 2>&1)"
+          CODE=$?
+          set -e
+          if [ "$CODE" -ne 0 ] || ! echo "$OUT" | grep -q "Security regression tests skipped"; then
+            echo "Expected go-api security suite to skip without explicit allowlist, got:"
             echo "$OUT"
             exit 1
           fi
