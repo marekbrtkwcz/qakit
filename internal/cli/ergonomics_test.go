@@ -274,7 +274,8 @@ func TestCLIVerify(t *testing.T) {
 		t.Fatalf("init failed: %v", err)
 	}
 
-	// ai-overlay has no code gates: exit 0 with a note, JSON parses.
+	// ai-overlay has no code gates: exit 0, but the JSON must say
+	// passed=false with a note (an agent must not read it as a success).
 	out, _, err := runCLI("verify", "--dir", dir, "--json")
 	if err != nil {
 		t.Fatalf("verify on ai-overlay should exit 0, got: %v", err)
@@ -283,8 +284,8 @@ func TestCLIVerify(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("unmarshal verify JSON: %v\nraw:\n%s", err, out)
 	}
-	if !res.Passed || res.Note == "" || res.Rounds != 0 {
-		t.Fatalf("unexpected verify result: %+v", res)
+	if res.Passed || res.Note == "" || res.Rounds != 0 {
+		t.Fatalf("expected passed=false with note for no-gates preset, got: %+v", res)
 	}
 
 	// Plain mode must not claim "all gates green" when nothing ran.

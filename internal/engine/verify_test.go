@@ -129,8 +129,8 @@ func TestVerifyWithoutGatesReportsNote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
-	if !res.Passed || len(res.Gates) != 0 || res.Rounds != 0 || res.Note == "" || !strings.Contains(res.Note, "ai-overlay") {
-		t.Fatalf("expected a no-gates note with zero rounds for ai-overlay, got %+v", res)
+	if res.Passed || len(res.Gates) != 0 || res.Rounds != 0 || res.Note == "" || !strings.Contains(res.Note, "ai-overlay") {
+		t.Fatalf("expected passed=false with a no-gates note and zero rounds for ai-overlay, got %+v", res)
 	}
 }
 

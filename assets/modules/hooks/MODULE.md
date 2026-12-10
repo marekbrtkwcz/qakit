@@ -6,12 +6,18 @@ description: Claude Code hooks enforcing deterministic QA gates — a PreToolUse
 Generates `.claude/settings.json` (only when the file does not exist yet; merge the
 `hooks` block manually if it does) plus managed scripts under `.claude/hooks/`:
 
-- `block-heavy-k6.sh` (PreToolUse; matcher `Bash|PowerShell|mcp__k6__.*`): blocks
-  `k6` invocations with heavy profiles (`PROFILE=load|stress|spike|soak` in any
-  casing or quoting, including JSON `"profile": "load"` from k6 MCP tools),
-  explicit `--vus` above 10, or `--duration` above 10 minutes. The only
-  override is `QAKIT_HEAVY_OK=1` in the user's environment — setting it inside
-  the command is itself blocked, so an agent cannot self-authorize.
+- `block-heavy-k6.sh` (PreToolUse; matcher `Bash|PowerShell|mcp__k6__.*`): an
+  allowlist, not a blocklist — only the `tool_input.command` field is inspected,
+  and only smoke runs pass: `npm run smoke` or `k6 run [-e PROFILE=smoke]
+  <script>` with no extra flags, env assignments, or stages (a bare
+  `k6 run <script>` is fine: `k6/profiles.ts` defaults to smoke and blocks
+  heavier profiles itself). Any other `npm run <script>` is checked against
+  `package.json` and blocked if the script invokes k6. k6 MCP tool calls (no
+  command field) are blocked for agents. The only override is
+  `QAKIT_HEAVY_OK=1` in the user's environment — setting it inside the command
+  is itself blocked, so an agent cannot self-authorize. Because only the
+  command field is read, a cwd named `k6-lab` or `docker run grafana/k6 ...`
+  neither triggers nor bypasses the hook.
 - `qa-gates.sh` (Stop): runs the active preset's gates (typecheck + tests for
   Node presets, `go vet` + `go test -count=1` for `go-api`) and blocks Claude
   from finishing when they fail. Set `QAKIT_HOOK_GATES=0` to disable temporarily.

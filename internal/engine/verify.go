@@ -118,8 +118,12 @@ func Verify(opts VerifyOptions) (VerifyResult, error) {
 		Passed:  true,
 	}
 	if len(gates) == 0 {
-		// No gates means nothing was verified — the result must not read as a
-		// green run. Rounds is zeroed so CLI/MCP output cannot claim "green 2x".
+		// No gates means nothing was verified. Passed stays false so JSON
+		// consumers (MCP agents) cannot read it as a success; the CLI still
+		// exits 0 for this case (nothing failed — nothing ran) but prints an
+		// explicit "nothing was verified" line. Rounds is zeroed so the
+		// output cannot claim "green 2x".
+		res.Passed = false
 		res.Rounds = 0
 		res.Note = fmt.Sprintf("no verification gates configured for preset %q; attach a domain preset to get typecheck/test gates", prev.Preset)
 		return res, nil
