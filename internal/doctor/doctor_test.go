@@ -86,3 +86,45 @@ func TestRunForDirPromotesPresetAndModuleRequiredTools(t *testing.T) {
 		t.Errorf("expected golangci-lint to remain optional")
 	}
 }
+
+// Regression: doctor without an explicit --check list must still promote the
+// preset/module-required runtimes from optional to required.
+func TestRunForDirPromotesRequiredToolsWithoutExplicitNames(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.4.1",
+		Preset:        "perf-k6",
+		Modules:       []string{"mcp-config"},
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+
+	lookup := func(bin string) (string, error) {
+		return "", errors.New("missing")
+	}
+
+	results, _, err := doctor.RunForDir(nil, dir, "linux", lookup)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+
+	byName := map[string]doctor.CheckResult{}
+	for _, r := range results {
+		byName[r.Tool.Name] = r
+	}
+	if byName["node"].Tool.Optional {
+		t.Errorf("expected node to be required for perf-k6 preset")
+	}
+	if byName["k6"].Tool.Optional {
+		t.Errorf("expected k6 to be required for perf-k6 preset")
+	}
+	if byName["mcp"].Tool.Optional {
+		t.Errorf("expected mcp to be required when mcp-config module is attached")
+	}
+	if !byName["golangci-lint"].Tool.Optional {
+		t.Errorf("expected golangci-lint to remain optional")
+	}
+}

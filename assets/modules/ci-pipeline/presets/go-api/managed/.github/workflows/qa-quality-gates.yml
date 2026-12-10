@@ -26,5 +26,5 @@ jobs:
       - name: Go tests (green twice in a row with -race)
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
-          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.API_BASE_URL }}
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST }}
         run: go test -race -count=2 -v ./...

@@ -44,7 +44,8 @@ func (s *Server) listTools() []Tool {
 			Description: "Check local runtimes and AI CLI binaries without modifying the system (auto-detects preset requirements from .qakit.json when dir is provided).",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
-				"type": "object",
+				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{
 						"type":        "string",
@@ -63,8 +64,9 @@ func (s *Server) listTools() []Tool {
 			Description: "List available qakit presets, attachable modules (with compatibility), and AI client adapters.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties":           map[string]any{},
 			},
 		},
 		{
@@ -72,7 +74,8 @@ func (s *Server) listTools() []Tool {
 			Description: "Report drift against .qakit.json without modifying files (ok, modified, outdated, missing, orphaned).",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
-				"type": "object",
+				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 				},
@@ -83,7 +86,8 @@ func (s *Server) listTools() []Tool {
 			Description: "Show unified diffs for drifted managed files without modifying disk.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
-				"type": "object",
+				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 				},
@@ -94,18 +98,19 @@ func (s *Server) listTools() []Tool {
 			Description: "Initialize QA skills, agent roles, domain presets, and AI client adapters in a repository (supports dry_run).",
 			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
-				"type": "object",
+				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"preset": map[string]any{
 						"type":        "string",
 						"enum":        presets,
-						"description": fmt.Sprintf("Preset name (%s).", strings.Join(presets, ", ")),
+						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json (default ai-overlay).", strings.Join(presets, ", ")),
 					},
 					"adapters": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
-						"description": fmt.Sprintf("AI client adapters (%s, or ['all']).", strings.Join(adapters, ", ")),
+						"description": fmt.Sprintf("AI client adapters (%s, or ['all']). Omit to keep adapters from an existing .qakit.json (default ['all']).", strings.Join(adapters, ", ")),
 					},
 					"modules": map[string]any{
 						"type":        "array",
@@ -126,7 +131,8 @@ func (s *Server) listTools() []Tool {
 			Description: "Safely update managed qakit files using .qakit.json SHA-256 digests and prune unmodified orphans.",
 			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
-				"type": "object",
+				"additionalProperties": false,
+				"type":                 "object",
 				"properties": map[string]any{
 					"dir":     map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"dry_run": map[string]any{"type": "boolean", "description": "Preview sync actions without writing to disk."},
@@ -139,8 +145,9 @@ func (s *Server) listTools() []Tool {
 			Description: "Attach one or more optional QA modules to an existing repository (.qakit.json).",
 			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
-				"type":     "object",
-				"required": []string{"modules"},
+				"additionalProperties": false,
+				"type":                 "object",
+				"required":             []string{"modules"},
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"modules": map[string]any{
@@ -158,8 +165,9 @@ func (s *Server) listTools() []Tool {
 			Description: "Detach one or more QA modules from an existing repository and remove unmodified managed files.",
 			Annotations: mutatingAnnotations(false),
 			InputSchema: map[string]any{
-				"type":     "object",
-				"required": []string{"modules"},
+				"additionalProperties": false,
+				"type":                 "object",
+				"required":             []string{"modules"},
 				"properties": map[string]any{
 					"dir":     map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"modules": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Modules to detach."},
@@ -178,7 +186,9 @@ type callToolParams struct {
 
 func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError) {
 	var params callToolParams
-	if err := json.Unmarshal(rawParams, &params); err != nil {
+	dec := json.NewDecoder(strings.NewReader(string(rawParams)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&params); err != nil {
 		return CallToolResult{}, &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("invalid params: %v", err)}
 	}
 
@@ -259,12 +269,8 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		if args.Preset == "" {
-			args.Preset = "ai-overlay"
-		}
-		if len(args.Adapters) == 0 {
-			args.Adapters = []string{"all"}
-		}
+		// Empty preset/adapters inherit from an existing .qakit.json (or default
+		// to ai-overlay/all for a fresh repository) inside engine.Init.
 		res, err := engine.Init(engine.InitOptions{
 			Dir:          args.Dir,
 			Preset:       args.Preset,
@@ -353,8 +359,10 @@ func unmarshalOptionalArgs(raw json.RawMessage, dst any) *RPCError {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
-	if err := json.Unmarshal(raw, dst); err != nil {
-		return &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("invalid tool arguments: %v", err)}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("invalid tool arguments: %v (check the tool's input schema for exact field names)", err)}
 	}
 	return nil
 }

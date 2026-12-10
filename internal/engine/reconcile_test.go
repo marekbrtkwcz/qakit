@@ -194,6 +194,51 @@ func TestReinitPreservesModulesUnlessExplicitlyReplaced(t *testing.T) {
 	}
 }
 
+// Re-running init without an explicit preset or adapters must inherit them from
+// the existing .qakit.json instead of silently switching to the defaults.
+func TestReinitWithoutPresetOrAdaptersInheritsFromManifest(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "web-e2e", Adapters: []string{"agy"}}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agents", "skills", "qa-web-e2e", "SKILL.md")); err != nil {
+		t.Fatalf("expected web-e2e skill after init: %v", err)
+	}
+
+	res, err := engine.Init(engine.InitOptions{Dir: dir, Adapters: nil})
+	if err != nil {
+		t.Fatalf("re-Init failed: %v", err)
+	}
+	if res.Preset != "web-e2e" {
+		t.Fatalf("expected preset inherited from manifest, got %q", res.Preset)
+	}
+	if len(res.Adapters) != 1 || res.Adapters[0] != "agy" {
+		t.Fatalf("expected adapters inherited from manifest, got %v", res.Adapters)
+	}
+
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatalf("load manifest: %v", err)
+	}
+	if m.Preset != "web-e2e" {
+		t.Fatalf("expected manifest preset web-e2e, got %q", m.Preset)
+	}
+	if len(m.Adapters) != 1 || m.Adapters[0] != "agy" {
+		t.Fatalf("expected manifest adapters [agy], got %v", m.Adapters)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agents", "skills", "qa-web-e2e", "SKILL.md")); err != nil {
+		t.Fatalf("expected web-e2e skill to survive re-init: %v", err)
+	}
+
+	st, err := engine.Status(engine.StatusOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if st.Orphaned != 0 || st.Missing != 0 {
+		t.Fatalf("expected no drift after inherited re-init, got %+v", st)
+	}
+}
+
 func TestModulePresetCompatibility(t *testing.T) {
 	dir := t.TempDir()
 	_, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "perf-k6", Adapters: []string{"agy"}, Modules: []string{"ux-wcag"}})

@@ -17,6 +17,8 @@ jobs:
         with:
           go-version: stable
       - name: Install qakit
-        run: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
+        # Pinned so a new qakit release changing embedded assets never breaks this
+        # workflow. Override the version via the QAKIT_VERSION repository variable.
+        run: go install github.com/marekbrtkwcz/qakit/cmd/qakit@${{ vars.QAKIT_VERSION || 'v0.4.1' }}
       - name: Verify qakit manifest status
         run: qakit status --plain

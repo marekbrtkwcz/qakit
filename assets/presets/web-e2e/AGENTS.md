@@ -10,7 +10,7 @@
 ## 2. Verification Commands (Quality Gates)
 - **Typecheck:** `npm run typecheck`
 - **Test (single run):** `npx playwright test`
-- **Test (green twice in a row):** `npx playwright test --repeat-each=2`
+- **Test (green twice in a row):** `npx playwright test --repeat-each=2 --fail-on-flaky-tests`
 
 ## 3. Environment & Auth Notes
 - Keep credentials in `.env` (gitignored); never commit tokens or storageState files containing live cookies.

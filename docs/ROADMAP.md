@@ -141,6 +141,16 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
+### Patch `v0.4.2` — Hardening bezpieczeństwa i determinizmu ✅ *(zrealizowane)*
+* [x] **MCP odrzuca nieznane argumenty:** `DisallowUnknownFields` w `tools/call` i argumentach tooli + `additionalProperties: false` w schematach inputu (literówka `dryRun` zamiast `dry_run` nie zapisuje już plików na dysk). Ujednolicona nazwa `dry_run` w wynikach JSON engine (wcześniej input `dry_run`, output `dryRun`).
+* [x] **Kill switch `security-reg` nie autozezwala celu w CI:** usunięty fallback `QAKIT_SEC_ALLOWLIST: ${{ vars... || vars.BASE_URL }}` z workflowów `ci-pipeline` (wycofanie z v0.3.3 — jawna lista jest obowiązkowa). Bez jawnej listy suity security omijają cel inny niż lokalny default (skip + warning zamiast uruchomienia), a z jawną listą niezgodny origin to twardy `KILL SWITCH` (api-only, web-e2e, go-api).
+* [x] **Ponowny `init` dziedziczy preset i adaptery z `.qakit.json`:** brak jawnych `--preset` / `--adapters` (CLI, TUI i MCP `qakit_init`) nie przełącza już repo na `ai-overlay`/`all` i nie usuwa plików presetu.
+* [x] **`doctor` bez `--check` wymaga narzędzi presetu:** naprawiona mutacja kopii elementu pętli w `runWithRequired` — promocja `optional → required` działa też przy domyślnej liście narzędzi.
+* [x] **`ci-pipeline` przypina wersję qakita:** `go install ...@${{ vars.QAKIT_VERSION || 'v0.4.1' }}` zamiast `@latest` — nowe wydanie nie zaświeca CI użytkowników.
+* [x] **Playwright bez retry w CI:** `retries: 0` + `--fail-on-flaky-tests` w workflowie i presetowym `AGENTS.md` — flaky test nie przejdzie bramki „green twice" przez ponowienie.
+
+---
+
 ### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
 * [ ] **Nowe kartridże domenowe:** ~~Web API w Go (`go-api` ✅ v0.4)~~, Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
 * [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).

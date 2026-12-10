@@ -118,3 +118,32 @@ func TestCLIListRemoveDiffAndJSON(t *testing.T) {
 		t.Fatalf("expected 0 conflicts after sync --force, got %d", syncRes.Conflicts)
 	}
 }
+
+// Regression: re-running `qakit init --adapters claude` in a web-e2e repository
+// (no --preset) must inherit the preset from .qakit.json instead of silently
+// switching to ai-overlay and deleting the web-e2e skill.
+func TestCLIReinitInheritsPresetFromManifest(t *testing.T) {
+	dir := t.TempDir()
+
+	if _, _, err := runCLI("init", "--preset", "web-e2e", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
+		t.Fatalf("init web-e2e failed: %v", err)
+	}
+
+	initOut, _, err := runCLI("init", "--adapters", "claude", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("re-init without --preset failed: %v", err)
+	}
+	var res engine.InitResult
+	if err := json.Unmarshal([]byte(initOut), &res); err != nil {
+		t.Fatalf("unmarshal init JSON: %v\nraw:\n%s", err, initOut)
+	}
+	if res.Preset != "web-e2e" {
+		t.Fatalf("expected preset inherited from manifest, got %q", res.Preset)
+	}
+	if len(res.Adapters) != 1 || res.Adapters[0] != "claude" {
+		t.Fatalf("expected explicitly requested adapters [claude], got %v", res.Adapters)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "qa-web-e2e", "SKILL.md")); err != nil {
+		t.Fatalf("expected web-e2e skill under the requested claude adapter: %v", err)
+	}
+}
