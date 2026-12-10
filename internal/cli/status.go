@@ -53,6 +53,10 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "\nSummary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
 				res.OK, res.Modified, res.Outdated, res.Missing, res.Orphaned)
 
+			for _, w := range res.Warnings {
+				fmt.Fprintf(out, "%s%s\n", headerPrefix("⚠️", plain), w)
+			}
+
 			if res.HasDrift() {
 				return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
 					res.Modified, res.Outdated, res.Missing, res.Orphaned)

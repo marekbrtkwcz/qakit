@@ -33,6 +33,7 @@ type reconcileOutput struct {
 	Modules   []string
 	Files     []FileResult
 	Conflicts int
+	Warnings  []string
 }
 
 type pendingWrite struct {
@@ -76,6 +77,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		writes    []pendingWrite
 		removals  []string
 		conflicts int
+		warnings  []string
 	)
 
 	for _, relPath := range paths {
@@ -104,6 +106,9 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		case !pf.Managed:
 			// Repository-owned files (AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are never overwritten.
 			action, recorded = ActionSkipUnmanaged, contentHash(disk)
+			if w := overlayReferenceWarning(relPath, disk); w != "" {
+				warnings = append(warnings, w)
+			}
 		case tracked && contentHash(disk) == prevEntry.SHA256:
 			// Disk matches what qakit last wrote: safe clean update.
 			action, recorded = ActionUpdate, plannedHash
@@ -198,7 +203,24 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		Modules:   modules,
 		Files:     results,
 		Conflicts: conflicts,
+		Warnings:  warnings,
 	}, nil
+}
+
+// overlayReferenceWarning warns when a repository-owned CLAUDE.md or GEMINI.md
+// exists without referencing AGENTS.md, without reporting false drift or overwriting it.
+func overlayReferenceWarning(relPath string, disk []byte) string {
+	switch relPath {
+	case "CLAUDE.md":
+		if !bytes.Contains(disk, []byte("AGENTS.md")) {
+			return "CLAUDE.md exists without referencing AGENTS.md; add '@AGENTS.md' so Claude Code loads project rules"
+		}
+	case "GEMINI.md":
+		if !bytes.Contains(disk, []byte("AGENTS.md")) {
+			return "GEMINI.md exists without referencing AGENTS.md; add '@./AGENTS.md' so Gemini CLI loads project rules"
+		}
+	}
+	return ""
 }
 
 // normalizeEOL converts CRLF to LF so Git autocrlf checkouts on Windows never register as drift.

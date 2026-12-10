@@ -26,6 +26,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       # Configure BASE_URL in repository variables (or start your SUT above) to run E2E tests in CI.
+      - name: Warn if BASE_URL is not configured
+        if: ${{ vars.BASE_URL == '' }}
+        run: echo "::warning::BASE_URL repository variable is not set — skipping Playwright E2E tests. Set it in Settings → Variables → Actions."
       - name: Install Playwright Chromium
         if: ${{ vars.BASE_URL != '' }}
         run: npx playwright install --with-deps chromium
@@ -33,4 +36,5 @@ jobs:
         if: ${{ vars.BASE_URL != '' }}
         env:
           BASE_URL: ${{ vars.BASE_URL }}
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.BASE_URL }}
         run: npx playwright test --repeat-each=2

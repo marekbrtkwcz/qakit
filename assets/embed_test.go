@@ -96,6 +96,22 @@ func TestLoadBundleCorePresetAndModuleLayers(t *testing.T) {
 			t.Errorf("expected agent role %q in bundle", role)
 		}
 	}
+	for _, a := range bundle.Agents {
+		meta, _ := parseFrontmatter(string(a.RawContent))
+		switch a.Name {
+		case "qa-planner":
+			if meta["tools"] != "Read, Grep, Glob" {
+				t.Errorf("expected qa-planner tools='Read, Grep, Glob', got %q", meta["tools"])
+			}
+		case "qa-review", "qa-ux-auditor":
+			if meta["disallowedTools"] != "Edit, Write" {
+				t.Errorf("expected %s disallowedTools='Edit, Write', got %q", a.Name, meta["disallowedTools"])
+			}
+			if meta["tools"] != "" {
+				t.Errorf("expected %s not to restrict tools allowlist, got %q", a.Name, meta["tools"])
+			}
+		}
+	}
 
 	fileByPath := map[string]TemplateFile{}
 	for _, f := range bundle.Files {

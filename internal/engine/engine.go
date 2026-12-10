@@ -51,6 +51,7 @@ type InitResult struct {
 	Adapters  []string     `json:"adapters"`
 	DryRun    bool         `json:"dryRun"`
 	Conflicts int          `json:"conflicts"`
+	Warnings  []string     `json:"warnings,omitempty"`
 	Files     []FileResult `json:"files"`
 }
 
@@ -93,6 +94,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		Adapters:  out.Adapters,
 		DryRun:    opts.DryRun,
 		Conflicts: out.Conflicts,
+		Warnings:  out.Warnings,
 		Files:     out.Files,
 	}, nil
 }

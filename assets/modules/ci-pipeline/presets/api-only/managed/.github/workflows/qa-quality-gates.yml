@@ -26,8 +26,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       # Configure API_BASE_URL in repository variables (or start your SUT above) to run API tests in CI.
+      - name: Warn if API_BASE_URL is not configured
+        if: ${{ vars.API_BASE_URL == '' }}
+        run: echo "::warning::API_BASE_URL repository variable is not set — skipping API tests. Set it in Settings → Variables → Actions."
       - name: API tests (green twice in a row)
         if: ${{ vars.API_BASE_URL != '' }}
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.API_BASE_URL }}
         run: npm test && npm test

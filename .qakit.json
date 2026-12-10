@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.3.1",
+  "qakitVersion": "0.3.3-0.20261210010841-980a24967d73+dirty",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -27,7 +27,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "f1053915490a28a9236da0703b2ad259d5fbe88fcb6b61a039d320bef57f1fb9",
+      "sha256": "724cc0bc373c3aa040c73d0a2a44d4fd8475822dc2ddad53cb189c563586b76c",
       "managed": true
     },
     ".claude/agents/qa-writer.md": {

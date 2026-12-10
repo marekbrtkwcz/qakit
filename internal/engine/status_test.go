@@ -3,6 +3,7 @@ package engine_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine"
@@ -156,5 +157,67 @@ func TestStatusErrorsWithoutManifest(t *testing.T) {
 
 	if _, err := engine.Status(engine.StatusOptions{Dir: dir}); err == nil {
 		t.Fatalf("expected error when .qakit.json is missing")
+	}
+}
+
+func TestWarningsForCustomClaudeAndGeminiWithoutAgentsRef(t *testing.T) {
+	dir := t.TempDir()
+
+	customClaude := []byte("# Custom Claude instructions\n")
+	customGemini := []byte("# Custom Gemini instructions\n")
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), customClaude, 0o644); err != nil {
+		t.Fatalf("seed CLAUDE.md: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "GEMINI.md"), customGemini, 0o644); err != nil {
+		t.Fatalf("seed GEMINI.md: %v", err)
+	}
+
+	initRes, err := engine.Init(engine.InitOptions{
+		Dir:      dir,
+		Preset:   "ai-overlay",
+		Adapters: []string{"claude", "gemini"},
+	})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if len(initRes.Warnings) != 2 {
+		t.Fatalf("expected 2 warnings from Init, got %v", initRes.Warnings)
+	}
+	if !strings.Contains(initRes.Warnings[0], "CLAUDE.md") || !strings.Contains(initRes.Warnings[1], "GEMINI.md") {
+		t.Fatalf("unexpected Init warnings: %v", initRes.Warnings)
+	}
+
+	// Custom files must never be overwritten.
+	gotClaude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
+	if string(gotClaude) != string(customClaude) {
+		t.Fatalf("CLAUDE.md was overwritten: %q", string(gotClaude))
+	}
+
+	// Status must report warnings without false drift.
+	statusRes, err := engine.Status(engine.StatusOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if statusRes.HasDrift() {
+		t.Fatalf("expected no drift for custom CLAUDE.md/GEMINI.md, got modified=%d outdated=%d missing=%d",
+			statusRes.Modified, statusRes.Outdated, statusRes.Missing)
+	}
+	if len(statusRes.Warnings) != 2 {
+		t.Fatalf("expected 2 warnings from Status, got %v", statusRes.Warnings)
+	}
+
+	// Once files reference AGENTS.md, warnings disappear.
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("@AGENTS.md\n# Custom\n"), 0o644); err != nil {
+		t.Fatalf("update CLAUDE.md: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "GEMINI.md"), []byte("@./AGENTS.md\n# Custom\n"), 0o644); err != nil {
+		t.Fatalf("update GEMINI.md: %v", err)
+	}
+	cleanStatus, err := engine.Status(engine.StatusOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if len(cleanStatus.Warnings) != 0 {
+		t.Fatalf("expected 0 warnings once AGENTS.md is referenced, got %v", cleanStatus.Warnings)
 	}
 }
