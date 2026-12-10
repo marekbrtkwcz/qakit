@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
@@ -17,38 +19,78 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 		return "", errors.New("not found")
 	}
 
-	// 1. Found but older than the required 23.6 -> VersionOK=false with an upgrade hint.
+	writeManifest := func(t *testing.T, preset string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := manifest.Save(dir, manifest.Manifest{
+			SchemaVersion: manifest.SchemaVersion,
+			Preset:        preset,
+			Adapters:      []string{"agy"},
+			Files:         map[string]manifest.FileEntry{},
+		}); err != nil {
+			t.Fatalf("save manifest: %v", err)
+		}
+		return dir
+	}
+
+	// 1. Found but older than the catalog floor (18) -> VersionOK=false with an upgrade hint.
 	probeVersion = func(binary, flag string) string {
 		if binary != "node" || flag != "--version" {
 			t.Fatalf("unexpected probe call: %s %s", binary, flag)
 		}
-		return "22.1.0"
+		return "17.1.0"
 	}
 	res, err := Run([]string{"node"}, "linux", lookup)
 	if err != nil {
 		t.Fatalf("Run(node) failed: %v", err)
 	}
-	if len(res) != 1 || !res[0].Found || res[0].VersionOK || res[0].Version != "22.1.0" {
+	if len(res) != 1 || !res[0].Found || res[0].VersionOK || res[0].Version != "17.1.0" {
 		t.Fatalf("expected old node to be found but not OK, got %+v", res[0])
 	}
-	if !strings.Contains(res[0].InstallHint, "23.6+") {
-		t.Fatalf("expected upgrade hint mentioning 23.6+, got %q", res[0].InstallHint)
+	if !strings.Contains(res[0].InstallHint, "18+") {
+		t.Fatalf("expected upgrade hint mentioning 18+, got %q", res[0].InstallHint)
 	}
 	if res[0].Satisfied() {
 		t.Fatal("old node must not satisfy required checks")
 	}
 
-	// 2. New enough -> VersionOK=true.
-	probeVersion = func(string, string) string { return "24.5.0" }
+	// 2. New enough for the catalog floor -> VersionOK=true.
+	probeVersion = func(string, string) string { return "22.1.0" }
 	res, err = Run([]string{"node"}, "linux", lookup)
 	if err != nil {
 		t.Fatalf("Run(node) failed: %v", err)
 	}
-	if len(res) != 1 || !res[0].Found || !res[0].VersionOK || res[0].Version != "24.5.0" {
-		t.Fatalf("expected current node to be OK, got %+v", res[0])
+	if len(res) != 1 || !res[0].Found || !res[0].VersionOK || res[0].Version != "22.1.0" {
+		t.Fatalf("expected node 22 to be OK without a preset manifest, got %+v", res[0])
 	}
 
-	// 3. Probe failure (empty version) -> VersionOK stays true, version empty.
+	// 3. api-only requires 23.6+ (native TypeScript test files): 22.1 must fail.
+	apiDir := writeManifest(t, "api-only")
+	res, _, err = RunForDir([]string{"node"}, apiDir, "linux", lookup)
+	if err != nil {
+		t.Fatalf("RunForDir(node, api-only) failed: %v", err)
+	}
+	if len(res) != 1 || !res[0].Found || res[0].VersionOK {
+		t.Fatalf("expected api-only to reject node 22.1, got %+v", res[0])
+	}
+	if !strings.Contains(res[0].InstallHint, "23.6+") {
+		t.Fatalf("expected api-only upgrade hint mentioning 23.6+, got %q", res[0].InstallHint)
+	}
+	if res[0].Tool.Optional {
+		t.Fatal("node must be required for api-only")
+	}
+
+	// 4. web-e2e and perf-k6 stay on the 18 floor: 22.1 is fine.
+	webDir := writeManifest(t, "web-e2e")
+	res, _, err = RunForDir([]string{"node"}, webDir, "linux", lookup)
+	if err != nil {
+		t.Fatalf("RunForDir(node, web-e2e) failed: %v", err)
+	}
+	if len(res) != 1 || !res[0].VersionOK || res[0].Tool.MinVersion != "18" {
+		t.Fatalf("expected web-e2e to accept node 22.1 with the 18 floor, got %+v", res[0])
+	}
+
+	// 5. Probe failure (empty version) -> VersionOK stays true, version empty.
 	probeVersion = func(string, string) string { return "" }
 	res, err = Run([]string{"node"}, "linux", lookup)
 	if err != nil {

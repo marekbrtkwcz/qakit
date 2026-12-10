@@ -43,14 +43,15 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 	}
 
 	out, err := reconcile(reconcileInput{
-		Dir:          opts.Dir,
-		Preset:       prev.Preset,
-		Modules:      prev.Modules,
-		Adapters:     prev.Adapters,
-		DryRun:       opts.DryRun,
-		Force:        opts.Force,
-		QakitVersion: opts.QakitVersion,
-		Prev:         &prev,
+		Dir:               opts.Dir,
+		Preset:            prev.Preset,
+		Modules:           prev.Modules,
+		Adapters:          prev.Adapters,
+		DryRun:            opts.DryRun,
+		Force:             opts.Force,
+		QakitVersion:      opts.QakitVersion,
+		Prev:              &prev,
+		QuietStarterDrift: true, // sync must not re-warn about ordinary edits to starter files
 	})
 	if err != nil {
 		return SyncResult{}, err

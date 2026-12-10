@@ -11,9 +11,10 @@ flowchart LR
     V04["v0.4.0–0.4.3 ✅<br/>go-api + Copilot<br/>hardening MCP/init/doctor"]
     V044["v0.4.4 ✅<br/>batch JSON-RPC, wersje w doctorze,<br/>podpisy + arm64, dedup refactor"]
     V045["v0.4.5 ✅<br/>moduł hooks, qakit verify,<br/>sondy BOLA/BFLA/MA"]
+    V048["v0.4.6–0.4.8 ✅<br/>uczciwe bramki, poprawki MCP,<br/>weryfikowalne sondy bezpieczeństwa"]
     V05["v0.5+<br/>Nowe kartridże<br/>+ overlaye zespołowe"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V05
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05
 ```
 
 ---
@@ -180,6 +181,13 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`qakit verify`:** dwie tury bramek presetu („green twice") z raportem per bramka i per tura (`--json`/`--plain`), dedykowany kod wyjścia `4`; narzędzie dostępne też w MCP jako `qakit_verify`.
 * [x] **Pełniejszy `security-reg`:** sondy BOLA, BFLA i Mass Assignment sterowane zmiennymi środowiskowymi (`QAKIT_SEC_BOLA_URL`, `QAKIT_SEC_BFLA_URL`/`_METHOD`, `QAKIT_SEC_MA_URL`/`_FIELDS`; skip, gdy nieustawione), wszystkie pod kill switchem `QAKIT_SEC_ALLOWLIST`; szablony node:test, Playwright i Go przepisane.
 * [x] **Dogfooding:** moduły zwalidowane na żywo na prawdziwych scaffoldach — api-only: `qakit verify` 4/4 bramki zielone, sondy BOLA/BFLA/MA przeszły na żywym serwerze; perf-k6: kill switch zablokował profil `load` w prawdziwym k6, hooki przepuściły `smoke` i npm. Walidacja w sesji prawdziwego agenta na zewnętrznym repo pozostaje punktem otwartym.
+
+---
+
+### Patche `v0.4.6–v0.4.8` — Szczelności protokołu, uczciwe bramki i weryfikowalne sondy ✅ *(zrealizowane)*
+* [x] **v0.4.6:** MCP przyjmuje rezerwowane `_meta` (progressToken, Claude Code), schemat `qakit_verify` deklaruje `type: object`; naprawione joby CI (fixture `.cjs`, `govulncheck@v1.9.0`); `ci-pipeline` przypina wersję qakit z manifestu `.qakit.json` (nadpisanie `vars.QAKIT_VERSION`), a wydania są otagowane, więc pin wskazuje realne wydanie.
+* [x] **v0.4.7:** `qakit verify` uczciwy — brak bramek to nie „zielono” (`rounds=0`), `go test -count=1` (bez cache), timeout bramki (`QAKIT_VERIFY_TIMEOUT`); hook Stop respektuje `stop_hook_active` i pomija bramki przy niezmienionym worktree; kill switch k6 łapie wielkość liter/cudzysłowy/JSON, `--vus`/`--duration` i samodzielne `QAKIT_HEAVY_OK`; BOLA/BFLA asertują dokładnie 403/404 z wymaganym tokenem i próbą kontrolną (`QAKIT_SEC_TOKEN`, `QAKIT_SEC_CONTROL_URL`).
+* [x] **v0.4.8:** kody wyjścia — `sync --json` i `init` zwracają 3 przy konfliktach (zgodnie z `exit.go`); `sync` nie ostrzega ponownie o zwykłych edycjach plików startowych (init/add zachowuje podpowiedź scalenia); batch MCP z jednym żądaniem zwraca tablicę (JSON-RPC 2.0); w vibe role read-only nie dostają `bash` (brak narzędzia tylko-do-odczytu → rezygnacja z wyszukiwania zamiast utraty gwarancji); doctor wymaga Node 23.6+ tylko od `api-only` (pozostałe presety Node: 18+); `QAKIT_SEC_HEADERS` w Go parsowany jako JSON (wartości z przecinkami nietknięte).
 
 ---
 

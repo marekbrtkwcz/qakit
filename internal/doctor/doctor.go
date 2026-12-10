@@ -94,9 +94,11 @@ func DefaultTools() []ToolSpec {
 			Binary:   "node",
 			Category: "runtime",
 			Optional: true,
-			// Node 23.6+ runs native TypeScript test files (node --test *.ts) without flags.
+			// Node 18 is the floor for the Node presets (Playwright, tsc, k6
+			// tooling). The api-only preset raises this to 23.6, which runs
+			// native TypeScript test files (node --test *.ts) without flags.
 			VersionCommand: "--version",
-			MinVersion:     "23.6",
+			MinVersion:     "18",
 			InstallHint: map[string]string{
 				"windows": "winget install --id OpenJS.NodeJS.LTS -e",
 				"darwin":  "brew install node",
@@ -206,7 +208,7 @@ func ToolNames() []string {
 
 // Run checks the requested tool names (or all defaults if names is empty).
 func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) {
-	return runWithRequired(names, nil, goos, lookup)
+	return runWithRequired(names, nil, nil, goos, lookup)
 }
 
 // RunForDir checks tools and, when dir contains a .qakit.json manifest, promotes
@@ -214,25 +216,32 @@ func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) 
 func RunForDir(names []string, dir, goos string, lookup LookupFunc) ([]CheckResult, *manifest.Manifest, error) {
 	var loaded *manifest.Manifest
 	var required map[string]bool
+	var minOverrides map[string]string
 	if strings.TrimSpace(dir) != "" {
 		m, err := manifest.Load(dir)
 		if err == nil {
 			loaded = &m
-			required = requiredToolsForManifest(m)
+			required, minOverrides = requiredToolsForManifest(m)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nil, nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
 		}
 	}
-	results, err := runWithRequired(names, required, goos, lookup)
+	results, err := runWithRequired(names, required, minOverrides, goos, lookup)
 	return results, loaded, err
 }
 
-func requiredToolsForManifest(m manifest.Manifest) map[string]bool {
+func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]string) {
 	req := map[string]bool{"git": true}
+	var minOverrides map[string]string
 	switch strings.ToLower(strings.TrimSpace(m.Preset)) {
 	case "go-api":
 		req["go"] = true
-	case "web-e2e", "api-only":
+	case "api-only":
+		req["node"] = true
+		// Only api-only runs native TypeScript test files (node --test *.ts),
+		// which needs Node 23.6+. The other Node presets stay on the 18 floor.
+		minOverrides = map[string]string{"node": "23.6"}
+	case "web-e2e":
 		req["node"] = true
 	case "perf-k6":
 		req["k6"] = true
@@ -243,10 +252,10 @@ func requiredToolsForManifest(m manifest.Manifest) map[string]bool {
 			req["mcp"] = true
 		}
 	}
-	return req
+	return req, minOverrides
 }
 
-func runWithRequired(names []string, required map[string]bool, goos string, lookup LookupFunc) ([]CheckResult, error) {
+func runWithRequired(names []string, required map[string]bool, minOverrides map[string]string, goos string, lookup LookupFunc) ([]CheckResult, error) {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
@@ -260,6 +269,10 @@ func runWithRequired(names []string, required map[string]bool, goos string, look
 	for i := range defaults {
 		if required[defaults[i].Name] {
 			defaults[i].Optional = false
+			// A preset can raise a tool's minimum version above the catalog default.
+			if min, ok := minOverrides[defaults[i].Name]; ok {
+				defaults[i].MinVersion = min
+			}
 		}
 		catalog[defaults[i].Name] = defaults[i]
 		knownNames = append(knownNames, defaults[i].Name)
@@ -305,7 +318,7 @@ func runWithRequired(names []string, required map[string]bool, goos string, look
 				probedVersion = v
 				if spec.MinVersion != "" && !version.AtLeast(v, spec.MinVersion) {
 					versionOK = false
-					hint = fmt.Sprintf("%s found as %s but %s+ is required (e.g. for native TypeScript test files); upgrade it", spec.Binary, v, spec.MinVersion)
+					hint = fmt.Sprintf("%s found as %s but %s+ is required; upgrade it", spec.Binary, v, spec.MinVersion)
 				}
 			}
 		}

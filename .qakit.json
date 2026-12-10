@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.4.7",
+  "qakitVersion": "0.4.8",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -80,7 +80,7 @@
       "managed": false
     },
     ".vibe/agents/qa-planner.toml": {
-      "sha256": "9ce7e8ad6ab3f7cc9b633b7e5560d7e5713793cb10eb65a910b5fd4ba06485a5",
+      "sha256": "f4469668c74fedb7fc218d1393bb24d3329b8ae4387f6bf942fa12ec1b1368cb",
       "managed": true
     },
     ".vibe/agents/qa-refactor.toml": {

@@ -6,6 +6,28 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.8] — exit codes, batch shape, read-only vibe roles, and honest doctor
+
+### Fixed
+- Exit codes: `sync --json` and both modes of `init` now exit `3` when managed
+  files were skipped due to conflicts, matching the documented contract (plain
+  `sync` already did).
+- `sync` no longer re-warns about ordinary user edits to starter files
+  (e.g. `package.json`) on every run — that warning is now scoped to `init`
+  and `add`, where it is a merge hint; `sync`/`remove` stay quiet.
+- MCP: a batch containing a single request now answers with a one-element
+  array, as JSON-RPC 2.0 requires (previously a bare object).
+- vibe adapter: read-only roles (e.g. qa-planner) no longer receive `bash` —
+  Vibe has no read-only search tool, so mapping Grep/Glob to bash would let a
+  "read-only" role modify files. Read-only roles keep `read_file` only;
+  roles that already have Bash keep shell search.
+- doctor: the Node 23.6+ minimum (native TypeScript test files) is now
+  required only by the `api-only` preset; `web-e2e` and `perf-k6` require the
+  Node 18 floor instead of failing on perfectly usable 18–23.5 installs.
+- security-reg (Go): `QAKIT_SEC_HEADERS` is parsed as real JSON instead of
+  being split on commas, so header values containing commas (cookies, dates)
+  are no longer truncated.
+
 ## [0.4.7] — honest gates, hook loop prevention, and verifiable security probes
 
 ### Fixed
