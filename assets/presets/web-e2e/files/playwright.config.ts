@@ -2,7 +2,10 @@ import fs from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 const authFile = ".auth/user.json";
-const hasAuthState = fs.existsSync(authFile);
+const willCreateAuthState = Boolean(
+  process.env.AUTH_API_URL && process.env.AUTH_USER_EMAIL && process.env.AUTH_USER_PASSWORD,
+);
+const useAuthState = fs.existsSync(authFile) || willCreateAuthState;
 
 export default defineConfig({
   testDir: "./tests",
@@ -28,7 +31,7 @@ export default defineConfig({
       dependencies: ["setup"],
       use: {
         ...devices["Desktop Chrome"],
-        ...(hasAuthState ? { storageState: authFile } : {}),
+        ...(useAuthState ? { storageState: authFile } : {}),
       },
     },
   ],
