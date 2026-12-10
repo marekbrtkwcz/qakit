@@ -11,6 +11,10 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `perf-k6` | Grafana k6 + TypeScript + Biome scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, `setup`/`teardown`, `handleSummary` baseline check, and `qa-perf-k6` skill. |
 | `api-only` | Lightweight Node.js + TypeScript + Zod + Biome API & contract testing scaffold (RFC 7807 errors, OpenAPI drift check, `qa-api-testing` skill). |
 | `go-api` | Go Web API + `net/http/httptest` contract testing scaffold (`qa-go-api` skill, strict JSON decoding, `t.Context()`, fuzz + benchmark targets, `go vet` + `golangci-lint` + `go test -race -count=2` gates). |
+| `vitest` | Vitest + TypeScript + Biome unit & integration testing scaffold (`qa-vitest` skill, deterministic isolation, `test.each` boundary starter). |
+| `pact` | Consumer-Driven Contract Testing scaffold with Pact V3 + Vitest (`qa-pact` skill, consumer contract test + `PROVIDER_BASE_URL` provider verifier). |
+| `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, gated Tier-2 calibrated rubric contract). |
+| `qa-tooling` | Internal QA CLI & test-harness scaffold (`qa-qa-tooling` skill, pure Zod-validated core, flag-first `--json` CLI testable in-process with explicit exit codes). |
 
 ## 🧩 Attachable Modules (`qakit add`)
 

@@ -260,7 +260,7 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 		// Only api-only runs native TypeScript test files (node --test *.ts),
 		// which needs Node 23.6+. The other Node presets stay on the 18 floor.
 		minOverrides = map[string]string{"node": "23.6"}
-	case "web-e2e":
+	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling":
 		req["node"] = true
 	case "perf-k6":
 		req["k6"] = true

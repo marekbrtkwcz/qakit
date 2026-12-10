@@ -196,7 +196,7 @@ func TestDefaultPresetGates(t *testing.T) {
 	if gates := defaultPresetGates("ai-overlay"); gates != nil {
 		t.Fatalf("ai-overlay must have no gates, got %+v", gates)
 	}
-	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "go-api"} {
+	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "go-api", "vitest", "pact", "llm-evals", "qa-tooling"} {
 		if gates := defaultPresetGates(preset); len(gates) == 0 {
 			t.Fatalf("preset %s must define gates", preset)
 		}
@@ -208,7 +208,7 @@ func TestDefaultPresetGates(t *testing.T) {
 		t.Fatalf("go-api test gate = %v, want %v", goTests.Command, want)
 	}
 	// TypeScript presets include the Biome lint gate ahead of typecheck.
-	for _, preset := range []string{"api-only", "web-e2e", "perf-k6"} {
+	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "vitest", "pact", "llm-evals", "qa-tooling"} {
 		gates := defaultPresetGates(preset)
 		if gates[0].Name != "lint" || strings.Join(gates[0].Command, " ") != "npm run lint" {
 			t.Fatalf("%s first gate = %+v, want Biome lint gate", preset, gates[0])
