@@ -1,11 +1,18 @@
 package doctor
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
+
+// probeMCP executes a lightweight MCP stdio handshake against the resolved qakit binary.
+// Overridable in tests for deterministic unit testing.
+var probeMCP = defaultProbeMCP
 
 // ToolSpec defines a binary to check and OS-specific install hints.
 type ToolSpec struct {
@@ -127,6 +134,17 @@ func DefaultTools() []ToolSpec {
 				"linux":   "npm install -g @openai/codex",
 			},
 		},
+		{
+			Name:     "mcp",
+			Binary:   "qakit",
+			Category: "mcp",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest (ensure qakit is in PATH for .mcp.json)",
+				"darwin":  "go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest (ensure qakit is in PATH for .mcp.json)",
+				"linux":   "go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest (ensure qakit is in PATH for .mcp.json)",
+			},
+		},
 	}
 }
 
@@ -141,8 +159,10 @@ func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) 
 
 	catalog := map[string]ToolSpec{}
 	defaults := DefaultTools()
+	knownNames := make([]string, 0, len(defaults))
 	for _, t := range defaults {
 		catalog[t.Name] = t
+		knownNames = append(knownNames, t.Name)
 	}
 
 	var specs []ToolSpec
@@ -156,7 +176,7 @@ func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) 
 			}
 			spec, ok := catalog[name]
 			if !ok {
-				return nil, fmt.Errorf("unknown tool %q (known: git, go, node, k6, agy, claude, gemini, vibe, codex)", name)
+				return nil, fmt.Errorf("unknown tool %q (known: %s)", name, strings.Join(knownNames, ", "))
 			}
 			specs = append(specs, spec)
 		}
@@ -169,12 +189,48 @@ func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) 
 		if hint == "" {
 			hint = spec.InstallHint["linux"]
 		}
+		found := err == nil
+		if found && spec.Name == "mcp" {
+			if probeErr := probeMCP(resolved); probeErr != nil {
+				found = false
+				hint = fmt.Sprintf("MCP stdio self-test failed (%v); reinstall or check %s in PATH", probeErr, resolved)
+			} else {
+				resolved += " (mcp stdio ok)"
+			}
+		}
 		results = append(results, CheckResult{
 			Tool:         spec,
-			Found:        err == nil,
+			Found:        found,
 			ResolvedPath: resolved,
 			InstallHint:  hint,
 		})
 	}
 	return results, nil
+}
+
+func defaultProbeMCP(binPath string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, binPath, "mcp")
+	cmd.Stdin = strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"qakit-doctor","version":"1.0"}}}` + "\n" +
+			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n",
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg != "" {
+			return fmt.Errorf("%w: %s", err, msg)
+		}
+		return err
+	}
+	out := stdout.String()
+	if !strings.Contains(out, `"name":"qakit"`) || !strings.Contains(out, `"qakit_status"`) {
+		return fmt.Errorf("unexpected MCP response")
+	}
+	return nil
 }

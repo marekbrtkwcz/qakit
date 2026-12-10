@@ -71,6 +71,14 @@ jobs:
       - name: Build qakit
         run: go build -trimpath -o ./qakit ./cmd/qakit
 
+      - name: Verify ai-overlay + mcp-config + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset ai-overlay --adapters all --dir "$TMPDIR" --plain
+          ./qakit add mcp-config ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
+
       - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline + mcp-config
         run: |
           TMPDIR="$(mktemp -d)"
