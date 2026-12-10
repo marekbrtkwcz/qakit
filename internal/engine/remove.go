@@ -76,14 +76,15 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 	}
 
 	out, err := reconcile(reconcileInput{
-		Dir:          opts.Dir,
-		Preset:       prev.Preset,
-		Modules:      remaining,
-		Adapters:     prev.Adapters,
-		DryRun:       opts.DryRun,
-		Force:        opts.Force,
-		QakitVersion: opts.QakitVersion,
-		Prev:         &prev,
+		Dir:               opts.Dir,
+		Preset:            prev.Preset,
+		Modules:           remaining,
+		Adapters:          prev.Adapters,
+		DryRun:            opts.DryRun,
+		Force:             opts.Force,
+		QakitVersion:      opts.QakitVersion,
+		Prev:              &prev,
+		QuietStarterDrift: true, // maintenance operation: do not re-warn about starter-file edits
 	})
 	if err != nil {
 		return RemoveResult{}, err

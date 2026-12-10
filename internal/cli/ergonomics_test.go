@@ -184,6 +184,30 @@ func TestCLIExitCodes(t *testing.T) {
 		t.Fatalf("expected conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
 	}
 
+	// Sync --json with conflicts must exit 3 too, not 0 behind a green JSON blob.
+	if err := os.WriteFile(filepath.Join(dir, ".agents", "skills", "qa-quality-gates", "SKILL.md"), []byte("# edited again\n"), 0o644); err != nil {
+		t.Fatalf("seed drift: %v", err)
+	}
+	_, _, err = runCLI("sync", "--dir", dir, "--json")
+	if err == nil {
+		t.Fatal("expected conflict error from sync --json")
+	}
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+		t.Fatalf("expected sync --json conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
+	}
+
+	// Init with conflicts exits 3 as well (exit.go documents init like sync).
+	if _, _, err = runCLI("init", "--dir", dir, "--plain"); err == nil {
+		t.Fatal("expected conflict error from init")
+	} else if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+		t.Fatalf("expected init conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
+	}
+	if _, _, err = runCLI("init", "--dir", dir, "--json"); err == nil {
+		t.Fatal("expected conflict error from init --json")
+	} else if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+		t.Fatalf("expected init --json conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
+	}
+
 	// Sync --force resolves the conflict and exits 0.
 	if _, _, err := runCLI("sync", "--dir", dir, "--force", "--plain"); err != nil {
 		t.Fatalf("sync --force should exit 0, got: %v", err)

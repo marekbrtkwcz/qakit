@@ -27,6 +27,11 @@ type reconcileInput struct {
 	GoModule     string
 	QakitVersion string
 	Prev         *manifest.Manifest // nil when no .qakit.json exists yet
+	// QuietStarterDrift silences the "starter file differs from the template"
+	// warning. Routine maintenance (sync, remove) must not re-warn about every
+	// ordinary user edit to starter files like package.json — that is noise.
+	// Init and add keep the warning because it tells the user what to merge.
+	QuietStarterDrift bool
 }
 
 // reconcileOutput summarizes the planned (or applied) actions.
@@ -137,7 +142,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		results = append(results, FileResult{Path: e.RelPath, Action: action, Managed: e.Managed})
 	}
 
-	if w := existingStarterWarning(skippedExisting); w != "" {
+	if w := existingStarterWarning(skippedExisting); w != "" && !in.QuietStarterDrift {
 		warnings = append(warnings, w)
 	}
 

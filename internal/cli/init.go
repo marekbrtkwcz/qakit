@@ -75,7 +75,13 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			if opts.json {
-				return writeJSON(out, res)
+				if err := writeJSON(out, res); err != nil {
+					return err
+				}
+				if res.Conflicts > 0 {
+					return exitError(ExitCodeConflicts, fmt.Errorf("init skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
+				}
+				return nil
 			}
 			plain := isPlainMode(opts.plain)
 			mode := "applied"
@@ -99,6 +105,9 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			printWarnings(out, res.Warnings, plain, true)
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest written to .qakit.json\n", headerPrefix("📦", plain))
+			}
+			if res.Conflicts > 0 {
+				return exitError(ExitCodeConflicts, fmt.Errorf("init skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
 			}
 			return nil
 		},

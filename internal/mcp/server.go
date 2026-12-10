@@ -64,12 +64,8 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 			if len(responses) == 0 {
 				continue
 			}
-			if len(responses) == 1 {
-				if err := enc.Encode(responses[0]); err != nil {
-					return err
-				}
-				continue
-			}
+			// JSON-RPC 2.0: the response to a batch must be an array, even
+			// when the batch held a single request.
 			if err := enc.Encode(responses); err != nil {
 				return err
 			}

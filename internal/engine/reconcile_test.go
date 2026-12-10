@@ -465,3 +465,43 @@ func TestExistingUserClaudeAndGeminiFilesArePreservedWithoutDrift(t *testing.T) 
 		t.Fatalf("sync --force must never overwrite user CLAUDE.md or GEMINI.md")
 	}
 }
+
+// Ordinary edits to starter files (e.g. package.json) are expected user work:
+// sync must not re-warn about them on every run, while init still tells the
+// user what to merge from the template.
+func TestSyncDoesNotRewarnAboutStarterDrift(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "api-only", Adapters: []string{"agy"}}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	pkg := filepath.Join(dir, "package.json")
+	if err := os.WriteFile(pkg, []byte("{\n  \"name\": \"edited-by-user\"\n}\n"), 0o644); err != nil {
+		t.Fatalf("edit package.json: %v", err)
+	}
+
+	syncRes, err := engine.Sync(engine.SyncOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	for _, w := range syncRes.Warnings {
+		if strings.Contains(w, "starter file(s) already existed") {
+			t.Fatalf("sync must not re-warn about ordinary starter-file edits, got: %q", w)
+		}
+	}
+
+	// Init keeps the warning: it is the merge hint for the scaffold.
+	initRes, err := engine.Init(engine.InitOptions{Dir: dir, Adapters: []string{"agy"}})
+	if err != nil {
+		t.Fatalf("re-Init failed: %v", err)
+	}
+	found := false
+	for _, w := range initRes.Warnings {
+		if strings.Contains(w, "starter file(s) already existed") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected init to warn about starter drift, got %+v", initRes.Warnings)
+	}
+}

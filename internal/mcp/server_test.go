@@ -323,6 +323,17 @@ func TestMCPJSONRPCBatchSupport(t *testing.T) {
 		}
 	}
 
+	// 2. A single-element batch must still answer with an array (JSON-RPC 2.0).
+	var singleOut bytes.Buffer
+	singleSrv := mcp.NewServer("0.4.4-test")
+	if err := singleSrv.Serve(strings.NewReader(`[{"jsonrpc":"2.0","id":42,"method":"ping"}]`+"\n"), &singleOut); err != nil {
+		t.Fatalf("Serve failed: %v", err)
+	}
+	singleLine := strings.TrimSpace(singleOut.String())
+	if !strings.HasPrefix(singleLine, "[") || !strings.HasSuffix(singleLine, "]") {
+		t.Fatalf("single-element batch must return an array response, got: %s", singleLine)
+	}
+
 	// 2. Notification-only batch -> no response; the next line is the parse error.
 	var parseErrResp mcp.Response
 	if err := json.Unmarshal([]byte(lines[1]), &parseErrResp); err != nil {
