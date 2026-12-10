@@ -239,6 +239,56 @@ func TestReinitWithoutPresetOrAdaptersInheritsFromManifest(t *testing.T) {
 	}
 }
 
+// The +hooks module delivers Claude Code hook scripts (managed) and a starter
+// .claude/settings.json (repository-owned): an existing settings.json without
+// a hooks block must warn instead of being overwritten.
+func TestHooksModuleDeliversScriptsAndWarnsAboutExistingSettings(t *testing.T) {
+	dir := t.TempDir()
+
+	// Init with the module attached: settings.json created, hook scripts managed.
+	initRes, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"claude"}, Modules: []string{"hooks"}})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude", "settings.json")); err != nil {
+		t.Fatalf("expected .claude/settings.json: %v", err)
+	}
+	for _, rel := range []string{
+		".claude/hooks/block-heavy-k6.sh",
+		".claude/hooks/qa-gates.sh",
+	} {
+		if got := actionFor(t, initRes.Files, rel); got != engine.ActionCreate {
+			t.Fatalf("expected %s to be created, got %q", rel, got)
+		}
+	}
+
+	// Pre-existing settings.json without a hooks block: warning, never overwrite.
+	dir2 := t.TempDir()
+	existing := []byte("{\n  \"otherSetting\": true\n}\n")
+	if err := os.MkdirAll(filepath.Join(dir2, ".claude"), 0o755); err != nil {
+		t.Fatalf("mkdir .claude: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir2, ".claude", "settings.json"), existing, 0o644); err != nil {
+		t.Fatalf("seed settings.json: %v", err)
+	}
+	res2, err := engine.Init(engine.InitOptions{Dir: dir2, Preset: "ai-overlay", Adapters: []string{"claude"}, Modules: []string{"hooks"}})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir2, ".claude", "settings.json")); string(got) != string(existing) {
+		t.Fatal("existing settings.json must never be overwritten")
+	}
+	found := false
+	for _, w := range res2.Warnings {
+		if strings.Contains(w, ".claude/settings.json") && strings.Contains(w, "hooks") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected settings.json merge warning, got %+v", res2.Warnings)
+	}
+}
+
 func TestModulePresetCompatibility(t *testing.T) {
 	dir := t.TempDir()
 	_, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "perf-k6", Adapters: []string{"agy"}, Modules: []string{"ux-wcag"}})

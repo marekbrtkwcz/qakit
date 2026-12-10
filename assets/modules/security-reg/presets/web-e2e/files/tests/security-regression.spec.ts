@@ -9,6 +9,17 @@ const allowlist = (allowlistRaw !== "" ? allowlistRaw : "http://localhost:3000")
   .map((s) => s.trim())
   .filter(Boolean);
 
+// Configurable security probes (BOLA/IDOR, BFLA, Mass Assignment). Each probe
+// targets an explicit URL; an unset probe skips instead of guessing app internals.
+const bolaURL = (process.env.QAKIT_SEC_BOLA_URL ?? "").trim();
+const bflaURL = (process.env.QAKIT_SEC_BFLA_URL ?? "").trim();
+const bflaMethod = (process.env.QAKIT_SEC_BFLA_METHOD ?? "POST").toUpperCase();
+const maURL = (process.env.QAKIT_SEC_MA_URL ?? "").trim();
+const maFields: Record<string, unknown> = JSON.parse(
+  process.env.QAKIT_SEC_MA_FIELDS ?? '{"role":"admin","isAdmin":true}'
+);
+const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS ?? "{}");
+
 function parseOrigin(raw: string): string {
   const parsed = new URL(raw);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https://") {
@@ -51,5 +62,58 @@ test.describe("Security regression baseline", () => {
   test("responses include baseline security headers", async ({ request }) => {
     const res = await request.get("/");
     expect(res.headers()["x-content-type-options"]).toBe("nosniff");
+  });
+});
+
+test.describe("BOLA (IDOR) baseline", () => {
+  test.skip(bolaURL === "", "QAKIT_SEC_BOLA_URL is not set");
+
+  test.beforeEach(() => {
+    assertAllowlistedTarget(bolaURL);
+  });
+
+  test("cross-user resource access is denied", async ({ request }) => {
+    const res = await request.get(bolaURL, { headers: secHeaders });
+    expect(res.status()).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe("BFLA baseline", () => {
+  test.skip(bflaURL === "", "QAKIT_SEC_BFLA_URL is not set");
+
+  test.beforeEach(() => {
+    assertAllowlistedTarget(bflaURL);
+  });
+
+  test(`privileged function (${bflaMethod}) is denied`, async ({ request }) => {
+    const res = await request.fetch(bflaURL, {
+      method: bflaMethod,
+      headers: { ...secHeaders, "content-type": "application/json" },
+    });
+    expect(res.status()).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe("Mass Assignment baseline", () => {
+  test.skip(maURL === "", "QAKIT_SEC_MA_URL is not set");
+
+  test.beforeEach(() => {
+    assertAllowlistedTarget(maURL);
+  });
+
+  test("elevated fields are rejected or not reflected", async ({ request }) => {
+    const res = await request.post(maURL, {
+      headers: { ...secHeaders, "content-type": "application/json" },
+      data: maFields,
+    });
+    if (res.status() < 400) {
+      const body = await res.text();
+      for (const [field, value] of Object.entries(maFields)) {
+        const leaked = `"${field}":${JSON.stringify(value)}`;
+        expect(body, `response reflects elevated field ${leaked}; reject or strip it server-side`).not.toContain(
+          leaked
+        );
+      }
+    }
   });
 });

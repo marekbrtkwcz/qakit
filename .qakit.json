@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.4.4",
+  "qakitVersion": "0.4.5",
   "preset": "ai-overlay",
   "adapters": [
     "agy",

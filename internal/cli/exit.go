@@ -9,6 +9,9 @@ const ExitCodeDrift = 2
 // managed files because of local edits or pre-existing foreign files.
 const ExitCodeConflicts = 3
 
+// ExitCodeVerifyFailed is returned when `qakit verify` reports a failing gate.
+const ExitCodeVerifyFailed = 4
+
 // ExitError wraps an error with a dedicated process exit code so CI scripts
 // can distinguish drift (2) and conflicts (3) from runtime errors (1).
 type ExitError struct {

@@ -10,9 +10,10 @@ flowchart LR
     V03["v0.3.0 ✅<br/>qakit mcp (stdio)<br/>Tools / Resources / Prompts"]
     V04["v0.4.0–0.4.3 ✅<br/>go-api + Copilot<br/>hardening MCP/init/doctor"]
     V044["v0.4.4 ✅<br/>batch JSON-RPC, wersje w doctorze,<br/>podpisy + arm64, dedup refactor"]
+    V045["v0.4.5 ✅<br/>moduł hooks, qakit verify,<br/>sondy BOLA/BFLA/MA"]
     V05["v0.5+<br/>Nowe kartridże<br/>+ overlaye zespołowe"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V05
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V05
 ```
 
 ---
@@ -171,6 +172,14 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **CI:** wszystkie akcje przypięte do pełnych SHA (Dependabot aktualizuje), `macos-latest` w matrycy testów, bramka `govulncheck@v1.1.4`, nowe joby `e2e-runtime` (Playwright 2× + `--fail-on-flaky-tests`) i `k6-runtime` (smoke + negatywny test kill switcha).
 * [x] **Release:** cel `linux/arm64`, podpisy Sigstore cosign (keyless) dla `checksums.txt`; szablony `ci-pipeline` też przypięte do SHA i do `v0.4.4`.
 * [x] **Dokumentacja:** `CHANGELOG.md`, aktualny diagram roadmapy, manifest repo z adapterem `copilot` i czystą wersją.
+
+---
+
+### Patch `v0.4.5` — Egzekucja bramek zamiast prośby w prompcie ✅ *(zrealizowane)*
+* [x] **Moduł `hooks`:** bramki jakości przestają zależeć od promptu — hook PreToolUse blokuje ciężkie profile k6 (`load`/`stress`/`spike`/`soak` bez `QAKIT_HEAVY_OK=1`), hook Stop uruchamia bramki presetu (typecheck + testy; wyłączenie `QAKIT_HOOK_GATES=0`). `.claude/settings.json` pozostaje własnością repo (seedowany raz, ostrzeżenie gdy istniejący plik nie ma bloku `hooks`), skrypty w `.claude/hooks/` są zarządzane przez `sync`.
+* [x] **`qakit verify`:** dwie tury bramek presetu („green twice") z raportem per bramka i per tura (`--json`/`--plain`), dedykowany kod wyjścia `4`; narzędzie dostępne też w MCP jako `qakit_verify`.
+* [x] **Pełniejszy `security-reg`:** sondy BOLA, BFLA i Mass Assignment sterowane zmiennymi środowiskowymi (`QAKIT_SEC_BOLA_URL`, `QAKIT_SEC_BFLA_URL`/`_METHOD`, `QAKIT_SEC_MA_URL`/`_FIELDS`; skip, gdy nieustawione), wszystkie pod kill switchem `QAKIT_SEC_ALLOWLIST`; szablony node:test, Playwright i Go przepisane.
+* [x] **Dogfooding:** moduły zwalidowane na żywo na prawdziwych scaffoldach — api-only: `qakit verify` 4/4 bramki zielone, sondy BOLA/BFLA/MA przeszły na żywym serwerze; perf-k6: kill switch zablokował profil `load` w prawdziwym k6, hooki przepuściły `smoke` i npm. Walidacja w sesji prawdziwego agenta na zewnętrznym repo pozostaje punktem otwartym.
 
 ---
 
