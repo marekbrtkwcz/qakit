@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// overlayGitTimeout bounds a single `git clone` of a remote overlay. A var so
-// tests can shrink it to exercise the timeout path without waiting 60s.
-var overlayGitTimeout = 60 * time.Second
+// defaultOverlayGitTimeout bounds a single `git clone` of a remote overlay.
+const defaultOverlayGitTimeout = 60 * time.Second
 
 // isGitOverlaySource reports whether source should be fetched via `git clone`.
 func isGitOverlaySource(source string) bool {
@@ -38,6 +37,10 @@ func splitOverlayRef(source string) (repo, ref string) {
 // resolveOverlayDir resolves a local directory path or shallow-clones a Git
 // overlay repository into a temporary directory. The caller must invoke cleanup.
 func resolveOverlayDir(targetDir, source string) (string, func(), error) {
+	return resolveOverlayDirWithTimeout(targetDir, source, defaultOverlayGitTimeout)
+}
+
+func resolveOverlayDirWithTimeout(targetDir, source string, timeout time.Duration) (string, func(), error) {
 	noop := func() {}
 	source = strings.TrimSpace(source)
 	if source == "" {
@@ -52,7 +55,7 @@ func resolveOverlayDir(targetDir, source string) (string, func(), error) {
 		}
 		cleanup := func() { _ = os.RemoveAll(tmpDir) }
 
-		ctx, cancel := context.WithTimeout(context.Background(), overlayGitTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
 		args := []string{"clone", "--depth", "1", "--quiet"}

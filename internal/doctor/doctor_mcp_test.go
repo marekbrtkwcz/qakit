@@ -7,22 +7,21 @@ import (
 )
 
 func TestRunMCPCheckSuccessFailureAndMissing(t *testing.T) {
-	origProbe := probeMCP
-	t.Cleanup(func() { probeMCP = origProbe })
-
 	// 1. qakit found + MCP handshake succeeds.
-	probeMCP = func(bin string) error {
-		if bin != "/usr/local/bin/qakit" {
-			t.Fatalf("unexpected bin passed to probeMCP: %q", bin)
-		}
-		return nil
+	okProbes := probeFuncs{
+		mcp: func(bin string) error {
+			if bin != "/usr/local/bin/qakit" {
+				t.Fatalf("unexpected bin passed to probeMCP: %q", bin)
+			}
+			return nil
+		},
 	}
-	res, err := Run([]string{"mcp"}, "linux", func(bin string) (string, error) {
+	res, err := runWithRequired([]string{"mcp"}, nil, nil, "linux", func(bin string) (string, error) {
 		if bin == "qakit" {
 			return "/usr/local/bin/qakit", nil
 		}
 		return "", errors.New("not found")
-	})
+	}, okProbes)
 	if err != nil {
 		t.Fatalf("Run(mcp) failed: %v", err)
 	}
@@ -31,10 +30,10 @@ func TestRunMCPCheckSuccessFailureAndMissing(t *testing.T) {
 	}
 
 	// 2. qakit found, but MCP handshake fails -> Found=false with actionable hint.
-	probeMCP = func(string) error { return errors.New("exit status 1") }
-	resFail, err := Run([]string{"mcp"}, "linux", func(string) (string, error) {
+	failProbes := probeFuncs{mcp: func(string) error { return errors.New("exit status 1") }}
+	resFail, err := runWithRequired([]string{"mcp"}, nil, nil, "linux", func(string) (string, error) {
 		return "/usr/local/bin/qakit", nil
-	})
+	}, failProbes)
 	if err != nil {
 		t.Fatalf("Run(mcp) on probe failure returned error: %v", err)
 	}
@@ -43,9 +42,9 @@ func TestRunMCPCheckSuccessFailureAndMissing(t *testing.T) {
 	}
 
 	// 3. qakit missing from PATH -> Found=false (optional) with go install hint.
-	resMissing, err := Run([]string{"mcp"}, "windows", func(string) (string, error) {
+	resMissing, err := runWithRequired([]string{"mcp"}, nil, nil, "windows", func(string) (string, error) {
 		return "", errors.New("not found")
-	})
+	}, failProbes)
 	if err != nil {
 		t.Fatalf("Run(mcp) on missing binary returned error: %v", err)
 	}

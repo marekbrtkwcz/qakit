@@ -9,9 +9,6 @@ import (
 )
 
 func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
-	origProbe := probeVersion
-	t.Cleanup(func() { probeVersion = origProbe })
-
 	lookup := func(bin string) (string, error) {
 		if bin == "node" {
 			return "/usr/local/bin/node", nil
@@ -34,13 +31,15 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 	}
 
 	// 1. Found but older than the catalog floor (18) -> VersionOK=false with an upgrade hint.
-	probeVersion = func(binary, flag string) string {
-		if binary != "node" || flag != "--version" {
-			t.Fatalf("unexpected probe call: %s %s", binary, flag)
-		}
-		return "17.1.0"
+	oldNodeProbes := probeFuncs{
+		version: func(binary, flag string) string {
+			if binary != "node" || flag != "--version" {
+				t.Fatalf("unexpected probe call: %s %s", binary, flag)
+			}
+			return "17.1.0"
+		},
 	}
-	res, err := Run([]string{"node"}, "linux", lookup)
+	res, err := runWithRequired([]string{"node"}, nil, nil, "linux", lookup, oldNodeProbes)
 	if err != nil {
 		t.Fatalf("Run(node) failed: %v", err)
 	}
@@ -55,8 +54,8 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 	}
 
 	// 2. New enough for the catalog floor -> VersionOK=true.
-	probeVersion = func(string, string) string { return "22.1.0" }
-	res, err = Run([]string{"node"}, "linux", lookup)
+	node22Probes := probeFuncs{version: func(string, string) string { return "22.1.0" }}
+	res, err = runWithRequired([]string{"node"}, nil, nil, "linux", lookup, node22Probes)
 	if err != nil {
 		t.Fatalf("Run(node) failed: %v", err)
 	}
@@ -66,7 +65,7 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 
 	// 3. api-only requires 23.6+ (native TypeScript test files): 22.1 must fail.
 	apiDir := writeManifest(t, "api-only")
-	res, _, err = RunForDir([]string{"node"}, apiDir, "linux", lookup)
+	res, _, err = runForDirWithProbes([]string{"node"}, apiDir, "linux", lookup, node22Probes)
 	if err != nil {
 		t.Fatalf("RunForDir(node, api-only) failed: %v", err)
 	}
@@ -82,7 +81,7 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 
 	// 4. web-e2e and perf-k6 stay on the 18 floor: 22.1 is fine.
 	webDir := writeManifest(t, "web-e2e")
-	res, _, err = RunForDir([]string{"node"}, webDir, "linux", lookup)
+	res, _, err = runForDirWithProbes([]string{"node"}, webDir, "linux", lookup, node22Probes)
 	if err != nil {
 		t.Fatalf("RunForDir(node, web-e2e) failed: %v", err)
 	}
@@ -91,8 +90,8 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 	}
 
 	// 5. Probe failure (empty version) -> VersionOK stays true, version empty.
-	probeVersion = func(string, string) string { return "" }
-	res, err = Run([]string{"node"}, "linux", lookup)
+	emptyProbes := probeFuncs{version: func(string, string) string { return "" }}
+	res, err = runWithRequired([]string{"node"}, nil, nil, "linux", lookup, emptyProbes)
 	if err != nil {
 		t.Fatalf("Run(node) failed: %v", err)
 	}

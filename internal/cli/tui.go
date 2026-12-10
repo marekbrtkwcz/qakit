@@ -13,6 +13,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
+	"github.com/marekbrtkwcz/qakit/internal/engine"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -257,57 +258,38 @@ func filterCompatibleModules(preset string, modules []string) []string {
 	return out
 }
 
-func presetLabel(name string) string {
-	switch name {
-	case "ai-overlay":
-		return "ai-overlay — QA skills, 4 roles & AGENTS.md"
-	case "api-only":
-		return "api-only — Node + TS + Zod API tests"
-	case "go-api":
-		return "go-api — Go Web API + httptest contracts"
-	case "perf-k6":
-		return "perf-k6 — Grafana k6 + TS profiles"
-	case "web-e2e":
-		return "web-e2e — Playwright + TS + Zod E2E"
-	default:
+func formatCatalogLabel(name, description string) string {
+	if description == "" || description == name {
 		return name
 	}
+	return name + " — " + description
+}
+
+func presetLabel(name string) string {
+	if catalog, err := engine.List(); err == nil {
+		for _, p := range catalog.Presets {
+			if p.Name == name {
+				return formatCatalogLabel(name, p.Description)
+			}
+		}
+	}
+	return name
 }
 
 func moduleLabel(name string) string {
-	switch name {
-	case "ci-pipeline":
-		return "ci-pipeline — GitHub Actions quality gate"
-	case "git-hooks":
-		return "git-hooks — Client-agnostic Git pre-commit & pre-push hooks"
-	case "hooks":
-		return "hooks — Claude Code PreToolUse & Stop quality gates"
-	case "mcp-config":
-		return "mcp-config — .mcp.json + MCP skill"
-	case "security-reg":
-		return "security-reg — Security regression + kill switch"
-	case "ux-wcag":
-		return "ux-wcag — WCAG 2.2 AA + qa-ux-auditor"
-	default:
-		return name
+	if info, err := assets.LoadModuleInfo(name); err == nil {
+		return formatCatalogLabel(name, info.Description)
 	}
+	return name
 }
 
 func adapterLabel(name string) string {
-	switch name {
-	case "agy":
-		return "agy — Antigravity (.agents/skills/)"
-	case "claude":
-		return "claude — Claude Code (.claude/)"
-	case "codex":
-		return "codex — Codex CLI (.agents/skills/)"
-	case "copilot":
-		return "copilot — GitHub Copilot (.github/agents/)"
-	case "gemini":
-		return "gemini — Gemini CLI (GEMINI.md)"
-	case "vibe":
-		return "vibe — Mistral Vibe (.vibe/)"
-	default:
-		return name
+	if catalog, err := engine.List(); err == nil {
+		for _, a := range catalog.Adapters {
+			if a.Name == name {
+				return formatCatalogLabel(name, a.Description)
+			}
+		}
 	}
+	return name
 }

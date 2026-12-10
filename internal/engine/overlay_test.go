@@ -265,17 +265,13 @@ func TestResolveOverlayDirGitCloneErrorCleansUp(t *testing.T) {
 }
 
 func TestResolveOverlayDirGitCloneTimeout(t *testing.T) {
-	orig := overlayGitTimeout
-	t.Cleanup(func() { overlayGitTimeout = orig })
-	// Deadline already expired before git starts: the clone must fail fast
-	// instead of running to the default 60s.
-	overlayGitTimeout = time.Nanosecond
-
 	_, repoURL := initGitOverlayRepo(t, map[string]string{"README.md": "# overlay\n"})
 
 	before := countOverlayTempDirs(t)
 	start := time.Now()
-	_, _, err := resolveOverlayDir(t.TempDir(), repoURL)
+	// Deadline already expired before git starts: the clone must fail fast
+	// instead of running to the default 60s.
+	_, _, err := resolveOverlayDirWithTimeout(t.TempDir(), repoURL, time.Nanosecond)
 	if err == nil {
 		t.Fatalf("expected timeout error from expired clone deadline")
 	}
