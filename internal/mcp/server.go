@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +11,10 @@ import (
 	"github.com/marekbrtkwcz/qakit/assets"
 )
 
-// Server implements a newline-delimited JSON-RPC 2.0 MCP server over stdio.
+// Server implements a newline-delimited JSON-RPC 2.0 MCP server over stdio. It
+// speaks both protocol eras: the stateless 2026-07-28 revision (_meta carries
+// the version, server/discover advertises capabilities, every result carries
+// resultType) and the legacy initialize handshake of 2025-03-26 and later.
 type Server struct {
 	version string
 
@@ -33,67 +36,7 @@ func NewServer(version string) *Server {
 
 // Serve reads newline-delimited JSON-RPC requests from in and writes responses to out until EOF.
 func (s *Server) Serve(in io.Reader, out io.Writer) error {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	enc := json.NewEncoder(out)
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-
-		// MCP 2025-03-26 requires JSON-RPC batching: a line holding an array of
-		// requests/notifications must be answered with a single batch response
-		// (or none at all when it contains only notifications).
-		if strings.HasPrefix(line, "[") {
-			var batch []Request
-			if err := json.Unmarshal([]byte(line), &batch); err != nil {
-				if encErr := enc.Encode(parseErrorResponse()); encErr != nil {
-					return encErr
-				}
-				continue
-			}
-			var responses []Response
-			for _, req := range batch {
-				if len(req.ID) == 0 || string(req.ID) == "null" {
-					continue
-				}
-				responses = append(responses, s.handleRequest(req))
-			}
-			if len(responses) == 0 {
-				continue
-			}
-			// JSON-RPC 2.0: the response to a batch must be an array, even
-			// when the batch held a single request.
-			if err := enc.Encode(responses); err != nil {
-				return err
-			}
-			continue
-		}
-
-		var req Request
-		if err := json.Unmarshal([]byte(line), &req); err != nil {
-			if encErr := enc.Encode(parseErrorResponse()); encErr != nil {
-				return encErr
-			}
-			continue
-		}
-
-		// JSON-RPC 2.0 notifications (such as MCP's notifications/initialized and other
-		// notifications/* events) have no "id" and must NOT produce a response.
-		// They are intentionally ignored here; do not send an error or ack frame.
-		if len(req.ID) == 0 || string(req.ID) == "null" {
-			continue
-		}
-
-		resp := s.handleRequest(req)
-		if err := enc.Encode(resp); err != nil {
-			return err
-		}
-	}
-
-	return scanner.Err()
+	return newSession(s).serve(in, out)
 }
 
 func parseErrorResponse() Response {
@@ -104,66 +47,107 @@ func parseErrorResponse() Response {
 	}
 }
 
-func (s *Server) handleRequest(req Request) Response {
+func (sess *session) handleRequest(ctx context.Context, req Request) Response {
+	proto, rpcErr := sess.resolveProto(req.Params)
+	if rpcErr != nil {
+		return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: rpcErr}
+	}
+	srv := sess.srv
+
 	switch req.Method {
 	case "initialize":
-		return okResponse(req.ID, InitializeResult{
-			ProtocolVersion: ProtocolVersion,
-			Capabilities: ServerCapabilities{
-				Tools:     map[string]any{},
-				Resources: map[string]any{},
-				Prompts:   map[string]any{},
-			},
-			ServerInfo: ServerInfo{
-				Name:    "qakit",
-				Version: s.version,
-			},
-		})
+		return sess.initialize(req)
+
+	case "server/discover":
+		return okResponse(req.ID, srv.discoverResult())
 
 	case "ping":
+		if proto.stateless {
+			// Removed from the protocol in 2026-07-28; server/discover replaced it.
+			return errResponse(req.ID, ErrCodeMethodNotFound, fmt.Sprintf("method not found: ping (removed in %s; use server/discover)", ProtocolVersion))
+		}
 		return okResponse(req.ID, map[string]any{})
 
 	case "tools/list":
-		return okResponse(req.ID, map[string]any{"tools": s.listTools()})
+		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"tools": srv.listTools()}))
 
 	case "tools/call":
-		res, rpcErr := s.callTool(req.Params)
+		res, rpcErr := sess.callTool(ctx, proto, req.Params)
 		if rpcErr != nil {
-			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+			return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: rpcErr}
+		}
+		if proto.stateless {
+			res.ResultType = "complete"
+			res.Meta = srv.resultMeta()
 		}
 		return okResponse(req.ID, res)
 
 	case "resources/list":
-		resources, err := s.listResources()
+		resources, err := srv.listResources()
 		if err != nil {
 			return errResponse(req.ID, ErrCodeInternalError, err.Error())
 		}
-		return okResponse(req.ID, map[string]any{"resources": resources})
+		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"resources": resources}))
 
 	case "resources/read":
-		contents, rpcErr := s.readResource(req.Params)
+		contents, rpcErr := srv.readResource(req.Params)
 		if rpcErr != nil {
-			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+			return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: rpcErr}
 		}
-		return okResponse(req.ID, map[string]any{"contents": contents})
+		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"contents": contents}))
 
 	case "prompts/list":
-		prompts, err := s.listPrompts()
+		prompts, err := srv.listPrompts()
 		if err != nil {
 			return errResponse(req.ID, ErrCodeInternalError, err.Error())
 		}
-		return okResponse(req.ID, map[string]any{"prompts": prompts})
+		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"prompts": prompts}))
 
 	case "prompts/get":
-		res, rpcErr := s.getPrompt(req.Params)
+		res, rpcErr := srv.getPrompt(req.Params)
 		if rpcErr != nil {
-			return errResponse(req.ID, rpcErr.Code, rpcErr.Message)
+			return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: rpcErr}
 		}
-		return okResponse(req.ID, res)
+		payload := map[string]any{"messages": res.Messages}
+		if res.Description != "" {
+			payload["description"] = res.Description
+		}
+		return okResponse(req.ID, srv.completePayload(proto, payload))
 
 	default:
 		return errResponse(req.ID, ErrCodeMethodNotFound, fmt.Sprintf("method not found: %s", req.Method))
 	}
+}
+
+// initialize answers the legacy handshake. The version is echoed when this server
+// speaks it; otherwise the client is told the legacy revision it can use. Modern
+// clients skip this method entirely and send the version in _meta instead.
+func (sess *session) initialize(req Request) Response {
+	var params struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if len(req.Params) > 0 {
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: &RPCError{
+				Code:    ErrCodeInvalidParams,
+				Message: fmt.Sprintf("invalid initialize params: %v (supported protocol versions: %s)", err, strings.Join(SupportedProtocolVersions, ", ")),
+			}}
+		}
+	}
+	negotiated := LegacyProtocolVersion
+	if requested := params.ProtocolVersion; isSupportedProtocolVersion(requested) {
+		negotiated = requested
+	}
+	sess.setNegotiatedVersion(negotiated)
+
+	return okResponse(req.ID, InitializeResult{
+		ProtocolVersion: negotiated,
+		Capabilities:    sess.srv.capabilities(),
+		ServerInfo: ServerInfo{
+			Name:    "qakit",
+			Version: sess.srv.version,
+		},
+	})
 }
 
 func okResponse(id json.RawMessage, result any) Response {

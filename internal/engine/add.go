@@ -16,6 +16,8 @@ type AddOptions struct {
 	DryRun       bool
 	Force        bool
 	QakitVersion string
+	// OverlayApprover approves fetching the overlay source from .qakit.json.
+	OverlayApprover OverlayApprover
 }
 
 // AddResult summarizes what add planned or applied.
@@ -70,6 +72,9 @@ func Add(opts AddOptions) (AddResult, error) {
 		Force:        opts.Force,
 		QakitVersion: opts.QakitVersion,
 		Prev:         &prev,
+
+		OverlayApprover: opts.OverlayApprover,
+		OverlayCommit:   pinnedOverlayCommit(opts.Dir, &prev),
 	})
 	if err != nil {
 		return AddResult{}, err

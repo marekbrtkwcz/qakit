@@ -17,6 +17,11 @@ linters:
         - fmt.Fprintln
     misspell:
       locale: US
+      # The MCP protocol spells its cancellation method "notifications/cancelled"
+      # (and qakit mirrors that wording in its API and docs).
+      ignore-rules:
+        - cancelled
+        - cancelling
   exclusions:
     generated: lax
     presets:

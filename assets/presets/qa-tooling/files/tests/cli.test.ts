@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { runCli } from "../src/cli.js";
+import { runCli } from "../src/cli.ts";
 
 describe("QA tooling CLI", () => {
   test("returns exit code 0 and JSON summary when all cases pass", () => {

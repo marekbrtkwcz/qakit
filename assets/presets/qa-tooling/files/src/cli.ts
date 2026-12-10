@@ -1,4 +1,4 @@
-import { summarizeSuite } from "./core/report.js";
+import { summarizeSuite } from "./core/report.ts";
 
 export interface CliIO {
   stdout: (line: string) => void;

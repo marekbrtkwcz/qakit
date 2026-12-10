@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.4.12/schema.json",
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/dist", "!**/eval-report.json"]
+    "includes": ["**", "!**/node_modules", "!**/dist", "!**/coverage", "!**/eval-report.json", "!**/eval-report.md"]
   },
   "linter": {
     "enabled": true,

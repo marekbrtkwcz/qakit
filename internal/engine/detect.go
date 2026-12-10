@@ -1,0 +1,223 @@
+package engine
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// StackDetection is the preset qakit proposes for a repository together with
+// the evidence it used. An empty Preset means nothing recognizable was found
+// and the caller should keep its default.
+type StackDetection struct {
+	Preset  string   `json:"preset"`
+	Signals []string `json:"signals,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
+// playwrightConfigs lists the Playwright configuration filenames, in the order
+// they are checked.
+var playwrightConfigs = []string{
+	"playwright.config.ts",
+	"playwright.config.mts",
+	"playwright.config.cts",
+	"playwright.config.js",
+	"playwright.config.mjs",
+	"playwright.config.cjs",
+}
+
+// packageJSON is the slice of package.json the detector reads.
+type packageJSON struct {
+	Dependencies     map[string]string `json:"dependencies"`
+	DevDependencies  map[string]string `json:"devDependencies"`
+	PeerDependencies map[string]string `json:"peerDependencies"`
+	Scripts          map[string]string `json:"scripts"`
+	Bin              json.RawMessage   `json:"bin"`
+}
+
+// has reports whether any dependency block lists dep.
+func (p packageJSON) has(dep string) bool {
+	for _, block := range []map[string]string{p.Dependencies, p.DevDependencies, p.PeerDependencies} {
+		if _, ok := block[dep]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// runsScript reports whether any npm script command mentions needle.
+func (p packageJSON) runsScript(needle string) bool {
+	for _, command := range p.Scripts {
+		if strings.Contains(command, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasTSBin reports whether the bin field points at a TypeScript entry point,
+// which is what the qa-tooling preset scaffolds.
+func (p packageJSON) hasTSBin() bool {
+	if len(p.Bin) == 0 || string(p.Bin) == "null" {
+		return false
+	}
+	var single string
+	if err := json.Unmarshal(p.Bin, &single); err == nil {
+		return strings.HasSuffix(single, ".ts")
+	}
+	var multi map[string]string
+	if err := json.Unmarshal(p.Bin, &multi); err == nil {
+		for _, target := range multi {
+			if strings.HasSuffix(target, ".ts") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DetectStack proposes a preset for dir from the files the repository already
+// contains: Playwright configs, go.mod, and package.json dependencies/scripts.
+// It never fails — unreadable input is reported in Notes — and it only reads a
+// handful of well-known paths, so node_modules is never walked.
+//
+// Precedence: Playwright config, then go.mod, then package.json tooling
+// (pact > k6 > evals > playwright dep > qa-tooling bin > vitest > node --test).
+func DetectStack(dir string) StackDetection {
+	det := StackDetection{}
+	if strings.TrimSpace(dir) == "" {
+		dir = "."
+	}
+
+	// An explicit e2e config is the strongest signal: the repository already
+	// declares a Playwright suite.
+	for _, name := range playwrightConfigs {
+		if fileExists(filepath.Join(dir, name)) {
+			det.Preset = "web-e2e"
+			det.Signals = append(det.Signals, name)
+			return det
+		}
+	}
+
+	if fileExists(filepath.Join(dir, "go.mod")) {
+		det.Preset = "go-api"
+		det.Signals = append(det.Signals, "go.mod")
+		return det
+	}
+
+	pkg, ok := loadPackageJSONFile(dir, &det, "package.json")
+
+	switch {
+	case ok && pkg.has("@pact-foundation/pact"):
+		det.Preset = "pact"
+		det.Signals = append(det.Signals, "package.json: @pact-foundation/pact")
+	case len(globMatches(dir, "tests/consumer/*.pact.test.ts")) > 0:
+		det.Preset = "pact"
+		det.Signals = append(det.Signals, "tests/consumer/*.pact.test.ts")
+	case ok && (pkg.has("@types/k6") || pkg.has("k6")):
+		det.Preset = "perf-k6"
+		det.Signals = append(det.Signals, "package.json: k6 tooling")
+	case ok && pkg.runsScript("k6 run"):
+		det.Preset = "perf-k6"
+		det.Signals = append(det.Signals, "package.json: k6 run script")
+	case dirExists(filepath.Join(dir, "k6")) && containsTSFiles(filepath.Join(dir, "k6")):
+		det.Preset = "perf-k6"
+		det.Signals = append(det.Signals, "k6/ scenarios")
+	case len(globMatches(dir, "datasets/*.jsonl")) > 0:
+		det.Preset = "llm-evals"
+		det.Signals = append(det.Signals, "datasets/*.jsonl")
+	case len(globMatches(dir, "tests/*.eval.test.ts"))+len(globMatches(dir, "tests/evals/*.ts")) > 0:
+		det.Preset = "llm-evals"
+		det.Signals = append(det.Signals, "eval test files")
+	case ok && pkg.has("@playwright/test"):
+		det.Preset = "web-e2e"
+		det.Signals = append(det.Signals, "package.json: @playwright/test")
+	case fileExists(filepath.Join(dir, "src", "bin.ts")) || (ok && pkg.hasTSBin()):
+		det.Preset = "qa-tooling"
+		det.Signals = append(det.Signals, "TypeScript bin entry point")
+	case ok && pkg.has("vitest"):
+		det.Preset = "vitest"
+		det.Signals = append(det.Signals, "package.json: vitest")
+	case fileExists(filepath.Join(dir, "vitest.config.ts")) || fileExists(filepath.Join(dir, "vitest.config.js")):
+		det.Preset = "vitest"
+		det.Signals = append(det.Signals, "vitest.config.ts")
+	case ok && pkg.runsScript("node --test"):
+		det.Preset = "api-only"
+		det.Signals = append(det.Signals, `package.json: "node --test" script`)
+	case ok && pkg.has("zod"):
+		det.Preset = "api-only"
+		det.Signals = append(det.Signals, "package.json: zod")
+	}
+
+	if det.Preset == "" {
+		if ok {
+			det.Notes = append(det.Notes, "package.json declares no QA test tooling; keeping the default preset")
+		} else {
+			det.Notes = append(det.Notes, "no package.json, go.mod, or Playwright config found; keeping the default preset")
+		}
+	}
+	return det
+}
+
+// loadPackageJSONFile parses package.json. It returns false (with a note) when
+// the file is missing, unreadable, or not valid JSON.
+func loadPackageJSONFile(dir string, det *StackDetection, name string) (packageJSON, bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		if !os.IsNotExist(err) {
+			det.Notes = append(det.Notes, "cannot read "+name+"; keeping the default preset")
+		}
+		return packageJSON{}, false
+	}
+	var pkg packageJSON
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		det.Notes = append(det.Notes, name+" is not valid JSON (dependency detection skipped)")
+		return packageJSON{}, false
+	}
+	return pkg, true
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// containsTSFiles reports whether dir holds at least one TypeScript file,
+// stopping at the first hit so the walk stays cheap.
+func containsTSFiles(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() {
+			if entry.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(entry.Name(), ".ts") {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
+func dirExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// globMatches returns the paths matching pattern relative to dir. filepath.Glob
+// does not support "**", so callers pass explicit depths.
+func globMatches(dir, pattern string) []string {
+	matches, err := filepath.Glob(filepath.Join(dir, pattern))
+	if err != nil {
+		return nil
+	}
+	return matches
+}

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+coverage/
 eval-report.json
+eval-report.md
 .env
 .env.local

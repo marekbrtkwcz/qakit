@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"runtime"
 	"strings"
 
@@ -9,6 +10,38 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 )
+
+func countMissingRequired(results []doctor.CheckResult) int {
+	missingRequired := 0
+	for _, r := range results {
+		if !r.Satisfied() && !r.Tool.Optional {
+			missingRequired++
+		}
+	}
+	return missingRequired
+}
+
+// writeDoctorReport renders the per-tool lines. A tool that is installed but
+// too old must not show [OK]: the badge reflects Satisfied (found AND version
+// ok), and an upgrade hint is printed instead.
+func writeDoctorReport(out io.Writer, results []doctor.CheckResult, plain bool) {
+	for _, r := range results {
+		badge := doctorBadge(r.Satisfied(), r.Tool.Optional, plain)
+		if r.Found {
+			versionPart := ""
+			if r.Version != "" {
+				versionPart = fmt.Sprintf(" (%s)", r.Version)
+			}
+			fmt.Fprintf(out, "  %s %-13s (%s) -> %s%s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath, versionPart)
+			if !r.VersionOK {
+				fmt.Fprintf(out, "             upgrade: %s\n", r.InstallHint)
+			}
+			continue
+		}
+		fmt.Fprintf(out, "  %s %-13s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
+		fmt.Fprintf(out, "             install: %s\n", r.InstallHint)
+	}
+}
 
 func newDoctorCmd(opts *globalOptions) *cobra.Command {
 	var (
@@ -19,6 +52,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check local runtimes and AI CLI binaries without modifying the system",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var names []string
 			if strings.TrimSpace(checkCSV) != "" {
@@ -31,12 +65,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			missingRequired := 0
-			for _, r := range results {
-				if !r.Satisfied() && !r.Tool.Optional {
-					missingRequired++
-				}
-			}
+			missingRequired := countMissingRequired(results)
 
 			if opts.json {
 				payload := struct {
@@ -77,19 +106,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "%sqakit doctor (%s/%s)%s\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH, contextPart)
 
-			for _, r := range results {
-				badge := doctorBadge(r.Found, r.Tool.Optional, plain)
-				if r.Found {
-					versionPart := ""
-					if r.Version != "" {
-						versionPart = fmt.Sprintf(" (%s)", r.Version)
-					}
-					fmt.Fprintf(out, "  %s %-13s (%s) -> %s%s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath, versionPart)
-					continue
-				}
-				fmt.Fprintf(out, "  %s %-13s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
-				fmt.Fprintf(out, "             install: %s\n", r.InstallHint)
-			}
+			writeDoctorReport(out, results, plain)
 
 			if missingRequired > 0 {
 				return fmt.Errorf("%d required tool(s) missing", missingRequired)

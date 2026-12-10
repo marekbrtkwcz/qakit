@@ -206,9 +206,9 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	}
 	vibeMap := indexByPath(t, vibeFiles)
 	plannerTOML := string(vibeMap[".vibe/agents/qa-planner.toml"].Content)
-	// Vibe has no read-only search tool: a read-only role must not get bash,
-	// so the planner is limited to read_file instead of losing its guarantee.
-	if !strings.Contains(plannerTOML, `enabled_tools = ["read_file"]`) {
+	// Vibe has a native read-only grep tool: the planner keeps search via
+	// "grep"; only Glob falls back to bash and is dropped for read-only roles.
+	if !strings.Contains(plannerTOML, `enabled_tools = ["read_file", "grep"]`) {
 		t.Errorf("vibe qa-planner.toml: expected read-only enabled_tools translation, got:\n%s", plannerTOML)
 	}
 	if strings.Contains(plannerTOML, "bash") {

@@ -79,3 +79,44 @@ func TestWriteFileAtomicGivesUpAndKeepsOriginal(t *testing.T) {
 		})
 	}
 }
+
+// RenameWithRetry is used by the overlay cache to publish a cloned directory;
+// a transient failure on the first attempt must not degrade to a temp copy.
+func TestRenameWithRetryMovesDirectory(t *testing.T) {
+	attempts, waits := stubRename(t, 1, errTransient)
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "SKILL.md"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	dst := filepath.Join(dir, "dst")
+
+	if err := RenameWithRetry(src, dst); err != nil {
+		t.Fatalf("RenameWithRetry failed: %v", err)
+	}
+	if *attempts != 2 || len(*waits) != 1 {
+		t.Fatalf("expected one retry, got %d attempts and waits %v", *attempts, *waits)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "SKILL.md")); err != nil {
+		t.Fatalf("expected the directory moved into place: %v", err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatalf("expected the source to be gone, stat err = %v", err)
+	}
+
+	// A permanent error is returned, not swallowed, so the caller can fall back
+	// deliberately instead of silently losing the cache.
+	permanent := errors.New("permanent")
+	_, _ = stubRename(t, len(renameBackoff)+5, permanent)
+	src2 := filepath.Join(dir, "src2")
+	if err := os.MkdirAll(src2, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := RenameWithRetry(src2, filepath.Join(dir, "dst2")); err == nil {
+		t.Fatalf("expected a permanent rename error to surface")
+	}
+}

@@ -13,7 +13,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `go-api` | Go Web API + `net/http/httptest` contract testing scaffold (`qa-go-api` skill, strict JSON decoding, `t.Context()`, fuzz + benchmark targets, `go vet` + `golangci-lint` + `go test -race -count=2` gates). |
 | `vitest` | Vitest + TypeScript + Biome unit & integration testing scaffold (`qa-vitest` skill, deterministic isolation, `test.each` boundary starter). |
 | `pact` | Consumer-Driven Contract Testing scaffold with Pact V3 + Vitest (`qa-pact` skill, consumer contract test + `PROVIDER_BASE_URL` provider verifier). |
-| `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, gated Tier-2 calibrated rubric contract). |
+| `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, provider adapters for OpenAI-compatible/Anthropic/target endpoints, explicit pass-rate & mean-score thresholds, and a JSON + Markdown report). |
 | `qa-tooling` | Internal QA CLI & test-harness scaffold (`qa-qa-tooling` skill, pure Zod-validated core, flag-first `--json` CLI testable in-process with explicit exit codes). |
 
 ## 🧩 Attachable Modules (`qakit add`)
@@ -60,6 +60,10 @@ qakit init --preset web-e2e --adapters agy,claude,codex --dir ./path/to/repo
 qakit init --preset go-api --go-module github.com/acme/orders-api --dir ./path/to/repo
 qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#main --dir ./path/to/repo
 
+# Omit --preset and init proposes one from the repository stack (see below)
+qakit init --dir ./path/to/repo
+qakit init --dir ./path/to/repo --no-detect   # keep the ai-overlay default
+
 # Attach or detach optional modules (with or without leading '+')
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo
@@ -70,9 +74,11 @@ qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
 # Exit codes: 0 = clean, 2 = drift (status), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
-# Run the preset's quality gates twice in a row ("green twice") and report as JSON
+# Run the preset's quality gates twice in a row ("green twice")
 qakit verify --dir ./path/to/repo
 qakit verify --dir ./path/to/repo --json
+qakit verify --dir ./path/to/repo --gate tests --fail-fast
+qakit verify --dir ./path/to/repo --junit build/junit.xml --sarif build/verify.sarif
 
 # Safely update managed files and prune unmodified orphans
 qakit sync --dir ./path/to/repo --dry-run
@@ -85,6 +91,25 @@ qakit status --json
 # Run as an MCP server over stdio (Tools, Resources, Prompts)
 qakit mcp
 ```
+
+## 🧭 Stack Detection (`qakit init`)
+
+Without `--preset`, `qakit init` reads the repository and proposes a preset. The evidence is printed (`detected go-api from go.mod — override with --preset or --no-detect`), the TUI preselects the same option, and nothing is guessed silently:
+
+| Repository evidence | Proposed preset |
+| --- | --- |
+| `playwright.config.{ts,mts,cts,js,mjs,cjs}` | `web-e2e` |
+| `go.mod` | `go-api` |
+| `package.json`: `@pact-foundation/pact`, or `tests/consumer/*.pact.test.ts` | `pact` |
+| `package.json`: k6 tooling / `k6 run` script, or TypeScript files under `k6/` | `perf-k6` |
+| `datasets/*.jsonl`, or `tests/*.eval.test.ts` / `tests/evals/*.ts` | `llm-evals` |
+| `package.json`: `@playwright/test` | `web-e2e` |
+| TypeScript bin entry point (`src/bin.ts`, `bin` pointing at a `.ts` file) | `qa-tooling` |
+| `package.json`: `vitest` (or `vitest.config.ts`) | `vitest` |
+| `package.json`: `node --test` script or `zod` | `api-only` |
+| nothing recognized | `ai-overlay` (default) |
+
+Precedence: Playwright config → `go.mod` → `package.json` tooling (pact > k6 > evals > Playwright dep > CLI bin > vitest > `node --test`). An existing `.qakit.json` always wins over detection (re-init keeps the recorded preset) and `--preset` wins over both; `--no-detect` restores the plain `ai-overlay` default. `--json` exposes the choice as `detected: true` plus a `detection` object with the signals and notes it used.
 
 ## 🤖 MCP Server (`qakit mcp`)
 
@@ -115,6 +140,23 @@ Generated `.mcp.json` (project-level format used by **Claude Code** and compatib
 
 For clients that store MCP config outside the repository root, copy the same `"qakit"` server entry into your client's config file (e.g. `claude_desktop_config.json` for Claude Desktop, or `.vibe/config.toml` for Mistral Vibe).
 
+### Protocol revisions, progress and cancellation
+
+The server speaks both eras of the protocol:
+
+| Revision | Handshake | Result envelope |
+| --- | --- | --- |
+| `2026-07-28` (newest) | stateless: every request carries `_meta["io.modelcontextprotocol/protocolVersion"]` + `clientCapabilities` | `resultType`, `ttlMs`/`cacheScope` on catalogs, `_meta.serverInfo`, `server/discover` instead of `ping` |
+| `2025-11-25`, `2025-06-18`, `2025-03-26` | `initialize` → `notifications/initialized` | plain results, `ping` answered |
+
+`server/discover` always answers with `supportedVersions` (newest first), so a client can pick a revision before its first call; an unknown revision is rejected with `-32022` and the supported list, and a stateless request without `clientCapabilities` with `-32602`.
+
+Requests run **concurrently** with a serialized writer, so a long call never blocks the connection:
+
+- `qakit_verify` emits `notifications/progress` for every gate run when the call carries a `progressToken` (`total` = gates × 2 rounds, strictly increasing, one message per start/finish), and stops when the call returns.
+- `notifications/cancelled` with that request's `requestId` kills the running gate's process tree, skips the remaining gates and — as the spec requires — produces **no response** for the cancelled id. The engine reports such a run as `cancelled: true` with an explicit note, so a cancelled run can never be mistaken for a pass.
+- Responses may arrive out of order: dependent calls must wait for the response of the call they depend on, as MCP clients already do.
+
 ## ⚙️ Custom Verification Gates (`.qakit.json`)
 
 For `ai-overlay` repositories (or any custom tech stack), declare repository-level gates in `.qakit.json`. Both `qakit verify` and the `ai-overlay` Stop hook execute them twice in a row ("green twice"), and `qakit sync`/`add`/`remove` preserve the block:
@@ -130,6 +172,19 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 }
 ```
 
+### `qakit verify` options
+
+| Flag | Effect |
+| --- | --- |
+| *(default)* | Runs every gate twice; progress (gate start, live output, badge) streams to **stderr**, the result table to **stdout** |
+| `--gate <name>` | Runs only the named gate, repeatable; an unknown name fails with the available gates listed |
+| `--fail-fast` | Stops at the first failing run — later gates and the second round never start (`aborted: true` in JSON) |
+| `--junit <path>` | JUnit XML: one `<testsuite>` per round, one `<testcase>` per gate run, `<failure>` with the captured output |
+| `--sarif <path>` | SARIF 2.1.0: one rule per gate, one `error` result per failing run (uploadable to code scanning) |
+| `--json` | Machine-readable result on stdout, no live progress |
+
+Reports are written before the exit code is decided, so a failing run still leaves artifacts for CI. A repository without gates writes no report — an empty suite must never read as green.
+
 ## 🏢 Team Overlays (`--overlay`)
 
 Layer private company or team standards on top of built-in `core/` from a local directory or Git repository (supports `#branch-or-tag`, cleared with `--overlay none`):
@@ -144,8 +199,24 @@ my-team-overlay/
 
 ```bash
 qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#main
-qakit sync   # pulls updated overlay skills/roles safely via .qakit.json SHA-256
+qakit sync          # re-applies the locked overlay commit safely via SHA-256 digests
+qakit overlay update  # explicitly fetch the latest upstream commit and move the pin
 ```
+
+A remote overlay is pinned by commit SHA in `.qakit.overlay.lock` (commit it next to `.qakit.json`):
+
+```json
+{
+  "schemaVersion": 1,
+  "overlay": {
+    "source": "https://github.com/acme/qa-overlay.git#main",
+    "commit": "6bfa7f00fb9e7d87854053f25a93a6479ad6635e",
+    "resolvedAt": "2026-01-02T03:04:05Z"
+  }
+}
+```
+
+`qakit status`, `qakit diff`, `qakit sync`, and the git hooks stay on the locked commit and reuse the cached clone offline — no network on every run, no silent upstream drift. Only `qakit overlay update` (or `qakit init --overlay ...`) moves the pin; stale cached clones for the same source are pruned on update, and `--overlay none` removes the lockfile.
 
 ## 🛡️ Quality Gates
 

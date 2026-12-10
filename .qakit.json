@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.6.0",
+  "qakitVersion": "0.6.1",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -101,7 +101,7 @@
       "managed": false
     },
     ".vibe/agents/qa-planner.toml": {
-      "sha256": "f4469668c74fedb7fc218d1393bb24d3329b8ae4387f6bf942fa12ec1b1368cb",
+      "sha256": "0f641b2721ce7c8d9fdfc7a79195ceffe9f1dcc56feeb4ed7dcc39300910829d",
       "managed": true
     },
     ".vibe/agents/qa-refactor.toml": {
@@ -133,7 +133,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "606e7040047dfc119ecb31c23119be3154a724b6b44e73fde19a07094f3e2f83",
+      "sha256": "33c373e9e45503becc553ec2352affe26726d51fc7ef072545f867d108f30ac2",
       "managed": false
     },
     "CLAUDE.md": {

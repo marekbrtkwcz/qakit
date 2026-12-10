@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -10,15 +14,61 @@ import (
 )
 
 func newVerifyCmd(opts *globalOptions) *cobra.Command {
-	var dir string
+	var (
+		dir       string
+		failFast  bool
+		gates     []string
+		junitPath string
+		sarifPath string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "verify",
 		Short: "Run the preset's quality gates twice in a row (green twice) and report the result",
-		Args:  cobra.NoArgs,
+		Long: "Run the preset's quality gates twice in a row (\"green twice\") and report every run.\n\n" +
+			"Progress streams to stderr while the gates execute; the result table goes to stdout\n" +
+			"(and --json to stdout only). Use --gate to run a single gate while debugging,\n" +
+			"--fail-fast to stop at the first failure, and --junit/--sarif to write CI reports.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			res, err := engine.Verify(engine.VerifyOptions{Dir: dir})
+			plain := isPlainMode(opts.plain)
+
+			// Live progress is stderr-only: stdout stays a clean result table (or
+			// pure JSON), so piping verify into jq never sees a half-written gate.
+			var hooks engine.VerifyHooks
+			streamed := !opts.json
+			if streamed {
+				progress := cmd.ErrOrStderr()
+				hooks = engine.VerifyHooks{
+					OnStart: func(gate engine.GateCommand, round int) {
+						fmt.Fprintf(progress, "  %-8s round=%d %-12s %s\n",
+							progressBadge(gateBadgeRunning, plain), round, gate.Name, strings.Join(gate.Command, " "))
+					},
+					OnOutput: func(gate string, round int, line string) {
+						fmt.Fprintf(progress, "  %s %s\n", progressGutter(plain), line)
+					},
+					OnFinish: func(run engine.GateRun) {
+						fmt.Fprintf(progress, "  %-8s round=%d %-12s %-8s (%dms)\n",
+							progressBadge(gateBadgeOf(run), plain), run.Round, run.Gate,
+							strings.Join(run.Command, " "), run.DurationMs)
+					},
+				}
+			}
+
+			res, err := engine.Verify(engine.VerifyOptions{
+				Dir:      dir,
+				Gates:    gates,
+				FailFast: failFast,
+				Hooks:    hooks,
+			})
 			if err != nil {
+				return err
+			}
+
+			// Write reports before rendering the result: a failing run must still
+			// leave an artifact for CI (JUnit for the test reporter, SARIF for
+			// code scanning).
+			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
 			}
 
@@ -35,13 +85,20 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(opts.plain)
 			modulesPart := ""
 			if len(res.Modules) > 0 {
 				modulesPart = " modules=" + strings.Join(res.Modules, ",")
 			}
-			fmt.Fprintf(out, "%sqakit verify preset=%s%s rounds=%d dir=%s\n\n",
-				headerPrefix("🏁", plain), res.Preset, modulesPart, res.Rounds, res.Dir)
+			scopePart := ""
+			if len(gates) > 0 {
+				scopePart = " gates=" + strings.Join(res.ConfiguredGates, ",")
+			}
+			ffPart := ""
+			if res.FailFast {
+				ffPart = " fail-fast"
+			}
+			fmt.Fprintf(out, "%sqakit verify preset=%s%s%s%s rounds=%d dir=%s\n\n",
+				headerPrefix("🏁", plain), res.Preset, modulesPart, scopePart, ffPart, res.Rounds, res.Dir)
 
 			if res.Note != "" {
 				fmt.Fprintf(out, "%s%s\n", headerPrefix("ℹ️", plain), res.Note)
@@ -49,6 +106,9 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if len(res.Gates) == 0 {
 				// Nothing was executed: this must not read as a green run.
 				fmt.Fprintf(out, "\n%sNo gates executed — nothing was verified.\n", headerPrefix("⚠️", plain))
+				if junitPath != "" || sarifPath != "" {
+					fmt.Fprintf(out, "%sno gates executed — no report written\n", headerPrefix("⚠️", plain))
+				}
 				return nil
 			}
 			for _, g := range res.Gates {
@@ -69,17 +129,124 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 
 			if res.Passed {
 				fmt.Fprintf(out, "\n%sAll gates green %d times in a row.\n", headerPrefix("✅", plain), res.Rounds)
+				printVerifyReportPaths(out, plain, junitPath, sarifPath)
 				return nil
+			}
+			if res.Aborted {
+				// Fail-fast: later gates and rounds never ran, so say so instead
+				// of implying the remaining gates passed.
+				fmt.Fprintf(out, "\n%sStopped after the first failure (--fail-fast): later gates and rounds did not run.\n",
+					headerPrefix("⏹", plain))
 			}
 			for _, g := range res.Gates {
 				if g.ExitCode != 0 {
-					fmt.Fprintf(out, "\n%s gate=%s round=%d exit=%d\n%s\n", headerPrefix("❌", plain), g.Gate, g.Round, g.ExitCode, g.Output)
+					fmt.Fprintf(out, "\n%s gate=%s round=%d exit=%d\n", headerPrefix("❌", plain), g.Gate, g.Round, g.ExitCode)
+					if streamed {
+						// The output already scrolled past on stderr; repeating a
+						// multi-thousand-line log here would bury the summary.
+						fmt.Fprintf(out, "  output streamed live on stderr above (%dms)\n", g.DurationMs)
+					} else {
+						fmt.Fprintf(out, "%s\n", g.Output)
+					}
 				}
 			}
+			printVerifyReportPaths(out, plain, junitPath, sarifPath)
 			return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed: %d gate run(s) did not pass (exit code %d)", res.Failed, ExitCodeVerifyFailed))
 		},
 	}
+
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
+	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
+	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
+	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report to this path")
+	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report to this path")
 
 	return cmd
+}
+
+// gateBadge values rendered by the live progress stream.
+const (
+	gateBadgeRunning = "run"
+	gateBadgePassed  = "pass"
+	gateBadgeFailed  = "FAIL"
+)
+
+func gateBadgeOf(run engine.GateRun) string {
+	if run.ExitCode != 0 {
+		return gateBadgeFailed
+	}
+	return gateBadgePassed
+}
+
+// progressBadge renders a progress badge; plain mode is ASCII only.
+func progressBadge(badge string, plain bool) string {
+	if plain {
+		return badge
+	}
+	switch badge {
+	case gateBadgeRunning:
+		return "▸"
+	case gateBadgeFailed:
+		return "❌ FAIL"
+	default:
+		return "✅ pass"
+	}
+}
+
+func progressGutter(plain bool) string {
+	if plain {
+		return "   |"
+	}
+	return "   │"
+}
+
+// writeVerifyReports renders the requested reports. Files are only written when
+// gates actually ran, so an empty ai-overlay verify cannot leave a report that
+// reads as a green test suite.
+func writeVerifyReports(res engine.VerifyResult, junitPath, sarifPath string) error {
+	if junitPath == "" && sarifPath == "" {
+		return nil
+	}
+	if len(res.Gates) == 0 {
+		return nil
+	}
+	if junitPath != "" {
+		if err := writeReportFile(junitPath, func(w io.Writer) error {
+			return engine.WriteJUnit(w, res)
+		}); err != nil {
+			return fmt.Errorf("write JUnit report %s: %w", junitPath, err)
+		}
+	}
+	if sarifPath != "" {
+		if err := writeReportFile(sarifPath, func(w io.Writer) error {
+			return engine.WriteSARIF(w, res, Version)
+		}); err != nil {
+			return fmt.Errorf("write SARIF report %s: %w", sarifPath, err)
+		}
+	}
+	return nil
+}
+
+// writeReportFile renders into memory first, then writes the file, so a render
+// error can never leave a truncated report behind.
+func writeReportFile(path string, render func(io.Writer) error) error {
+	var buf bytes.Buffer
+	if err := render(&buf); err != nil {
+		return err
+	}
+	if parent := filepath.Dir(path); parent != "" && parent != "." {
+		if err := os.MkdirAll(parent, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o644)
+}
+
+func printVerifyReportPaths(out io.Writer, plain bool, junitPath, sarifPath string) {
+	if junitPath != "" {
+		fmt.Fprintf(out, "%swrote JUnit report: %s\n", headerPrefix("🧾", plain), junitPath)
+	}
+	if sarifPath != "" {
+		fmt.Fprintf(out, "%swrote SARIF report: %s\n", headerPrefix("🧾", plain), sarifPath)
+	}
 }

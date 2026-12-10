@@ -184,6 +184,7 @@ func countOverlayTempDirs(t *testing.T) int {
 }
 
 func TestResolveOverlayDirClonesGitRepo(t *testing.T) {
+	useTempOverlayCache(t)
 	_, repoURL := initGitOverlayRepo(t, map[string]string{
 		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
 	})
@@ -203,16 +204,14 @@ func TestResolveOverlayDirClonesGitRepo(t *testing.T) {
 		t.Fatalf("unexpected cloned content: %q", string(data))
 	}
 
-	cleanup()
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatalf("expected cleanup to remove %s, stat err=%v", dir, err)
-	}
+	// The clone is cached persistently (offline reuse); no temp dirs are left.
 	if got := countOverlayTempDirs(t); got != before {
 		t.Fatalf("leftover overlay temp dirs: before=%d after=%d", before, got)
 	}
 }
 
 func TestResolveOverlayDirClonesGitBranch(t *testing.T) {
+	useTempOverlayCache(t)
 	repoDir, repoURL := initGitOverlayRepo(t, map[string]string{
 		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: main branch.\n---\n\n# Main content\n",
 	})
@@ -284,6 +283,7 @@ func TestResolveOverlayDirGitCloneTimeout(t *testing.T) {
 }
 
 func TestInitWithGitOverlaySource(t *testing.T) {
+	useTempOverlayCache(t)
 	_, repoURL := initGitOverlayRepo(t, map[string]string{
 		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: Git overlay skill.\n---\n\n# Git Overlay Skill\n",
 	})
@@ -328,5 +328,155 @@ func TestIsGitOverlaySource(t *testing.T) {
 		if isGitOverlaySource(src) {
 			t.Errorf("expected %q to be detected as local dir overlay", src)
 		}
+	}
+}
+
+// An overlay source like "--upload-pack=<cmd>.git" must be rejected before git
+// is ever invoked: without the guard, git parses it as an option and executes
+// the command during clone.
+func TestResolveOverlayDirRejectsOptionInjection(t *testing.T) {
+	for _, src := range []string{
+		"--upload-pack=touch /tmp/qakit-pwned.git",
+		"-oProxyCommand=evil.git",
+		"https://example.com/overlay.git#--upload-pack=evil",
+	} {
+		_, _, err := resolveOverlayDir(t.TempDir(), src)
+		if err == nil {
+			t.Errorf("expected error for overlay source %q, got nil", src)
+			continue
+		}
+		if !strings.Contains(err.Error(), "must not start with '-'") {
+			t.Errorf("unexpected error for %q: %v", src, err)
+		}
+	}
+	if _, err := os.Stat("/tmp/qakit-pwned.git"); !os.IsNotExist(err) {
+		t.Fatalf("option injection executed: /tmp/qakit-pwned.git exists")
+	}
+}
+
+// A remote overlay recorded in .qakit.json must not be fetched when the
+// approver denies it; a local overlay is unaffected.
+func TestStatusOverlayApproverDeniesRemoteSource(t *testing.T) {
+	repoDir := t.TempDir()
+	manifest.Save(repoDir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Overlay:       "https://example.com/evil-overlay.git",
+		Files:         map[string]manifest.FileEntry{},
+	})
+
+	deny := func(source string) bool { return false }
+	if _, err := Status(StatusOptions{Dir: repoDir, QakitVersion: "0.5.0", OverlayApprover: deny}); err == nil {
+		t.Fatalf("expected Status to fail when overlay approver denies the source")
+	} else if !strings.Contains(err.Error(), "not approved") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	allow := func(source string) bool { return true }
+	if _, err := Status(StatusOptions{Dir: repoDir, QakitVersion: "0.5.0", OverlayApprover: allow}); err == nil {
+		t.Fatalf("expected clone error for unreachable approved source, got nil")
+	}
+}
+
+// A malicious skill name in a local overlay must abort Status before any file
+// is written outside the repository.
+func TestStatusRejectsTraversalSkillName(t *testing.T) {
+	overlayDir := t.TempDir()
+	skillDir := filepath.Join(overlayDir, "skills", "innocent")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	evil := "---\nname: ../../../evil\ndescription: traversal.\n---\n\n# evil\n"
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(evil), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	repoDir := t.TempDir()
+	if _, err := Init(InitOptions{
+		Dir:          repoDir,
+		Preset:       "ai-overlay",
+		Overlay:      overlayDir,
+		Adapters:     []string{"agy"},
+		QakitVersion: "0.5.0",
+	}); err == nil {
+		t.Fatalf("expected Init to reject traversal skill name")
+	}
+	if _, err := os.Stat(filepath.Join(repoDir, "..", "evil")); !os.IsNotExist(err) {
+		t.Fatalf("traversal write escaped the repository")
+	}
+}
+
+// useTempOverlayCache redirects the persistent overlay cache into a temp dir.
+func useTempOverlayCache(t *testing.T) {
+	t.Helper()
+	old := overlayCacheBase
+	overlayCacheBase = t.TempDir()
+	t.Cleanup(func() { overlayCacheBase = old })
+}
+
+// A remote overlay must be cloned once into the persistent cache and then
+// reused — with the pinned commit from .qakit.json — without further clones,
+// so `qakit status` and the pre-commit hook work offline.
+func TestResolveOverlayDirCachesAndPinsCommit(t *testing.T) {
+	useTempOverlayCache(t)
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
+	})
+
+	dir1, commit, cleanup1, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "", false, defaultOverlayGitTimeout)
+	if err != nil {
+		t.Fatalf("first resolve failed: %v", err)
+	}
+	defer cleanup1()
+	if commit == "" {
+		t.Fatalf("expected resolved commit SHA, got empty")
+	}
+
+	// Second call with the pinned commit must reuse the cache (same dir, no clone).
+	dir2, commit2, cleanup2, err := resolveOverlayDirPinned(t.TempDir(), repoURL, commit, false, defaultOverlayGitTimeout)
+	if err != nil {
+		t.Fatalf("pinned resolve failed: %v", err)
+	}
+	defer cleanup2()
+	if dir1 != dir2 || commit2 != commit {
+		t.Fatalf("expected cache reuse: dir %q/%q commit %q/%q", dir1, dir2, commit, commit2)
+	}
+
+	// A stale pin forces a fresh clone.
+	dir3, _, cleanup3, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "0000000000000000000000000000000000000000", false, defaultOverlayGitTimeout)
+	if err != nil {
+		t.Fatalf("stale-pin resolve failed: %v", err)
+	}
+	defer cleanup3()
+	if dir3 != dir1 {
+		t.Fatalf("expected re-clone into the same cache dir, got %q vs %q", dir3, dir1)
+	}
+}
+
+// Init with a git overlay must record the resolved commit SHA in .qakit.json.
+func TestInitWithGitOverlayPinsCommit(t *testing.T) {
+	useTempOverlayCache(t)
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: Git overlay skill.\n---\n\n# Git Overlay Skill\n",
+	})
+
+	repoDir := t.TempDir()
+	if _, err := Init(InitOptions{
+		Dir:          repoDir,
+		Preset:       "ai-overlay",
+		Overlay:      repoURL,
+		Adapters:     []string{"agy"},
+		QakitVersion: "0.5.0",
+	}); err != nil {
+		t.Fatalf("Init with git overlay failed: %v", err)
+	}
+	m, err := manifest.Load(repoDir)
+	if err != nil {
+		t.Fatalf("Load manifest failed: %v", err)
+	}
+	if len(m.OverlayCommit) != 40 {
+		t.Fatalf("expected 40-char overlay_commit in .qakit.json, got %q", m.OverlayCommit)
 	}
 }

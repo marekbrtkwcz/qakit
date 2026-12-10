@@ -18,7 +18,14 @@ import (
 	"{{goModule}}/internal/api"
 )
 
-var secHTTPClient = &http.Client{Timeout: 10 * time.Second}
+// secHTTPClient never follows redirects: a probe must observe the 3xx itself,
+// otherwise a redirect could silently lead it outside the QAKIT_SEC_ALLOWLIST.
+var secHTTPClient = &http.Client{
+	Timeout: 10 * time.Second,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 // assertAllowedOrigin enforces the QAKIT_SEC_ALLOWLIST kill switch using exact
 // scheme+host origin matching so prefix bypasses (e.g. :3987 vs :39871) are blocked.
@@ -168,6 +175,45 @@ func TestSecurityRegressionBaseline(t *testing.T) {
 	acac := strings.EqualFold(resp.Header.Get("Access-Control-Allow-Credentials"), "true")
 	if acac && (acao == "https://evil.example" || acao == "*") {
 		t.Errorf("CORS reflects untrusted origin %q with Access-Control-Allow-Credentials: true", acao)
+	}
+}
+
+// TestSecurityRedirectNotFollowed: secHTTPClient must observe a 3xx itself
+// instead of following it — a redirect could silently lead a probe outside
+// the QAKIT_SEC_ALLOWLIST (e.g. to a metadata or attacker host).
+func TestSecurityRedirectNotFollowed(t *testing.T) {
+	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("TOP-SECRET"))
+	}))
+	t.Cleanup(outside.Close)
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, outside.URL+"/secret", http.StatusFound)
+	}))
+	t.Cleanup(redirector.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, redirector.URL, nil)
+	if err != nil {
+		t.Fatalf("build redirect request: %v", err)
+	}
+	resp, err := secHTTPClient.Do(req)
+	if err != nil {
+		t.Fatalf("redirect request failed: %v", err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+
+	if resp.StatusCode != http.StatusFound {
+		t.Errorf("status = %d, want 302 (the 3xx itself must be observed, not followed)", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); loc != outside.URL+"/secret" {
+		t.Errorf("Location = %q, want %q", loc, outside.URL+"/secret")
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if strings.Contains(string(body), "TOP-SECRET") {
+		t.Error("response body came from the redirect target; redirects must not be followed")
 	}
 }
 

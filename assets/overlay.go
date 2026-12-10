@@ -54,6 +54,19 @@ func ApplyOverlayDir(bundle *CoreBundle, overlayDir string) error {
 	return nil
 }
 
+// validOverlayName reports whether a frontmatter-provided skill/agent name is a
+// single safe path segment. A name like "../../../x" would otherwise escape the
+// target directory when the adapter renders it into .agents/skills/<name>/.
+func validOverlayName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.ContainsAny(name, "/\\") {
+		return false
+	}
+	return path.Clean(name) == name
+}
+
 func mergeSkillsFromFS(fsys fs.FS, dir string, dst map[string]Skill) error {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
@@ -75,6 +88,9 @@ func mergeSkillsFromFS(fsys fs.FS, dir string, dst map[string]Skill) error {
 		name := meta["name"]
 		if name == "" {
 			name = entry.Name()
+		}
+		if !validOverlayName(name) {
+			return fmt.Errorf("read overlay %s: unsafe skill name %q", skillPath, name)
 		}
 		dst[name] = Skill{
 			Name:        name,
@@ -106,6 +122,9 @@ func mergeAgentsFromFS(fsys fs.FS, dir string, dst map[string]Agent) error {
 		name := meta["name"]
 		if name == "" {
 			name = strings.TrimSuffix(entry.Name(), ".md")
+		}
+		if !validOverlayName(name) {
+			return fmt.Errorf("read overlay %s: unsafe agent name %q", agentPath, name)
 		}
 		dst[name] = Agent{
 			Name:            name,

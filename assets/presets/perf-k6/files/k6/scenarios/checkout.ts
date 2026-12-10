@@ -28,9 +28,12 @@ const profile = selectProfile(profileName);
 
 export const options: Options = {
   ...profile,
+  // p(99) is not in k6's default trend stats; without it the baseline export
+  // below would always read 0 and the p99 regression check would be dead.
+  summaryTrendStats: ["avg", "min", "med", "max", "p(90)", "p(95)", "p(99)"],
   thresholds: {
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<500", "p(99)<1000"],
     checks: ["rate==1.0"],
   },
 };
@@ -82,6 +85,15 @@ export function handleSummary(data: SummaryData): Record<string, string> {
     http_req_failed_rate: failed.rate ?? 0,
   };
   return {
+    // k6 prints the "stdout" entry to the console; without it the run shows no
+    // results on screen and only the JSON file is written.
+    stdout:
+      [
+        `k6 summary (profile=${summary.profile})`,
+        `  http_req_duration p95: ${Number(summary.http_req_duration_p95_ms).toFixed(1)} ms`,
+        `  http_req_duration p99: ${Number(summary.http_req_duration_p99_ms).toFixed(1)} ms`,
+        `  http_req_failed rate:  ${Number(summary.http_req_failed_rate).toFixed(4)}`,
+      ].join("\n") + "\n",
     "k6-summary.json": JSON.stringify(summary, null, 2),
   };
 }

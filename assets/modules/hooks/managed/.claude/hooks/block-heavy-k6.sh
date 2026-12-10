@@ -35,10 +35,16 @@ if printf '%s' "$INPUT" | grep -q '"command"'; then
 fi
 
 if [ -z "$CMD" ]; then
-  # No command field (e.g. an MCP tool call): k6 MCP tools are for humans/CI.
+  # No command field (e.g. an MCP tool call): k6 MCP tools that execute runs are
+  # for humans/CI; read-only tools (docs search, help, listings) stay allowed.
   case "$INPUT" in
   *mcp__k6__* | *mcp_k6_* | *'"tool_name":"k6'* | *'"tool_name": "k6'*)
-    deny "k6 MCP tool calls are not allowed for agents; run 'npm run smoke' via the shell instead." ;;
+    TNAME="$(printf '%s' "$INPUT" | perl -0777 -ne 'if (/mcp[_]{1,2}k6[_]{1,2}([A-Za-z0-9_]+)/i) { print lc $1 }' 2>/dev/null)"
+    case "$TNAME" in
+      *doc*|*search*|*help*|*list*|*get*|*query*|*info*) exit 0 ;;
+      *) deny "k6 MCP tool '$TNAME' is not allowed for agents; run 'npm run smoke' via the shell instead." ;;
+    esac
+    ;;
   esac
   exit 0
 fi
@@ -139,11 +145,29 @@ while ($i < @chars) {
 if ($in_tok) { push @cur, $tok; }
 if (@cur) { push @segments, [@cur]; }
 
+sub mentions_k6 {
+  my ($t) = @_;
+  return 0 unless defined $t;
+  return 1 if $t =~ /^K6_[A-Za-z0-9_]*/i;
+  # A bare or path-suffixed k6 binary token (k6, k6.exe, ./k6, /usr/bin/k6).
+  return 1 if $t =~ m{^(?:.*[/\\])?k6(?:\.exe)?$}i;
+  # k6 inside a quoted string of another command: the quoted text is a single
+  # token containing whitespace (e.g. bash -c "k6 run --vus 500 x.ts").
+  return 1 if $t =~ /\s/ && $t =~ /(?:^|[^A-Za-z0-9])k6(?:[^A-Za-z0-9]|$)/i;
+  return 0;
+}
+
 for my $seg (@segments) {
   my @args = @$seg;
-  my $lead_env = 0;
 
-  # Strip leading VAR=val assignments and `env` wrappers.
+  # Fail closed: any segment that references k6 — the binary, a K6_* env var,
+  # or k6 inside a quoted string of another command — must match the strict
+  # allowlist below. Wrappers (sudo, time, pnpm exec, bash -c, ...) therefore
+  # cannot smuggle a heavy run past the hook.
+  # Strip leading VAR=val assignments and `env` wrappers BEFORE detecting k6:
+  # a k6 reference hiding behind them (K6_VUS=500 npm run smoke,
+  # PROFILE=load npm run smoke) must still be caught.
+  my $lead_env = 0;
   while (@args) {
     if ($args[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
       $lead_env = 1;
@@ -158,6 +182,25 @@ for my $seg (@segments) {
       last;
     }
   }
+
+  # Container runtimes are out of scope for this hook: an image reference
+  # like grafana/k6 in `docker run grafana/k6 ...` must not trigger it.
+  my $seg_head = $args[0] // "";
+  if ($seg_head =~ m{(?:^|[/\\])(?:docker|podman|nerdctl)(?:\.exe)?$}i) {
+    next;
+  }
+
+  my $mentions = grep { mentions_k6($_) } @args;
+  my $is_npm_run = (@args && $args[0] =~ m{(?:^|[/\\])npm(?:\.cmd)?$}i && ($args[1] // "") =~ /^(run|run-script)$/);
+  # The smoke script runs k6, so any npm-run-smoke invocation is k6-related
+  # even without a package.json to inspect (extra args could smuggle --vus).
+  if (!$mentions && $is_npm_run && ($args[2] // "") eq "smoke") {
+    $mentions = 1;
+  }
+  if (!$mentions && $is_npm_run && npm_script_uses_k6($args[2] // "")) {
+    $mentions = 1;
+  }
+  next unless $mentions;
   next unless @args;
 
   my $first = shift @args;
@@ -205,41 +248,27 @@ for my $seg (@segments) {
     next;
   }
 
-  if ($first =~ m{(?:^|[/\\])npx(?:\.cmd)?$}i) {
-    for my $a (@args) {
-      if ($a =~ m{(?:^|[/\\])k6(?:\.exe)?$}i) {
-        print "invoking k6 via npx is not allowed for agents; use \x27npm run smoke\x27: $cmd";
-        exit 0;
-      }
-    }
-    next;
-  }
-
   if ($first =~ m{(?:^|[/\\])npm(?:\.cmd)?$}i) {
+    # Fail closed: env assignments before npm (K6_VUS=500 npm run smoke,
+    # PROFILE=load npm run smoke) would tune the smoke script, so they are
+    # not allowed just like they are not allowed before k6 itself.
+    if ($lead_env) {
+      print "env assignments before npm are not allowed in an agent run: $cmd";
+      exit 0;
+    }
     my $sub = $args[0] // "";
-    next unless ($sub eq "run" || $sub eq "run-script");
     my $sname = $args[1] // "";
-    if ($sname eq "smoke") {
-      if (@args > 2) {
-        print "extra arguments to \x27npm run smoke\x27 are not allowed: $cmd";
-        exit 0;
-      }
+    if (($sub eq "run" || $sub eq "run-script") && $sname eq "smoke" && @args == 2) {
       next;
     }
-    if (npm_script_uses_k6($sname)) {
-      print "npm run $sname invokes k6; only \x27npm run smoke\x27 is allowed for agents.";
-      exit 0;
-    }
-    next;
+    print "only \x27npm run smoke\x27 with no extra arguments is allowed for agents, got: $cmd";
+    exit 0;
   }
 
-  # Shell/process wrappers invoking k6 cannot be safely verified -> fail closed.
-  if ($first =~ m{(?:^|[/\\])(?:bash|sh|zsh|dash|pwsh|powershell|cmd|eval|exec|nohup|timeout|xargs)(?:\.exe)?$}i) {
-    if (grep { /\bk6\b/i } @args) {
-      print "shell wrapper invoking k6 is not allowed for agents: $cmd";
-      exit 0;
-    }
-  }
+  # Any other segment that mentions k6 (sudo k6, time k6, pnpm exec k6,
+  # export K6_VUS=500, bash -c "k6 ...", npx k6 ...) fails closed.
+  print "k6-related command not in the allowed form (wrappers and env assignments are not permitted): $cmd";
+  exit 0;
 }
 ' "$CMD" "$PKG" 2>/dev/null)"
 

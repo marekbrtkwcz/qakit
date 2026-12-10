@@ -25,6 +25,9 @@ type initWizardResult struct {
 	DryRun              bool
 	HasExistingManifest bool
 	ExistingPreset      string
+	// DetectedFrom holds the stack signals the proposed preset came from
+	// (empty when the preset came from a flag or an existing .qakit.json).
+	DetectedFrom string
 }
 
 var (
@@ -60,6 +63,13 @@ func loadInitWizardDefaults(dir, defaultPreset string, defaultDryRun bool) initW
 		// Default to dry-run when re-initializing an existing repository so
 		// pressing Enter repeatedly never silently overwrites or removes files.
 		res.DryRun = true
+	} else if res.Preset == "" {
+		// Fresh repository: propose the preset the stack files point at instead
+		// of defaulting to ai-overlay.
+		if det := engine.DetectStack(dir); det.Preset != "" {
+			res.Preset = det.Preset
+			res.DetectedFrom = strings.Join(det.Signals, ", ")
+		}
 	}
 	return res
 }
@@ -130,6 +140,8 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 	presetDesc := "Template bundle for this repository."
 	if loaded.HasExistingManifest {
 		presetDesc = fmt.Sprintf("Existing .qakit.json detected in %s (current preset: %s).", targetDir, loaded.ExistingPreset)
+	} else if loaded.DetectedFrom != "" {
+		presetDesc = fmt.Sprintf("Detected from %s — change it if that is not the stack you want.", loaded.DetectedFrom)
 	}
 
 	// Step 2: Choose preset before building the module MultiSelect so module
