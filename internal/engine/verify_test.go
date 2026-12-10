@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,18 @@ func TestVerifyHelperProcess(t *testing.T) {
 		os.Exit(7)
 	case "hang":
 		// Killed by the gate timeout in TestVerifyGateTimesOut.
+		time.Sleep(60 * time.Second)
+		os.Exit(0)
+	case "hang-tree":
+		// Hang while a child keeps our stdout pipe open — the timeout must
+		// still end the gate (WaitDelay + whole-tree kill).
+		child := exec.Command(os.Args[0], "-test.run=TestVerifyHelperProcess")
+		child.Env = append(os.Environ(), "QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=hang")
+		child.Stdout = os.Stdout
+		child.Stderr = os.Stderr
+		if err := child.Start(); err != nil {
+			os.Exit(3)
+		}
 		time.Sleep(60 * time.Second)
 		os.Exit(0)
 	default:
@@ -131,28 +144,39 @@ func TestVerifyGateTimesOut(t *testing.T) {
 		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
 		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=hang"},
 	}
-	presetGates = func(string) []GateCommand { return []GateCommand{hangGate} }
+	hangTreeGate := GateCommand{
+		Name:    "hang-tree",
+		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=hang-tree"},
+	}
 
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
-	start := time.Now()
-	res, err := Verify(VerifyOptions{Dir: dir})
-	if err != nil {
-		t.Fatalf("Verify failed: %v", err)
-	}
-	if time.Since(start) > 30*time.Second {
-		t.Fatalf("verify did not stop at the 1s gate timeout, took %s", time.Since(start))
-	}
-	if res.Passed || res.Failed != 2 || len(res.Gates) != 2 {
-		t.Fatalf("expected both rounds of the hung gate to fail, got %+v", res)
-	}
-	for _, g := range res.Gates {
-		if !g.TimedOut || g.ExitCode != -1 {
-			t.Fatalf("expected timed-out gate run, got %+v", g)
+	for _, gate := range []GateCommand{hangGate, hangTreeGate} {
+		presetGates = func(string) []GateCommand { return []GateCommand{gate} }
+
+		start := time.Now()
+		res, err := Verify(VerifyOptions{Dir: dir})
+		elapsed := time.Since(start)
+		if err != nil {
+			t.Fatalf("Verify failed: %v", err)
 		}
-		if !strings.Contains(g.Output, "gate timed out after") {
-			t.Fatalf("expected timeout explanation in output, got %q", g.Output)
+		// 1s timeout + 2s WaitDelay per round; the tree case must not hang on
+		// the grandchild's inherited stdout (that was the 26s bug).
+		if elapsed > 20*time.Second {
+			t.Fatalf("gate %q: verify did not stop near the timeout, took %s", gate.Name, elapsed)
+		}
+		if res.Passed || res.Failed != 2 || len(res.Gates) != 2 {
+			t.Fatalf("gate %q: expected both rounds to fail, got %+v", gate.Name, res)
+		}
+		for _, g := range res.Gates {
+			if !g.TimedOut || g.ExitCode != -1 {
+				t.Fatalf("gate %q: expected timed-out gate run, got %+v", gate.Name, g)
+			}
+			if !strings.Contains(g.Output, "gate timed out after") {
+				t.Fatalf("gate %q: expected timeout explanation in output, got %q", gate.Name, g.Output)
+			}
 		}
 	}
 }

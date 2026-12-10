@@ -6,6 +6,27 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.10] — real process-tree timeout, downgrade guard for add/remove, CI-gated releases
+
+### Fixed
+- `qakit verify`: the per-gate timeout now kills the whole process tree
+  (process group on Unix, `taskkill /T /F` on Windows) and `cmd.WaitDelay`
+  bounds the output-pipe wait, so a hung `npm`/`npx` grandchild no longer
+  keeps the gate (and the MCP server) alive past the timeout. Tested with a
+  helper that hangs while holding a child's inherited stdout.
+- Downgrade protection moved into `reconcile`, so `qakit add` and
+  `qakit remove` are covered too — an older binary can no longer lower
+  `qakitVersion` in `.qakit.json` via add/remove (verified: manifest stays at
+  the newer version). `add`/`remove` also exit `3` on conflicts in both plain
+  and `--json` modes, like `init`/`sync`.
+- hooks: `.claude/settings.json` is repo-owned and never overwritten, so a
+  stale PreToolUse matcher (plain `Bash` from before PowerShell/k6-MCP
+  coverage) survived upgrades silently. The warning now detects it and names
+  the expected matcher `Bash|PowerShell|mcp__k6__.*`.
+- Release workflow waits for the `CI` check-suite of the tagged commit
+  (polls up to 30 min, fails on non-success) before building and publishing —
+  a tag push no longer races the main-branch CI.
+
 ## [0.4.9] — content-keyed Stop-hook skip, CI-safe env handling, token as secret
 
 ### Fixed

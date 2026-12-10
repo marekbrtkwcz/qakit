@@ -318,6 +318,40 @@ func TestHooksModuleDeliversScriptsAndWarnsAboutExistingSettings(t *testing.T) {
 	if !found {
 		t.Fatalf("expected warning for custom hooks block without qakit entries, got %+v", res3.Warnings)
 	}
+
+	// A stale matcher (plain "Bash" from before PowerShell/k6-MCP coverage)
+	// must warn too — the file is never overwritten, so old matchers survive.
+	dir4 := t.TempDir()
+	staleMatcher := []byte(`{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-heavy-k6.sh\"" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/qa-gates.sh\"" } ] }
+    ]
+  }
+}
+`)
+	if err := os.MkdirAll(filepath.Join(dir4, ".claude"), 0o755); err != nil {
+		t.Fatalf("mkdir .claude: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir4, ".claude", "settings.json"), staleMatcher, 0o644); err != nil {
+		t.Fatalf("seed settings.json: %v", err)
+	}
+	res4, err := engine.Init(engine.InitOptions{Dir: dir4, Preset: "ai-overlay", Adapters: []string{"claude"}, Modules: []string{"hooks"}})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	found = false
+	for _, w := range res4.Warnings {
+		if strings.Contains(w, "matcher") && strings.Contains(w, "mcp__k6__") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected stale-matcher warning, got %+v", res4.Warnings)
+	}
 }
 
 func TestModulePresetCompatibility(t *testing.T) {

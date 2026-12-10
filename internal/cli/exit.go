@@ -5,8 +5,9 @@ import "errors"
 // ExitCodeDrift is returned when `qakit status` reports drift.
 const ExitCodeDrift = 2
 
-// ExitCodeConflicts is returned when `qakit sync` (or `qakit init`) skips
-// managed files because of local edits or pre-existing foreign files.
+// ExitCodeConflicts is returned when a mutating command (`qakit init`, `qakit sync`,
+// `qakit add`, `qakit remove`) skips managed files because of local edits or
+// pre-existing foreign files.
 const ExitCodeConflicts = 3
 
 // ExitCodeVerifyFailed is returned when `qakit verify` reports a failing gate.

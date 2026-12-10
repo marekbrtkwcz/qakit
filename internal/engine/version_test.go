@@ -65,6 +65,48 @@ func TestSyncRefusesDowngrade(t *testing.T) {
 	}
 }
 
+// The downgrade guard lives in reconcile, so add and remove are covered too:
+// an older binary must not lower the recorded qakitVersion via add/remove.
+func TestAddAndRemoveRefuseDowngrade(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"agy"}, Modules: []string{"mcp-config"}}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatalf("load manifest: %v", err)
+	}
+	m.QakitVersion = "9.0.0"
+	if err := manifest.Save(dir, m); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+
+	if _, err := engine.Add(engine.AddOptions{Dir: dir, Modules: []string{"ci-pipeline"}, QakitVersion: "0.4.8"}); err == nil {
+		t.Fatal("expected add to refuse downgrade, got nil error")
+	} else if !strings.Contains(err.Error(), "refusing to downgrade") {
+		t.Fatalf("expected downgrade error from add, got: %v", err)
+	}
+	if _, err := engine.Remove(engine.RemoveOptions{Dir: dir, Modules: []string{"mcp-config"}, QakitVersion: "0.4.8"}); err == nil {
+		t.Fatal("expected remove to refuse downgrade, got nil error")
+	} else if !strings.Contains(err.Error(), "refusing to downgrade") {
+		t.Fatalf("expected downgrade error from remove, got: %v", err)
+	}
+
+	// The manifest must still record the newer version — nothing was downgraded.
+	after, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatalf("load manifest after refused ops: %v", err)
+	}
+	if after.QakitVersion != "9.0.0" {
+		t.Fatalf("manifest qakitVersion was downgraded to %q", after.QakitVersion)
+	}
+
+	// --force overrides, matching init/sync.
+	if _, err := engine.Add(engine.AddOptions{Dir: dir, Modules: []string{"ci-pipeline"}, QakitVersion: "0.4.8", Force: true}); err != nil {
+		t.Fatalf("Add --force should override downgrade guard: %v", err)
+	}
+}
+
 // A pre-existing starter file (e.g. package.json) must never be overwritten
 // silently: init warns that dependencies/scripts must be merged manually.
 func TestInitWarnsAboutExistingStarterFiles(t *testing.T) {

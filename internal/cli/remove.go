@@ -39,7 +39,13 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			if opts.json {
-				return writeJSON(out, res)
+				if err := writeJSON(out, res); err != nil {
+					return err
+				}
+				if res.Conflicts > 0 {
+					return exitError(ExitCodeConflicts, fmt.Errorf("remove skipped %d file(s) with conflicts (exit code %d); re-run with --force to remove them", res.Conflicts, ExitCodeConflicts))
+				}
+				return nil
 			}
 
 			plain := isPlainMode(opts.plain)
@@ -60,6 +66,9 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 			printWarnings(out, res.Warnings, plain, true)
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest updated in .qakit.json\n", headerPrefix("📦", plain))
+			}
+			if res.Conflicts > 0 {
+				return exitError(ExitCodeConflicts, fmt.Errorf("remove skipped %d file(s) with conflicts (exit code %d); re-run with --force to remove them", res.Conflicts, ExitCodeConflicts))
 			}
 			return nil
 		},
