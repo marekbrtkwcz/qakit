@@ -219,6 +219,10 @@ func overlayReferenceWarning(relPath string, disk []byte) string {
 		if !bytes.Contains(disk, []byte("AGENTS.md")) {
 			return "GEMINI.md exists without referencing AGENTS.md; add '@./AGENTS.md' so Gemini CLI loads project rules"
 		}
+	case ".github/copilot-instructions.md":
+		if !bytes.Contains(disk, []byte("AGENTS.md")) {
+			return ".github/copilot-instructions.md exists without referencing AGENTS.md; link '../AGENTS.md' so GitHub Copilot loads project rules"
+		}
 	}
 	return ""
 }

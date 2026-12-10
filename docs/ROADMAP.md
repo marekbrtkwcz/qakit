@@ -52,7 +52,7 @@ flowchart LR
 | **`codex`** (OpenAI Codex CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | przez skille / `AGENTS.md` |
 | **`gemini`** (Gemini CLI) | ✅ v0.1 | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | przez skille / `GEMINI.md` |
 | **`vibe`** (Mistral Vibe CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.vibe/agents/<name>.toml` + `.vibe/prompts/<name>.md` |
-| **`copilot`** (GitHub Copilot) | 🔜 v0.4 | `.github/copilot-instructions.md` | `.agents/skills/` / instrukcje | `.github/agents/*.agent.md` |
+| **`copilot`** (GitHub Copilot) | ✅ v0.4 | `.github/copilot-instructions.md` | `.agents/skills/<name>/SKILL.md` | `.github/agents/*.agent.md` |
 
 ---
 
@@ -143,5 +143,5 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
 * [ ] **Nowe kartridże domenowe:** Web API w Go (`go test -race -count=2 ./...`), Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
-* [ ] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/`).
+* [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).
 * [ ] **Zewnętrzny overlay firmowy:** opcjonalne ładowanie dodatkowych skilli/presetów z prywatnego repo Git zespołu ponad wbudowany `core/`.

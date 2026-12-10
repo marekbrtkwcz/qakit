@@ -194,7 +194,7 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 				huh.NewMultiSelect[string]().
 					Title("AI client adapters").
 					Description("Shared files are deduplicated.").
-					Height(7).
+					Height(8).
 					Options(adapterOpts...).
 					Value(&selectedAdapters).
 					Validate(func(vals []string) error {
@@ -295,6 +295,8 @@ func adapterLabel(name string) string {
 		return "claude — Claude Code (.claude/)"
 	case "codex":
 		return "codex — Codex CLI (.agents/skills/)"
+	case "copilot":
+		return "copilot — GitHub Copilot (.github/agents/)"
 	case "gemini":
 		return "gemini — Gemini CLI (GEMINI.md)"
 	case "vibe":

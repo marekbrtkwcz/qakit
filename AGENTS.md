@@ -5,7 +5,7 @@
 
 ## 1. Domain Glossary
 - **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and preset templates compiled into the binary via `//go:embed`.
-- **Adapter (`internal/adapter/`):** Thin translator mapping `CoreBundle` into client-specific file layouts (`agy`, `claude`, `codex`, `gemini`, `vibe`). Shared paths (`AGENTS.md`, `.agents/skills/`) are deduplicated.
+- **Adapter (`internal/adapter/`):** Thin translator mapping `CoreBundle` into client-specific file layouts (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Shared paths (`AGENTS.md`, `.agents/skills/`) are deduplicated.
 - **Manifest (`.qakit.json`):** Per-repo state file storing `schemaVersion`, `qakitVersion`, `preset`, `adapters`, and per-file SHA-256 digests plus `managed` flag.
 - **Local Overlay (`AGENTS.md`):** Marked `managed: false`; seeded once if missing and **never** overwritten by `init` or `sync` (even with `--force`).
 - **Drift (`qakit status`):** Difference between disk state, `.qakit.json` digests, and current embedded assets (`ok`, `modified`, `outdated`, `missing`).
@@ -28,4 +28,4 @@
 - **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
 
 ## 5. Known Legacy Exceptions
-- External team overlays and GitHub Copilot adapter (`copilot`) are scheduled for `v0.4+` (see `docs/ROADMAP.md`).
+- External team overlays are scheduled for `v0.4+` (see `docs/ROADMAP.md`).

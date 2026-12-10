@@ -9,7 +9,7 @@ import (
 
 func TestAvailableAndResolve(t *testing.T) {
 	avail := Available()
-	want := "agy,claude,codex,gemini,vibe"
+	want := "agy,claude,codex,copilot,gemini,vibe"
 	if strings.Join(avail, ",") != want {
 		t.Fatalf("Available() = %v, want %s", avail, want)
 	}
@@ -109,6 +109,27 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	}
 	if _, ok := claudeMap[".claude/agents/qa-planner.md"]; !ok {
 		t.Errorf("claude: missing .claude/agents/qa-planner.md")
+	}
+
+	// copilot: AGENTS.md + .agents/skills/ + .github/copilot-instructions.md + .github/agents/*.agent.md
+	copilotFiles, err := registry["copilot"].Render(bundle)
+	if err != nil {
+		t.Fatalf("copilot Render: %v", err)
+	}
+	copilotMap := indexByPath(t, copilotFiles)
+	if f, ok := copilotMap[".github/copilot-instructions.md"]; !ok || f.Managed || !strings.Contains(string(f.Content), "AGENTS.md") {
+		t.Errorf("copilot: unexpected copilot-instructions.md: %+v", f)
+	}
+	if f, ok := copilotMap[".agents/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+		t.Errorf("copilot: expected managed .agents skill, got %+v", f)
+	}
+	if a, ok := copilotMap[".github/agents/qa-planner.agent.md"]; !ok || !a.Managed {
+		t.Errorf("copilot: expected managed .github/agents/qa-planner.agent.md, got %+v", a)
+	} else {
+		agentText := string(a.Content)
+		if !strings.Contains(agentText, "name: qa-planner") || !strings.Contains(agentText, "# Planner Role") {
+			t.Errorf("copilot: unexpected agent content:\n%s", agentText)
+		}
 	}
 
 	// vibe: AGENTS.md + .agents/skills/ + .vibe/prompts/*.md + .vibe/agents/*.toml
