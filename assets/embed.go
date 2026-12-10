@@ -288,6 +288,7 @@ func mergeFilesFromDir(dir string, managed bool, dst map[string]TemplateFile) er
 			return fmt.Errorf("read %s: %w", p, err)
 		}
 		rel := strings.TrimPrefix(p, dir+"/")
+		rel = strings.TrimSuffix(rel, ".tmpl")
 		dst[rel] = TemplateFile{
 			Path:    rel,
 			Content: raw,

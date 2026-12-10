@@ -142,6 +142,6 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ---
 
 ### Faza 5: `v0.4+` — Kolejne stosy, adaptery i overlaye zespołowe
-* [ ] **Nowe kartridże domenowe:** Web API w Go (`go test -race -count=2 ./...`), Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
+* [ ] **Nowe kartridże domenowe:** ~~Web API w Go (`go-api` ✅ v0.4)~~, Vitest, Pact (contract testing), LLM Evals, `qa-tooling`.
 * [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).
 * [ ] **Zewnętrzny overlay firmowy:** opcjonalne ładowanie dodatkowych skilli/presetów z prywatnego repo Git zespołu ponad wbudowany `core/`.

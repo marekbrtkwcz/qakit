@@ -1,0 +1,70 @@
+package api_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"example.com/qa-go-api/internal/api"
+)
+
+// assertAllowedOrigin enforces the QAKIT_SEC_ALLOWLIST kill switch using exact
+// scheme+host origin matching so prefix bypasses (e.g. :3987 vs :39871) are blocked.
+func assertAllowedOrigin(t *testing.T, targetURL string) {
+	t.Helper()
+	parsedTarget, err := url.Parse(targetURL)
+	if err != nil || parsedTarget.Scheme == "" || parsedTarget.Host == "" {
+		t.Fatalf("KILL SWITCH: invalid target URL %q", targetURL)
+	}
+	targetOrigin := strings.ToLower(parsedTarget.Scheme + "://" + parsedTarget.Host)
+
+	rawAllowlist := strings.TrimSpace(os.Getenv("QAKIT_SEC_ALLOWLIST"))
+	if rawAllowlist == "" {
+		t.Fatalf("KILL SWITCH: QAKIT_SEC_ALLOWLIST is empty; refusing to run security regression tests against %s", targetOrigin)
+	}
+	for _, entry := range strings.Split(rawAllowlist, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		parsedEntry, err := url.Parse(entry)
+		if err != nil || parsedEntry.Scheme == "" || parsedEntry.Host == "" {
+			continue
+		}
+		if strings.ToLower(parsedEntry.Scheme+"://"+parsedEntry.Host) == targetOrigin {
+			return
+		}
+	}
+	t.Fatalf("KILL SWITCH: target origin %q is not in QAKIT_SEC_ALLOWLIST (%q)", targetOrigin, rawAllowlist)
+}
+
+func TestSecurityRegressionBaseline(t *testing.T) {
+	baseURL := strings.TrimSpace(os.Getenv("API_BASE_URL"))
+	var client *http.Client
+
+	if baseURL == "" {
+		srv := httptest.NewServer(api.NewMux())
+		t.Cleanup(srv.Close)
+		baseURL = srv.URL
+		client = srv.Client()
+	} else {
+		assertAllowedOrigin(t, baseURL)
+		client = http.DefaultClient
+	}
+
+	resp, err := client.Get(strings.TrimRight(baseURL, "/") + "/health")
+	if err != nil {
+		t.Fatalf("GET /health failed: %v", err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
+	}
+	if server := resp.Header.Get("Server"); server != "" {
+		t.Errorf("unexpected Server header disclosure: %q", server)
+	}
+}

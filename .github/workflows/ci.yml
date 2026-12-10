@@ -139,6 +139,23 @@ jobs:
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/k6/data/users.json"
 
+      - name: Verify go-api + security-reg + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset go-api --adapters all --dir "$TMPDIR" --plain
+          ./qakit add security-reg ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && go vet ./... && go test -race -count=2 -v ./...)
+          set +e
+          OUT="$(cd "$TMPDIR" && API_BASE_URL="http://127.0.0.1:39871" QAKIT_SEC_ALLOWLIST="http://127.0.0.1:3987" go test -v -run TestSecurityRegressionBaseline ./internal/api 2>&1)"
+          CODE=$?
+          set -e
+          if [ "$CODE" -eq 0 ] || ! echo "$OUT" | grep -q "KILL SWITCH"; then
+            echo "Expected go-api security kill switch to block prefix-bypass origin, got:"
+            echo "$OUT"
+            exit 1
+          fi
+
       - name: Smoke-test qakit mcp stdio server
         run: |
           OUT="$(printf '%s\n%s\n' \

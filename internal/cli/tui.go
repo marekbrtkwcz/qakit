@@ -263,6 +263,8 @@ func presetLabel(name string) string {
 		return "ai-overlay — QA skills, 4 roles & AGENTS.md"
 	case "api-only":
 		return "api-only — Node + TS + Zod API tests"
+	case "go-api":
+		return "go-api — Go Web API + httptest contracts"
 	case "perf-k6":
 		return "perf-k6 — Grafana k6 + TS profiles"
 	case "web-e2e":

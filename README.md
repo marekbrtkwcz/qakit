@@ -10,13 +10,14 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `web-e2e` | Playwright + TypeScript + Zod scaffold (3-layer API client, Page Objects, `qa-web-e2e` skill). |
 | `perf-k6` | Grafana k6 + TypeScript scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, URL tag cardinality control, and `qa-perf-k6` skill. |
 | `api-only` | Lightweight Node.js + TypeScript + Zod API & contract testing scaffold (`qa-api-testing` skill). |
+| `go-api` | Go Web API + `net/http/httptest` contract testing scaffold (`qa-go-api` skill, strict JSON decoding, `go vet` + `go test -race -count=2` gates). |
 
 ## 🧩 Attachable Modules (`qakit add`)
 
 | Module | Compatible Presets | What It Adds |
 | :--- | :--- | :--- |
 | `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill, `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter test (for `web-e2e`). |
-| `security-reg` | `ai-overlay`, `api-only`, `web-e2e` | `qa-security-reg` skill and preset-tailored security regression baseline with `QAKIT_SEC_ALLOWLIST` kill switch. |
+| `security-reg` | `ai-overlay`, `api-only`, `go-api`, `web-e2e` | `qa-security-reg` skill and preset-tailored security regression baseline with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
 
