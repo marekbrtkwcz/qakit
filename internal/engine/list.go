@@ -79,7 +79,7 @@ func presetDescription(name string) string {
 	case "api-only":
 		return "Lightweight Node.js + TypeScript + Zod API & contract testing scaffold"
 	case "perf-k6":
-		return "Grafana k6 scenario with switchable profiles (smoke/load/stress/spike/soak)"
+		return "Grafana k6 + TypeScript scenario with switchable profiles (smoke/load/stress/spike/soak)"
 	case "web-e2e":
 		return "Playwright E2E with 3-layer API client, Page Objects & Zod contracts"
 	default:

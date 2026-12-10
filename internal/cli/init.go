@@ -13,7 +13,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newInitCmd() *cobra.Command {
+func newInitCmd(opts *globalOptions) *cobra.Command {
 	var (
 		preset      string
 		adaptersCSV string
@@ -28,8 +28,9 @@ func newInitCmd() *cobra.Command {
 		Short: "Initialize QA skills, agent roles, and AI client adapters in a repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			selectedAdapters := strings.Split(adaptersCSV, ",")
+			var modules []string // nil = inherit modules from an existing .qakit.json
 
-			if shouldUseInitTUI(cmd) {
+			if shouldUseInitTUI(cmd, opts.json) {
 				wiz, err := runInitWizard(cmd.InOrStdin(), cmd.OutOrStdout(), initWizardResult{
 					Preset:   preset,
 					Adapters: adapter.Available(),
@@ -44,12 +45,14 @@ func newInitCmd() *cobra.Command {
 					return err
 				}
 				preset = wiz.Preset
+				if len(wiz.Modules) > 0 {
+					modules = wiz.Modules
+				}
 				selectedAdapters = wiz.Adapters
 				dir = wiz.Dir
 				dryRun = wiz.DryRun
 			}
 
-			var modules []string // nil = inherit modules from an existing .qakit.json
 			if cmd.Flags().Changed("modules") {
 				modules = []string{}
 				for _, m := range strings.Split(modulesCSV, ",") {
@@ -73,10 +76,10 @@ func newInitCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				return writeJSON(out, res)
 			}
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			mode := "applied"
 			icon := "🚀"
 			if res.DryRun {

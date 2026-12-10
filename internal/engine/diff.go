@@ -127,24 +127,91 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 	return res, nil
 }
 
+const diffContextLines = 3
+
 type diffOp struct {
 	kind byte // ' ', '-', '+'
 	line string
 }
 
-// unifiedDiff renders a standard unified diff between diskText (a/) and targetText (b/).
+// unifiedDiff renders a standard contextual unified diff between diskText (a/) and targetText (b/).
 func unifiedDiff(relPath, diskText, targetText string) string {
 	a := splitLines(diskText)
 	b := splitLines(targetText)
 
 	ops := diffLines(a, b)
+	oldLineAt := make([]int, len(ops)+1)
+	newLineAt := make([]int, len(ops)+1)
+	oldLine, newLine := 1, 1
+	for i, op := range ops {
+		oldLineAt[i] = oldLine
+		newLineAt[i] = newLine
+		switch op.kind {
+		case ' ':
+			oldLine++
+			newLine++
+		case '-':
+			oldLine++
+		case '+':
+			newLine++
+		}
+	}
+	oldLineAt[len(ops)] = oldLine
+	newLineAt[len(ops)] = newLine
+
+	type hunkRange struct{ start, end int }
+	var hunks []hunkRange
+	for i, op := range ops {
+		if op.kind == ' ' {
+			continue
+		}
+		start := i - diffContextLines
+		if start < 0 {
+			start = 0
+		}
+		end := i + diffContextLines + 1
+		if end > len(ops) {
+			end = len(ops)
+		}
+		if len(hunks) > 0 && start <= hunks[len(hunks)-1].end {
+			hunks[len(hunks)-1].end = end
+		} else {
+			hunks = append(hunks, hunkRange{start: start, end: end})
+		}
+	}
+	if len(hunks) == 0 {
+		return ""
+	}
+
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "--- a/%s\n+++ b/%s\n", relPath, relPath)
-	fmt.Fprintf(&sb, "@@ -1,%d +1,%d @@\n", len(a), len(b))
-	for _, op := range ops {
-		sb.WriteByte(op.kind)
-		sb.WriteString(op.line)
-		sb.WriteByte('\n')
+	for _, h := range hunks {
+		oldCount, newCount := 0, 0
+		for _, op := range ops[h.start:h.end] {
+			switch op.kind {
+			case ' ':
+				oldCount++
+				newCount++
+			case '-':
+				oldCount++
+			case '+':
+				newCount++
+			}
+		}
+		oldStart := oldLineAt[h.start]
+		if oldCount == 0 {
+			oldStart--
+		}
+		newStart := newLineAt[h.start]
+		if newCount == 0 {
+			newStart--
+		}
+		fmt.Fprintf(&sb, "@@ -%d,%d +%d,%d @@\n", oldStart, oldCount, newStart, newCount)
+		for _, op := range ops[h.start:h.end] {
+			sb.WriteByte(op.kind)
+			sb.WriteString(op.line)
+			sb.WriteByte('\n')
+		}
 	}
 	return sb.String()
 }

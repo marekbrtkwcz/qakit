@@ -12,10 +12,10 @@ import (
 // When empty, the module version from `go install ...@vX.Y.Z` build info is used.
 var Version = ""
 
-var (
-	globalPlain bool
-	globalJSON  bool
-)
+type globalOptions struct {
+	plain bool
+	json  bool
+}
 
 // resolvedVersion returns the ldflags version, the Go module build version, or "dev".
 func resolvedVersion() string {
@@ -32,6 +32,8 @@ func resolvedVersion() string {
 
 // NewRootCmd builds the root qakit Cobra command.
 func NewRootCmd() *cobra.Command {
+	opts := &globalOptions{}
+
 	root := &cobra.Command{
 		Use:     "qakit",
 		Short:   "Portable QA engineering process, skills, and AI client adapters",
@@ -41,19 +43,19 @@ func NewRootCmd() *cobra.Command {
 		},
 	}
 
-	root.PersistentFlags().BoolVar(&globalPlain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
-	root.PersistentFlags().BoolVar(&globalJSON, "json", false, "Emit machine-readable JSON output")
+	root.PersistentFlags().BoolVar(&opts.plain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
+	root.PersistentFlags().BoolVar(&opts.json, "json", false, "Emit machine-readable JSON output")
 
 	root.AddCommand(
-		newAddCmd(),
-		newDiffCmd(),
-		newDoctorCmd(),
-		newInitCmd(),
-		newListCmd(),
+		newAddCmd(opts),
+		newDiffCmd(opts),
+		newDoctorCmd(opts),
+		newInitCmd(opts),
+		newListCmd(opts),
 		newMCPCmd(),
-		newRemoveCmd(),
-		newStatusCmd(),
-		newSyncCmd(),
+		newRemoveCmd(opts),
+		newStatusCmd(opts),
+		newSyncCmd(opts),
 	)
 
 	return root

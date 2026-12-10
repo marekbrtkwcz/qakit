@@ -27,6 +27,7 @@ func TestInitUsesTUIWhenTTYAndNoFlags(t *testing.T) {
 		wizardCalled = true
 		return initWizardResult{
 			Preset:   "ai-overlay",
+			Modules:  []string{"mcp-config"},
 			Adapters: []string{"claude"},
 			Dir:      dir,
 			DryRun:   false,
@@ -48,8 +49,25 @@ func TestInitUsesTUIWhenTTYAndNoFlags(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err != nil {
 		t.Fatalf("expected CLAUDE.md to be created from wizard selection: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err != nil {
+		t.Fatalf("expected .mcp.json to be created from wizard module selection: %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(dir, "GEMINI.md")); !os.IsNotExist(err) {
 		t.Fatalf("expected GEMINI.md not to be created when only claude was selected")
+	}
+}
+
+func TestCompatibleModuleFiltering(t *testing.T) {
+	k6Opts := compatibleModuleOptions("perf-k6")
+	for _, opt := range k6Opts {
+		if opt.Value == "ux-wcag" || opt.Value == "security-reg" {
+			t.Errorf("module %q should not be offered for perf-k6", opt.Value)
+		}
+	}
+
+	filtered := filterCompatibleModules("perf-k6", []string{"ux-wcag", "security-reg", "ci-pipeline", "mcp-config"})
+	if strings.Join(filtered, ",") != "ci-pipeline,mcp-config" {
+		t.Fatalf("unexpected filtered modules: %v", filtered)
 	}
 }
 

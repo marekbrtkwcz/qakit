@@ -1,4 +1,8 @@
-export const profiles = {
+import type { Options } from "k6/options";
+
+export type ProfileName = "smoke" | "load" | "stress" | "spike" | "soak";
+
+export const profiles: Record<ProfileName, Options> = {
   smoke: {
     vus: 1,
     duration: "10s",
@@ -33,8 +37,8 @@ export const profiles = {
   },
 };
 
-export function selectProfile(name = "smoke") {
-  const key = (name || "smoke").toLowerCase();
+export function selectProfile(name = "smoke"): Options {
+  const key = (name || "smoke").toLowerCase() as ProfileName;
   const profile = profiles[key];
   if (!profile) {
     throw new Error(`Unknown k6 PROFILE "${name}". Expected one of: ${Object.keys(profiles).join(", ")}`);

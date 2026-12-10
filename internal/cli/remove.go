@@ -9,7 +9,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newRemoveCmd() *cobra.Command {
+func newRemoveCmd(opts *globalOptions) *cobra.Command {
 	var (
 		dir    string
 		dryRun bool
@@ -38,11 +38,11 @@ func newRemoveCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			mode := "applied"
 			icon := "🧹"
 			if res.DryRun {

@@ -6,7 +6,7 @@ description: Enforce Grafana k6 performance test standards — single scenario w
 # Performance Testing Standards (Grafana k6 — Constraints Only)
 
 ## Architecture
-- **Single Scenario + Switchable Profiles:** Keep business flow logic in `k6/scenarios/*.js` and select load shape (`smoke`, `load`, `stress`, `spike`, `soak`) via `PROFILE` from `k6/profiles.js`.
+- **Single Scenario + Switchable Profiles:** Keep business flow logic in `k6/scenarios/*.ts` (native k6 TypeScript) and select load shape (`smoke`, `load`, `stress`, `spike`, `soak`) via `PROFILE` from `k6/profiles.ts`.
 - **SharedArray in `init`:** Load JSON/CSV test data exclusively via `new SharedArray(...)` in the `init` stage so memory is shared across VUs.
 - **Explicit Thresholds:** Every scenario must define objective `thresholds` (`http_req_failed`, `http_req_duration` p95/p99).
 

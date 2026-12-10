@@ -1,13 +1,19 @@
 import http from "k6/http";
 import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
-import { selectProfile } from "../profiles.js";
+import type { Options } from "k6/options";
+import { selectProfile } from "../profiles.ts";
 
-const users = new SharedArray("users", () => JSON.parse(open("../data/users.json")));
+interface TestUser {
+  id: string;
+  role: string;
+}
+
+const users = new SharedArray<TestUser>("users", () => JSON.parse(open("../data/users.json")) as TestUser[]);
 
 const profile = selectProfile(__ENV.PROFILE || "smoke");
 
-export const options = {
+export const options: Options = {
   ...profile,
   thresholds: {
     http_req_failed: ["rate<0.01"],
@@ -15,7 +21,7 @@ export const options = {
   },
 };
 
-export default function () {
+export default function (): void {
   const baseUrl = __ENV.BASE_URL || "http://localhost:3000";
   const user = users[__VU % users.length];
 

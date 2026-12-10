@@ -1,0 +1,161 @@
+package assets
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestAvailablePresetsAndModules(t *testing.T) {
+	presets := AvailablePresets()
+	for _, want := range []string{"ai-overlay", "api-only", "perf-k6", "web-e2e"} {
+		if !containsString(presets, want) {
+			t.Errorf("expected preset %q in %v", want, presets)
+		}
+	}
+
+	modules := AvailableModules()
+	for _, want := range []string{"ci-pipeline", "mcp-config", "security-reg", "ux-wcag"} {
+		if !containsString(modules, want) {
+			t.Errorf("expected module %q in %v", want, modules)
+		}
+	}
+}
+
+func TestNormalizeModuleName(t *testing.T) {
+	cases := map[string]string{
+		"ux-wcag":      "ux-wcag",
+		"+ux-wcag":     "ux-wcag",
+		"  +UX-WCAG  ": "ux-wcag",
+		"CI-Pipeline":  "ci-pipeline",
+		"   ":          "",
+	}
+	for in, want := range cases {
+		if got := NormalizeModuleName(in); got != want {
+			t.Errorf("NormalizeModuleName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLoadModuleInfoAndSupportsPreset(t *testing.T) {
+	ux, err := LoadModuleInfo("+ux-wcag")
+	if err != nil {
+		t.Fatalf("LoadModuleInfo(ux-wcag): %v", err)
+	}
+	if ux.Name != "ux-wcag" || ux.Description == "" {
+		t.Fatalf("unexpected ux-wcag info: %+v", ux)
+	}
+	if !ux.SupportsPreset("web-e2e") || !ux.SupportsPreset("ai-overlay") {
+		t.Errorf("expected ux-wcag to support web-e2e and ai-overlay, got presets=%v", ux.Presets)
+	}
+	if ux.SupportsPreset("perf-k6") || ux.SupportsPreset("api-only") {
+		t.Errorf("expected ux-wcag not to support perf-k6 or api-only, got presets=%v", ux.Presets)
+	}
+
+	ci, err := LoadModuleInfo("ci-pipeline")
+	if err != nil {
+		t.Fatalf("LoadModuleInfo(ci-pipeline): %v", err)
+	}
+	for _, p := range AvailablePresets() {
+		if !ci.SupportsPreset(p) {
+			t.Errorf("expected ci-pipeline to support %q", p)
+		}
+	}
+
+	if _, err := LoadModuleInfo("nonexistent"); err == nil {
+		t.Fatalf("expected error for unknown module")
+	}
+}
+
+func TestLoadBundleCorePresetAndModuleLayers(t *testing.T) {
+	// Web E2E + ux-wcag + ci-pipeline should merge core skills/agents, preset files,
+	// module extra role (qa-ux-auditor), preset-specific starter test, and managed CI workflow.
+	bundle, err := LoadBundle("WEB-E2E", "+ux-wcag", "ci-pipeline", "ux-wcag")
+	if err != nil {
+		t.Fatalf("LoadBundle failed: %v", err)
+	}
+	if bundle.Preset != "web-e2e" {
+		t.Errorf("expected normalized preset web-e2e, got %q", bundle.Preset)
+	}
+	if strings.Join(bundle.Modules, ",") != "ci-pipeline,ux-wcag" {
+		t.Errorf("expected deduplicated sorted modules [ci-pipeline,ux-wcag], got %v", bundle.Modules)
+	}
+	if len(bundle.AgentsMD) == 0 {
+		t.Errorf("expected non-empty AGENTS.md")
+	}
+
+	hasAgent := func(name string) bool {
+		for _, a := range bundle.Agents {
+			if a.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	for _, role := range []string{"qa-planner", "qa-writer", "qa-refactor", "qa-review", "qa-ux-auditor"} {
+		if !hasAgent(role) {
+			t.Errorf("expected agent role %q in bundle", role)
+		}
+	}
+
+	fileByPath := map[string]TemplateFile{}
+	for _, f := range bundle.Files {
+		fileByPath[f.Path] = f
+	}
+	if a11y, ok := fileByPath["tests/a11y.spec.ts"]; !ok || a11y.Managed {
+		t.Errorf("expected unmanaged tests/a11y.spec.ts, got %+v (exists=%v)", a11y, ok)
+	}
+	if wf, ok := fileByPath[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed {
+		t.Errorf("expected managed .github/workflows/qa-quality-gates.yml, got %+v (exists=%v)", wf, ok)
+	}
+
+	// Default preset fallback in ci-pipeline for ai-overlay.
+	aiBundle, err := LoadBundle("ai-overlay", "ci-pipeline")
+	if err != nil {
+		t.Fatalf("LoadBundle(ai-overlay, ci-pipeline): %v", err)
+	}
+	foundWF := false
+	for _, f := range aiBundle.Files {
+		if f.Path == ".github/workflows/qa-quality-gates.yml" && f.Managed {
+			foundWF = true
+		}
+	}
+	if !foundWF {
+		t.Errorf("expected default ci-pipeline workflow for ai-overlay")
+	}
+}
+
+func TestLoadBundleValidationErrors(t *testing.T) {
+	if _, err := LoadBundle("unknown-preset"); err == nil {
+		t.Errorf("expected error for unknown preset")
+	}
+	if _, err := LoadBundle("ai-overlay", "unknown-module"); err == nil {
+		t.Errorf("expected error for unknown module")
+	}
+	if _, err := LoadBundle("perf-k6", "ux-wcag"); err == nil {
+		t.Errorf("expected compatibility error for perf-k6 + ux-wcag")
+	}
+}
+
+func TestParseFrontmatter(t *testing.T) {
+	raw := "---\r\n# comment\r\nname: \"demo-skill\"\r\ndescription: 'Line with: colon'\r\ninvalid-line-without-colon\r\n---\r\n\r\n# Heading\r\nBody text.\r\n"
+	meta, body := parseFrontmatter(raw)
+	if meta["name"] != "demo-skill" {
+		t.Errorf("expected name=demo-skill, got %q", meta["name"])
+	}
+	if meta["description"] != "Line with: colon" {
+		t.Errorf("expected description preserved, got %q", meta["description"])
+	}
+	if body != "# Heading\nBody text." {
+		t.Errorf("unexpected body: %q", body)
+	}
+
+	noFM, body2 := parseFrontmatter("  Plain markdown without frontmatter  ")
+	if len(noFM) != 0 || body2 != "Plain markdown without frontmatter" {
+		t.Errorf("unexpected result without frontmatter: meta=%v body=%q", noFM, body2)
+	}
+
+	unclosed, body3 := parseFrontmatter("---\nname: broken\nno closing fence")
+	if len(unclosed) != 0 || !strings.Contains(body3, "name: broken") {
+		t.Errorf("unexpected result for unclosed frontmatter: meta=%v body=%q", unclosed, body3)
+	}
+}

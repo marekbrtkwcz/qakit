@@ -9,7 +9,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newSyncCmd() *cobra.Command {
+func newSyncCmd(opts *globalOptions) *cobra.Command {
 	var (
 		dir    string
 		dryRun bool
@@ -31,10 +31,10 @@ func newSyncCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				return writeJSON(out, res)
 			}
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			mode := "applied"
 			icon := "🔄"
 			if res.DryRun {

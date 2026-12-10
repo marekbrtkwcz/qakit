@@ -9,7 +9,7 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
-func newStatusCmd() *cobra.Command {
+func newStatusCmd(opts *globalOptions) *cobra.Command {
 	var dir string
 
 	cmd := &cobra.Command{
@@ -24,7 +24,7 @@ func newStatusCmd() *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if globalJSON {
+			if opts.json {
 				if err := writeJSON(out, res); err != nil {
 					return err
 				}
@@ -34,7 +34,7 @@ func newStatusCmd() *cobra.Command {
 				}
 				return nil
 			}
-			plain := isPlainMode(globalPlain)
+			plain := isPlainMode(opts.plain)
 			modulesPart := ""
 			if len(res.Modules) > 0 {
 				modulesPart = " modules=" + strings.Join(res.Modules, ",")

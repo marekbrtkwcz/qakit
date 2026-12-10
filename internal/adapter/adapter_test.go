@@ -1,0 +1,133 @@
+package adapter
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/marekbrtkwcz/qakit/assets"
+)
+
+func TestAvailableAndResolve(t *testing.T) {
+	avail := Available()
+	want := "agy,claude,codex,gemini,vibe"
+	if strings.Join(avail, ",") != want {
+		t.Fatalf("Available() = %v, want %s", avail, want)
+	}
+
+	all, err := Resolve([]string{"all"})
+	if err != nil {
+		t.Fatalf("Resolve(all): %v", err)
+	}
+	if len(all) != len(avail) {
+		t.Fatalf("expected %d adapters for 'all', got %d", len(avail), len(all))
+	}
+
+	dedup, err := Resolve([]string{" Claude ", "agy", "CLAUDE", ""})
+	if err != nil {
+		t.Fatalf("Resolve(dedup): %v", err)
+	}
+	if len(dedup) != 2 || dedup[0].Name() != "agy" || dedup[1].Name() != "claude" {
+		t.Fatalf("expected sorted deduplicated [agy claude], got %+v", dedup)
+	}
+
+	for _, bad := range [][]string{{}, {"", "   "}, {"unknown"}} {
+		if _, err := Resolve(bad); err == nil {
+			t.Errorf("Resolve(%v) expected error, got nil", bad)
+		}
+	}
+}
+
+func TestAdaptersRenderExpectedLayouts(t *testing.T) {
+	bundle := assets.CoreBundle{
+		Preset:   "ai-overlay",
+		AgentsMD: []byte("# Project Overlay\n"),
+		Skills: []assets.Skill{
+			{
+				Name:        "qa-quality-gates",
+				Description: "Deterministic quality gates",
+				RawContent:  []byte("---\nname: qa-quality-gates\n---\n# Gates\n"),
+			},
+		},
+		Agents: []assets.Agent{
+			{
+				Name:        "qa-planner",
+				Description: `Plan "high-risk" QA flows`,
+				Body:        "# Planner Role",
+				RawContent:  []byte("---\nname: qa-planner\n---\n# Planner Role\n"),
+			},
+		},
+	}
+
+	indexByPath := func(t *testing.T, files []PlannedFile) map[string]PlannedFile {
+		t.Helper()
+		m := make(map[string]PlannedFile, len(files))
+		for _, f := range files {
+			if _, dup := m[f.Path]; dup {
+				t.Fatalf("duplicate rendered path %q", f.Path)
+			}
+			m[f.Path] = f
+		}
+		return m
+	}
+
+	// agy & codex: AGENTS.md (unmanaged) + .agents/skills/
+	for _, name := range []string{"agy", "codex"} {
+		files, err := registry[name].Render(bundle)
+		if err != nil {
+			t.Fatalf("%s Render: %v", name, err)
+		}
+		m := indexByPath(t, files)
+		if f, ok := m["AGENTS.md"]; !ok || f.Managed {
+			t.Errorf("%s: expected unmanaged AGENTS.md, got %+v", name, f)
+		}
+		if f, ok := m[".agents/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+			t.Errorf("%s: expected managed .agents skill, got %+v", name, f)
+		}
+	}
+
+	// gemini: AGENTS.md + .agents/skills/ + GEMINI.md pointer
+	gemFiles, err := registry["gemini"].Render(bundle)
+	if err != nil {
+		t.Fatalf("gemini Render: %v", err)
+	}
+	gemMap := indexByPath(t, gemFiles)
+	if f, ok := gemMap["GEMINI.md"]; !ok || !f.Managed || string(f.Content) != "@./AGENTS.md\n" {
+		t.Errorf("gemini: unexpected GEMINI.md: %+v", f)
+	}
+
+	// claude: AGENTS.md + CLAUDE.md + .claude/skills/ + .claude/agents/
+	claudeFiles, err := registry["claude"].Render(bundle)
+	if err != nil {
+		t.Fatalf("claude Render: %v", err)
+	}
+	claudeMap := indexByPath(t, claudeFiles)
+	if f, ok := claudeMap["CLAUDE.md"]; !ok || !f.Managed || string(f.Content) != "@AGENTS.md\n" {
+		t.Errorf("claude: unexpected CLAUDE.md: %+v", f)
+	}
+	if _, ok := claudeMap[".claude/skills/qa-quality-gates/SKILL.md"]; !ok {
+		t.Errorf("claude: missing .claude/skills/qa-quality-gates/SKILL.md")
+	}
+	if _, ok := claudeMap[".claude/agents/qa-planner.md"]; !ok {
+		t.Errorf("claude: missing .claude/agents/qa-planner.md")
+	}
+
+	// vibe: AGENTS.md + .agents/skills/ + .vibe/prompts/*.md + .vibe/agents/*.toml
+	vibeFiles, err := registry["vibe"].Render(bundle)
+	if err != nil {
+		t.Fatalf("vibe Render: %v", err)
+	}
+	vibeMap := indexByPath(t, vibeFiles)
+	if p, ok := vibeMap[".vibe/prompts/qa-planner.md"]; !ok || !p.Managed || string(p.Content) != "# Planner Role\n" {
+		t.Errorf("vibe: unexpected prompt file: %+v", p)
+	}
+	tomlFile, ok := vibeMap[".vibe/agents/qa-planner.toml"]
+	if !ok || !tomlFile.Managed {
+		t.Fatalf("vibe: missing managed .vibe/agents/qa-planner.toml")
+	}
+	tomlText := string(tomlFile.Content)
+	if !strings.Contains(tomlText, `agent_type = "agent"`) ||
+		!strings.Contains(tomlText, `description = "Plan \"high-risk\" QA flows"`) ||
+		!strings.Contains(tomlText, `system_prompt_id = "qa-planner"`) {
+		t.Errorf("vibe: unexpected TOML content:\n%s", tomlText)
+	}
+}

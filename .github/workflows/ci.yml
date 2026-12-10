@@ -71,12 +71,13 @@ jobs:
       - name: Build qakit
         run: go build -trimpath -o ./qakit ./cmd/qakit
 
-      - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline
+      - name: Verify web-e2e + ux-wcag + security-reg + ci-pipeline + mcp-config
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset web-e2e --adapters all --dir "$TMPDIR" --plain
-          ./qakit add ux-wcag security-reg ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit add ux-wcag security-reg ci-pipeline mcp-config --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
+          node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/.mcp.json"
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
 
       - name: Verify api-only + security-reg + ci-pipeline
@@ -93,6 +94,17 @@ jobs:
           ./qakit init --preset perf-k6 --adapters all --dir "$TMPDIR" --plain
           ./qakit add ci-pipeline --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
+          node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/k6/data/users.json"
+
+      - name: Smoke-test qakit mcp stdio server
+        run: |
+          OUT="$(printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"prompts/list"}' \
+            | ./qakit mcp)"
+          echo "$OUT" | grep -q '"name":"qakit"'
+          echo "$OUT" | grep -q '"qa-ux-auditor"'
 
   lint:
     name: golangci-lint

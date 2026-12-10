@@ -139,3 +139,50 @@ func TestDiffReportsUnifiedDiffsForDriftedFiles(t *testing.T) {
 		t.Fatalf("expected unified diff content, got:\n%s", entry.Diff)
 	}
 }
+
+func TestDiffUsesContextualHunksForLargeFiles(t *testing.T) {
+	dir := t.TempDir()
+
+	if _, err := engine.Init(engine.InitOptions{
+		Dir:      dir,
+		Preset:   "ai-overlay",
+		Adapters: []string{"agy"},
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	skillPath := filepath.Join(dir, ".agents", "skills", "qa-quality-gates", "SKILL.md")
+	orig, err := os.ReadFile(skillPath)
+	if err != nil {
+		t.Fatalf("read skill: %v", err)
+	}
+	lines := strings.Split(strings.ReplaceAll(string(orig), "\r\n", "\n"), "\n")
+	if len(lines) < 15 {
+		t.Fatalf("expected SKILL.md to have at least 15 lines for hunk test, got %d", len(lines))
+	}
+
+	// Modify a single line near the end and verify distant top lines are omitted from the diff.
+	targetIdx := len(lines) - 3
+	lines[targetIdx] = lines[targetIdx] + " (local edit)"
+	if err := os.WriteFile(skillPath, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatalf("write modified skill: %v", err)
+	}
+
+	res, err := engine.Diff(engine.DiffOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Diff failed: %v", err)
+	}
+	if len(res.Entries) != 1 {
+		t.Fatalf("expected 1 diff entry, got %d", len(res.Entries))
+	}
+	diff := res.Entries[0].Diff
+	if !strings.Contains(diff, "(local edit)") {
+		t.Fatalf("expected edited line in diff, got:\n%s", diff)
+	}
+	if strings.Contains(diff, "name: qa-quality-gates") {
+		t.Fatalf("expected distant unchanged header lines to be omitted from contextual hunk, got:\n%s", diff)
+	}
+	if strings.Contains(diff, "@@ -1,") {
+		t.Fatalf("expected hunk to start near the edited line rather than line 1, got:\n%s", diff)
+	}
+}
