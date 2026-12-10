@@ -23,11 +23,12 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
 - `claude` — `CLAUDE.md` (`@AGENTS.md`), `.claude/skills/`, `.claude/agents/`
+- `codex` — `AGENTS.md`, `.agents/skills/`
+- `copilot` — `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, `.agents/skills/` (GitHub Copilot)
 - `gemini` — `GEMINI.md` (`@./AGENTS.md`), `.agents/skills/`
 - `vibe` — `AGENTS.md`, `.agents/skills/`, `.vibe/agents/*.toml`, `.vibe/prompts/*.md`
-- `codex` — `AGENTS.md`, `.agents/skills/`
 
-Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`) or recreated if intentionally deleted. SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
+Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`) or recreated if intentionally deleted. SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
 
 ## 🚀 Quick Start
 

@@ -23,11 +23,12 @@ type Adapter interface {
 }
 
 var registry = map[string]Adapter{
-	"agy":    agyAdapter{},
-	"claude": claudeAdapter{},
-	"gemini": geminiAdapter{},
-	"vibe":   vibeAdapter{},
-	"codex":  codexAdapter{},
+	"agy":     agyAdapter{},
+	"claude":  claudeAdapter{},
+	"codex":   codexAdapter{},
+	"copilot": copilotAdapter{},
+	"gemini":  geminiAdapter{},
+	"vibe":    vibeAdapter{},
 }
 
 // Available returns the sorted list of supported adapter names.

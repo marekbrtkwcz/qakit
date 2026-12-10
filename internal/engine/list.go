@@ -95,6 +95,8 @@ func adapterDescription(name string) string {
 		return "Claude Code (CLAUDE.md, .claude/skills/, .claude/agents/)"
 	case "codex":
 		return "OpenAI Codex CLI (AGENTS.md, .agents/skills/)"
+	case "copilot":
+		return "GitHub Copilot (.github/copilot-instructions.md, .github/agents/, .agents/skills/)"
 	case "gemini":
 		return "Gemini CLI (GEMINI.md, .agents/skills/)"
 	case "vibe":

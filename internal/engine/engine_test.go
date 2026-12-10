@@ -22,8 +22,8 @@ func TestInitAllAdaptersCreatesDeduplicatedFilesAndManifest(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	if len(res.Adapters) != 5 {
-		t.Fatalf("expected 5 adapters, got %v", res.Adapters)
+	if len(res.Adapters) != 6 {
+		t.Fatalf("expected 6 adapters, got %v", res.Adapters)
 	}
 
 	expectedFiles := []string{
@@ -37,6 +37,11 @@ func TestInitAllAdaptersCreatesDeduplicatedFilesAndManifest(t *testing.T) {
 		".claude/agents/qa-writer.md",
 		".claude/agents/qa-refactor.md",
 		".claude/agents/qa-review.md",
+		".github/copilot-instructions.md",
+		".github/agents/qa-planner.agent.md",
+		".github/agents/qa-writer.agent.md",
+		".github/agents/qa-refactor.agent.md",
+		".github/agents/qa-review.agent.md",
 		".vibe/agents/qa-planner.toml",
 		".vibe/prompts/qa-planner.md",
 	}
