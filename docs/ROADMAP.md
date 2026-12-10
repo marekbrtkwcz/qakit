@@ -214,6 +214,11 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Zewnętrzny overlay zespołowy (`--overlay <path-or-git>`):** nakładanie firmowych `skills/`, `agents/`, `files/` i `managed/` ponad wbudowany `core/` (ścieżka lokalna lub repo Git z `#ref`), pełny `sync` z SHA-256.
 * [x] **Moduł `+git-hooks`:** niezależne od IDE/CLI hooki `.githooks/pre-commit` (skan sekretów + `qakit status`) i `.githooks/pre-push` (`qakit verify`) z automatycznym `0755` i zakazem `--no-verify`.
 
+### Patch `v0.5.1` — Pełniejsze testy WCAG 2.2, fix `storageState`, retry rename na Windowsie i porządki ✅ *(zrealizowane)*
+* [x] **`ux-wcag`:** zrównanie `qa-ux-auditor` do WCAG 2.2 AA; `a11y.spec.ts` z `QAKIT_A11Y_ROUTES`, testem Focus Not Obscured (2.4.11), Target Size `24×24` px (2.5.8) i integracją z fixture `pageerror`/`5xx`.
+* [x] **`web-e2e` & `git-hooks`:** fix pierwszego uruchomienia `storageState` w `playwright.config.ts`; rozszerzone wzorce sekretów w `.githooks/pre-commit`.
+* [x] **Stabilność i jakość:** retry atomowego `os.Rename` na Windowsie, rozszerzone testy jednostkowe (overlay, diff, doctor probes, verify, MCP), jedno źródło prawdy dla etykiet TUI, wstrzykiwane opcje testowe bez globalnych `var`, podział `internal/mcp/tool_schemas.go` / `tools.go`.
+
 ---
 
 ### Faza 5: `v0.5.x+` — Kolejne stosy domenowe

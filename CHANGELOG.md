@@ -6,6 +6,23 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.5.1] — WCAG 2.2 starter checks, first-run storageState fix, Windows atomic rename retry, and internal cleanup
+
+### Added
+- `ux-wcag` (`web-e2e` starter `tests/a11y.spec.ts`): multi-route coverage via `QAKIT_A11Y_ROUTES`, deterministic Focus Not Obscured check (WCAG 2.4.11 via `document.elementFromPoint`), minimum `24x24` CSS px Target Size / spacing check (WCAG 2.5.8), and `src/fixtures/test.js` integration so accessibility specs also fail on uncaught `pageerror` and unexpected `5xx`.
+- `git-hooks` (`pre-commit`): expanded staged secret detection to cover `github_pat_`, `AIza...`, `sk_live_`/`sk_test_`, and `xox[baprs]-` tokens alongside AWS, GitHub classic, and private key patterns.
+- Tests: expanded unit test coverage across `assets` (overlay loading), `internal/cli` (`verify`, TUI catalog labels), `internal/doctor` (real subprocess probes & timeouts), `internal/engine` (`diff` & Git overlay cloning), `internal/manifest` (atomic rename retry), and `internal/mcp`.
+
+### Fixed
+- `web-e2e` (`playwright.config.ts`): enable `storageState` on the first run whenever `AUTH_API_URL`, `AUTH_USER_EMAIL`, and `AUTH_USER_PASSWORD` are set (previously `fs.existsSync(".auth/user.json")` ran before the `setup` project created the file).
+- `ux-wcag` (`qa-ux-auditor.md`): aligned agent role description, mission, and severity criteria with WCAG 2.2 AA.
+- `internal/manifest`: retry `os.Rename` on transient Windows sharing/access-denied errors (`renameWithRetry`) in `WriteFileAtomic`.
+
+### Changed
+- `internal/cli/tui.go`: derive preset, module, and adapter labels directly from `engine.List()` and `assets.LoadModuleInfo()` (single source of truth instead of duplicated `switch` tables).
+- `internal/doctor`, `internal/engine`: replace mutable package-level test `var`s (`probeTimeout`, `probeMCP`, `probeVersion`, `maxLCSCells`, `overlayGitTimeout`) with injectable options/parameters.
+- `internal/mcp`: split tool JSON schema declarations (`tool_schemas.go`) from `callTool` handlers (`tools.go`).
+
 ## [0.5.0] — Deeper domain skills, Biome linting, WCAG 2.2 AA, and expanded security probes
 
 ### Added
