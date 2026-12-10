@@ -78,6 +78,8 @@ func presetDescription(name string) string {
 		return "Portable QA skills, 4 pipeline roles & local AGENTS.md overlay"
 	case "api-only":
 		return "Lightweight Node.js + TypeScript + Zod API & contract testing scaffold"
+	case "go-api":
+		return "Go Web API + net/http/httptest contract testing scaffold (zero external deps)"
 	case "perf-k6":
 		return "Grafana k6 + TypeScript scenario with switchable profiles (smoke/load/stress/spike/soak)"
 	case "web-e2e":

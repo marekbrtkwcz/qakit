@@ -7,7 +7,7 @@ import (
 
 func TestAvailablePresetsAndModules(t *testing.T) {
 	presets := AvailablePresets()
-	for _, want := range []string{"ai-overlay", "api-only", "perf-k6", "web-e2e"} {
+	for _, want := range []string{"ai-overlay", "api-only", "go-api", "perf-k6", "web-e2e"} {
 		if !containsString(presets, want) {
 			t.Errorf("expected preset %q in %v", want, presets)
 		}
@@ -137,6 +137,29 @@ func TestLoadBundleCorePresetAndModuleLayers(t *testing.T) {
 	}
 	if !foundWF {
 		t.Errorf("expected default ci-pipeline workflow for ai-overlay")
+	}
+
+	// go-api + security-reg + ci-pipeline should strip .tmpl extensions cleanly.
+	goBundle, err := LoadBundle("go-api", "security-reg", "ci-pipeline")
+	if err != nil {
+		t.Fatalf("LoadBundle(go-api, security-reg, ci-pipeline): %v", err)
+	}
+	goFiles := map[string]TemplateFile{}
+	for _, f := range goBundle.Files {
+		goFiles[f.Path] = f
+	}
+	for _, want := range []string{
+		"go.mod",
+		"internal/api/handler.go",
+		"internal/api/handler_test.go",
+		"internal/api/security_regression_test.go",
+	} {
+		if f, ok := goFiles[want]; !ok || f.Managed {
+			t.Errorf("expected unmanaged %s in go-api bundle, got %+v (exists=%v)", want, f, ok)
+		}
+	}
+	if wf, ok := goFiles[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed || !strings.Contains(string(wf.Content), "go test -race -count=2") {
+		t.Errorf("expected managed Go CI workflow for go-api, got %+v (exists=%v)", wf, ok)
 	}
 }
 

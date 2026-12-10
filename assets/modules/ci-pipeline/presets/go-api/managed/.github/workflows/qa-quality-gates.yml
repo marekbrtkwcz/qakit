@@ -1,0 +1,30 @@
+name: QA Quality Gates (Go Web API)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go-api-gates:
+    name: Go Vet & Tests (2x with -race)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go tests (green twice in a row with -race)
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST || vars.API_BASE_URL }}
+        run: go test -race -count=2 -v ./...
