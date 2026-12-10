@@ -283,7 +283,7 @@ func moduleLabel(name string) string {
 	case "security-reg":
 		return "security-reg — Security regression + kill switch"
 	case "ux-wcag":
-		return "ux-wcag — WCAG 2.1 AA + qa-ux-auditor"
+		return "ux-wcag — WCAG 2.2 AA + qa-ux-auditor"
 	default:
 		return name
 	}
