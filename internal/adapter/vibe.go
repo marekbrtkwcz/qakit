@@ -3,6 +3,7 @@ package adapter
 import (
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/marekbrtkwcz/qakit/assets"
 )
@@ -10,6 +11,40 @@ import (
 type vibeAdapter struct{}
 
 func (vibeAdapter) Name() string { return "vibe" }
+
+// vibeToolNames maps Claude-style tool names to Mistral Vibe tool names.
+// Vibe has no grep/glob tools (search runs through the shell), so read-only
+// search roles get bash for searching.
+var vibeToolNames = map[string]string{
+	"Read":  "read_file",
+	"Grep":  "bash",
+	"Glob":  "bash",
+	"Edit":  "edit",
+	"Write": "write_file",
+	"Bash":  "bash",
+}
+
+// vibeToolList translates Claude-style tool names into deduplicated Vibe tool names.
+func vibeToolList(names []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if v, ok := vibeToolNames[n]; ok && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// tomlStringArray renders a TOML string array like ["a", "b"].
+func tomlStringArray(items []string) string {
+	quoted := make([]string, 0, len(items))
+	for _, item := range items {
+		quoted = append(quoted, fmt.Sprintf("%q", item))
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
 
 func (vibeAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 	files := sharedAgentsFiles(bundle)
@@ -22,14 +57,18 @@ func (vibeAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 			Managed: true,
 		})
 
-		tomlContent := fmt.Sprintf(
-			"agent_type = \"agent\"\ndescription = %q\nsystem_prompt_id = %q\n",
-			agent.Description,
-			agent.Name,
-		)
+		toml := fmt.Sprintf("agent_type = %q\ndescription = %q\nsystem_prompt_id = %q\n",
+			"agent", agent.Description, agent.Name)
+		// Translate Claude-style tool restrictions so read-only roles stay read-only in Vibe.
+		if enabled := vibeToolList(agent.Tools); len(enabled) > 0 {
+			toml += fmt.Sprintf("enabled_tools = %s\n", tomlStringArray(enabled))
+		}
+		if disabled := vibeToolList(agent.DisallowedTools); len(disabled) > 0 {
+			toml += fmt.Sprintf("disabled_tools = %s\n", tomlStringArray(disabled))
+		}
 		files = append(files, PlannedFile{
 			Path:    path.Join(".vibe", "agents", agent.Name+".toml"),
-			Content: []byte(tomlContent),
+			Content: []byte(toml),
 			Managed: true,
 		})
 	}

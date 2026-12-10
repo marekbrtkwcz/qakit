@@ -17,7 +17,8 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 		Short: "Report drift against .qakit.json without modifying files (non-zero exit on drift)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Status(engine.StatusOptions{
-				Dir: dir,
+				Dir:          dir,
+				QakitVersion: resolvedVersion(),
 			})
 			if err != nil {
 				return err
@@ -29,8 +30,8 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 					return err
 				}
 				if res.HasDrift() {
-					return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
-						res.Modified, res.Outdated, res.Missing, res.Orphaned)
+					return exitError(ExitCodeDrift, fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
+						res.Modified, res.Outdated, res.Missing, res.Orphaned))
 				}
 				return nil
 			}
@@ -58,8 +59,8 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if res.HasDrift() {
-				return fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
-					res.Modified, res.Outdated, res.Missing, res.Orphaned)
+				return exitError(ExitCodeDrift, fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",
+					res.Modified, res.Outdated, res.Missing, res.Orphaned))
 			}
 			return nil
 		},

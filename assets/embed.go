@@ -26,6 +26,10 @@ type Agent struct {
 	Description string
 	Body        string
 	RawContent  []byte
+	// Tools is the positive tool allowlist from frontmatter (Claude-style names).
+	Tools []string
+	// DisallowedTools is the negative tool restriction from frontmatter (Claude-style names).
+	DisallowedTools []string
 }
 
 // TemplateFile represents a non-adapter project file embedded in a preset or module.
@@ -262,10 +266,12 @@ func mergeAgentsFromDir(dir string, dst map[string]Agent) error {
 			name = strings.TrimSuffix(entry.Name(), ".md")
 		}
 		dst[name] = Agent{
-			Name:        name,
-			Description: meta["description"],
-			Body:        body,
-			RawContent:  raw,
+			Name:            name,
+			Description:     meta["description"],
+			Body:            body,
+			RawContent:      raw,
+			Tools:           splitCSVFrontmatter(meta["tools"]),
+			DisallowedTools: splitCSVFrontmatter(meta["disallowedTools"]),
 		}
 	}
 	return nil
@@ -357,6 +363,21 @@ func sortedFiles(m map[string]TemplateFile) []TemplateFile {
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].Path < out[j].Path
 	})
+	return out
+}
+
+// splitCSVFrontmatter splits a comma-separated frontmatter value into clean entries.
+func splitCSVFrontmatter(v string) []string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
 	return out
 }
 

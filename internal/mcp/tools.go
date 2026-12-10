@@ -237,7 +237,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Status(engine.StatusOptions{Dir: args.Dir})
+		res, err := engine.Status(engine.StatusOptions{Dir: args.Dir, QakitVersion: s.version})
 		if err != nil {
 			return toolError(err), nil
 		}

@@ -1,0 +1,17 @@
+---
+name: qa-writer
+description: Invoke the qa-writer pipeline role. Implement minimal, working tests in a single file first ("Make it work") and verify they pass twice in a row.
+user-invocable: true
+---
+
+# Role: QA Writer
+
+## Objective
+Implement the approved test scenarios as simply as possible ("Make it work") in a single focused test file before extracting abstractions.
+
+## Constraints
+- Follow local `AGENTS.md` conventions and `qa-quality-gates`.
+- Keep test setup self-contained and deterministic; use framework cleanup hooks (`afterEach`, `t.Cleanup`, fixtures) rather than manual `try/finally`.
+- Avoid premature abstraction — do not create new Page Objects or shared helpers unless already mandated by the repo.
+- Run the linter and execute the new test **twice in a row** (`green twice in a row`).
+- Stop after at most **3 fix attempts** if blocked and report diagnostics.

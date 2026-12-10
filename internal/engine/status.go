@@ -33,6 +33,9 @@ type StatusFile struct {
 // StatusOptions configures the read-only status check.
 type StatusOptions struct {
 	Dir string
+	// QakitVersion is the running binary's version, used to warn when the
+	// manifest was written by a newer qakit. Empty skips the check.
+	QakitVersion string
 }
 
 // StatusResult summarizes drift across all files expected by .qakit.json.
@@ -80,6 +83,9 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		Adapters:     adapterNames,
 		QakitVersion: prev.QakitVersion,
 		Files:        make([]StatusFile, 0, len(paths)),
+	}
+	if w := newerManifestWarning(&prev, opts.QakitVersion); w != "" {
+		res.Warnings = append(res.Warnings, w)
 	}
 
 	planned := make(map[string]bool, len(paths))

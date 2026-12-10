@@ -147,3 +147,56 @@ func TestCLIReinitInheritsPresetFromManifest(t *testing.T) {
 		t.Fatalf("expected web-e2e skill under the requested claude adapter: %v", err)
 	}
 }
+
+// Exit codes must be distinguishable in CI: 2 for drift, 3 for sync conflicts,
+// 1 for runtime errors.
+func TestCLIExitCodes(t *testing.T) {
+	dir := t.TempDir()
+
+	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+
+	// Clean status exits 0.
+	if _, _, err := runCLI("status", "--dir", dir, "--plain"); err != nil {
+		t.Fatalf("clean status should exit 0, got: %v", err)
+	}
+
+	// Drift exits 2.
+	if err := os.WriteFile(filepath.Join(dir, ".agents", "skills", "qa-quality-gates", "SKILL.md"), []byte("# edited\n"), 0o644); err != nil {
+		t.Fatalf("seed drift: %v", err)
+	}
+	_, _, err := runCLI("status", "--dir", dir, "--plain")
+	if err == nil {
+		t.Fatal("expected drift error from status")
+	}
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeDrift {
+		t.Fatalf("expected drift exit code %d, got %d", cli.ExitCodeDrift, code)
+	}
+
+	// Sync with conflicts exits 3 (edited managed file is skipped).
+	_, _, err = runCLI("sync", "--dir", dir, "--plain")
+	if err == nil {
+		t.Fatal("expected conflict error from sync")
+	}
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+		t.Fatalf("expected conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
+	}
+
+	// Sync --force resolves the conflict and exits 0.
+	if _, _, err := runCLI("sync", "--dir", dir, "--force", "--plain"); err != nil {
+		t.Fatalf("sync --force should exit 0, got: %v", err)
+	}
+	if _, _, err := runCLI("status", "--dir", dir, "--plain"); err != nil {
+		t.Fatalf("status after sync --force should exit 0, got: %v", err)
+	}
+
+	// Runtime errors exit 1.
+	_, _, err = runCLI("status", "--dir", filepath.Join(dir, "does-not-exist"), "--plain")
+	if err == nil {
+		t.Fatal("expected error for missing manifest")
+	}
+	if code := cli.ExitCodeOf(err); code != 1 {
+		t.Fatalf("expected exit code 1 for runtime error, got %d", code)
+	}
+}

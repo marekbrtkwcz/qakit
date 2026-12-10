@@ -59,6 +59,7 @@ qakit remove ux-wcag --dir ./path/to/repo
 # Check drift and inspect unified diffs before syncing (read-only)
 qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
+# Exit codes: 0 = clean, 2 = drift (status), 3 = sync conflicts, 1 = runtime error
 
 # Safely update managed files and prune unmodified orphans
 qakit sync --dir ./path/to/repo --dry-run

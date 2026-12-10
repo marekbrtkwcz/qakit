@@ -1,0 +1,34 @@
+package cli
+
+import "errors"
+
+// ExitCodeDrift is returned when `qakit status` reports drift.
+const ExitCodeDrift = 2
+
+// ExitCodeConflicts is returned when `qakit sync` (or `qakit init`) skips
+// managed files because of local edits or pre-existing foreign files.
+const ExitCodeConflicts = 3
+
+// ExitError wraps an error with a dedicated process exit code so CI scripts
+// can distinguish drift (2) and conflicts (3) from runtime errors (1).
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string { return e.Err.Error() }
+func (e *ExitError) Unwrap() error { return e.Err }
+
+func exitError(code int, err error) error {
+	return &ExitError{Code: code, Err: err}
+}
+
+// ExitCodeOf returns the process exit code for a command error:
+// 2 for drift, 3 for conflicts, 1 for any other error.
+func ExitCodeOf(err error) int {
+	var ec *ExitError
+	if errors.As(err, &ec) {
+		return ec.Code
+	}
+	return 1
+}

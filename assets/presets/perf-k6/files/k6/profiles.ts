@@ -43,5 +43,13 @@ export function selectProfile(name = "smoke"): Options {
   if (!profile) {
     throw new Error(`Unknown k6 PROFILE "${name}". Expected one of: ${Object.keys(profiles).join(", ")}`);
   }
+  // KILL SWITCH: profiles heavier than smoke never run without an explicit
+  // human/CI opt-in. Pass -e QAKIT_HEAVY_OK=1 to confirm a heavy profile.
+  if (key !== "smoke" && __ENV.QAKIT_HEAVY_OK !== "1") {
+    throw new Error(
+      `KILL SWITCH: profile "${key}" is heavier than smoke and QAKIT_HEAVY_OK is not set. ` +
+        "Only humans or scheduled CI may run heavy profiles; re-run with -e QAKIT_HEAVY_OK=1 to confirm."
+    );
+  }
   return profile;
 }
