@@ -278,6 +278,10 @@ func moduleLabel(name string) string {
 	switch name {
 	case "ci-pipeline":
 		return "ci-pipeline — GitHub Actions quality gate"
+	case "git-hooks":
+		return "git-hooks — Client-agnostic Git pre-commit & pre-push hooks"
+	case "hooks":
+		return "hooks — Claude Code PreToolUse & Stop quality gates"
 	case "mcp-config":
 		return "mcp-config — .mcp.json + MCP skill"
 	case "security-reg":

@@ -378,6 +378,7 @@ jobs:
               <main id="main">
                 <h1>Fitness app under test</h1>
                 <a href="#main">Skip to content</a>
+                <button type="button" style="min-width:44px;min-height:44px">Start workout</button>
               </main>
             </body>
           </html>`;
