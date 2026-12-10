@@ -97,29 +97,34 @@ jobs:
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run typecheck)
           node -e '
             const http = require("node:http");
-            const { spawnSync } = require("node:child_process");
+            const { spawn } = require("node:child_process");
+            const run = (cmd, args, env, capture) => new Promise((resolve) => {
+              const p = spawn(cmd, args, {
+                cwd: process.argv[1],
+                env: { ...process.env, ...env },
+                stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
+              });
+              let out = "";
+              if (capture) {
+                p.stdout.on("data", (d) => { out += d; });
+                p.stderr.on("data", (d) => { out += d; });
+              }
+              p.on("close", (code) => resolve({ code, out }));
+            });
             const srv = http.createServer((req, res) => {
               res.setHeader("x-content-type-options", "nosniff");
               res.setHeader("content-type", "application/json");
               res.end(JSON.stringify({ status: "ok" }));
             });
-            srv.listen(0, "127.0.0.1", () => {
+            srv.listen(0, "127.0.0.1", async () => {
               const port = srv.address().port;
               const base = `http://127.0.0.1:${port}`;
-              const ok = spawnSync("npm", ["test"], {
-                cwd: process.argv[1],
-                env: { ...process.env, API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base },
-                stdio: "inherit",
-              });
-              const blocked = spawnSync("node", ["--test", "tests/security-regression.test.ts"], {
-                cwd: process.argv[1],
-                env: { ...process.env, API_BASE_URL: `${base}1`, QAKIT_SEC_ALLOWLIST: base },
-                encoding: "utf8",
-              });
+              const ok = await run("npm", ["test"], { API_BASE_URL: base, QAKIT_SEC_ALLOWLIST: base }, false);
+              const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: `${base}1`, QAKIT_SEC_ALLOWLIST: base }, true);
               srv.close();
-              if (ok.status !== 0) process.exit(ok.status || 1);
-              if (blocked.status === 0 || !(blocked.stdout + blocked.stderr).includes("KILL SWITCH")) {
-                console.error("Expected kill switch to block prefix-bypass origin");
+              if (ok.code !== 0) process.exit(ok.code || 1);
+              if (blocked.code === 0 || !blocked.out.includes("KILL SWITCH")) {
+                console.error("Expected kill switch to block prefix-bypass origin, got:", blocked.out);
                 process.exit(1);
               }
             });
