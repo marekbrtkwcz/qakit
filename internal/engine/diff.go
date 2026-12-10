@@ -43,7 +43,7 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 		return DiffResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
+	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "")
 	if err != nil {
 		return DiffResult{}, err
 	}
@@ -226,9 +226,22 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-// diffLines computes an LCS-based line diff between a and b.
+const maxLCSCells = 4_000_000
+
+// diffLines computes an LCS-based line diff between a and b, falling back to a
+// linear replace diff when the DP matrix would exceed maxLCSCells.
 func diffLines(a, b []string) []diffOp {
 	n, m := len(a), len(b)
+	if n > 0 && m > 0 && n > maxLCSCells/m {
+		ops := make([]diffOp, 0, n+m)
+		for _, line := range a {
+			ops = append(ops, diffOp{kind: '-', line: line})
+		}
+		for _, line := range b {
+			ops = append(ops, diffOp{kind: '+', line: line})
+		}
+		return ops
+	}
 	dp := make([][]int, n+1)
 	for i := range dp {
 		dp[i] = make([]int, m+1)
