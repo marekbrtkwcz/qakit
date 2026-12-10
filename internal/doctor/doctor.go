@@ -3,11 +3,15 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // probeMCP executes a lightweight MCP stdio handshake against the resolved qakit binary.
@@ -56,6 +60,17 @@ func DefaultTools() []ToolSpec {
 				"windows": "winget install --id GoLang.Go -e",
 				"darwin":  "brew install go",
 				"linux":   "sudo apt-get install -y golang-go",
+			},
+		},
+		{
+			Name:     "golangci-lint",
+			Binary:   "golangci-lint",
+			Category: "runtime",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest",
+				"darwin":  "brew install golangci-lint",
+				"linux":   "go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest",
 			},
 		},
 		{
@@ -149,8 +164,59 @@ func DefaultTools() []ToolSpec {
 	}
 }
 
+// ToolNames returns the list of supported doctor tool names in catalog order.
+func ToolNames() []string {
+	defaults := DefaultTools()
+	names := make([]string, 0, len(defaults))
+	for _, t := range defaults {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
 // Run checks the requested tool names (or all defaults if names is empty).
 func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) {
+	return runWithRequired(names, nil, goos, lookup)
+}
+
+// RunForDir checks tools and, when dir contains a .qakit.json manifest, promotes
+// the runtimes required by that preset and attached modules from optional to required.
+func RunForDir(names []string, dir, goos string, lookup LookupFunc) ([]CheckResult, *manifest.Manifest, error) {
+	var loaded *manifest.Manifest
+	var required map[string]bool
+	if strings.TrimSpace(dir) != "" {
+		m, err := manifest.Load(dir)
+		if err == nil {
+			loaded = &m
+			required = requiredToolsForManifest(m)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
+		}
+	}
+	results, err := runWithRequired(names, required, goos, lookup)
+	return results, loaded, err
+}
+
+func requiredToolsForManifest(m manifest.Manifest) map[string]bool {
+	req := map[string]bool{"git": true}
+	switch strings.ToLower(strings.TrimSpace(m.Preset)) {
+	case "go-api":
+		req["go"] = true
+	case "web-e2e", "api-only":
+		req["node"] = true
+	case "perf-k6":
+		req["k6"] = true
+		req["node"] = true
+	}
+	for _, mod := range m.Modules {
+		if strings.ToLower(strings.TrimSpace(mod)) == "mcp-config" {
+			req["mcp"] = true
+		}
+	}
+	return req
+}
+
+func runWithRequired(names []string, required map[string]bool, goos string, lookup LookupFunc) ([]CheckResult, error) {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
@@ -162,6 +228,9 @@ func Run(names []string, goos string, lookup LookupFunc) ([]CheckResult, error) 
 	defaults := DefaultTools()
 	knownNames := make([]string, 0, len(defaults))
 	for _, t := range defaults {
+		if required[t.Name] {
+			t.Optional = false
+		}
 		catalog[t.Name] = t
 		knownNames = append(knownNames, t.Name)
 	}

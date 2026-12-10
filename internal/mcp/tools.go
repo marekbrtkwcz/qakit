@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"strings"
 
+	"github.com/marekbrtkwcz/qakit/assets"
+	"github.com/marekbrtkwcz/qakit/internal/adapter"
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
@@ -30,18 +33,27 @@ func mutatingAnnotations(idempotent bool) *ToolAnnotations {
 }
 
 func (s *Server) listTools() []Tool {
+	presets := assets.AvailablePresets()
+	modules := assets.AvailableModules()
+	adapters := adapter.Available()
+	tools := doctor.ToolNames()
+
 	return []Tool{
 		{
 			Name:        "qakit_doctor",
-			Description: "Check local runtimes and AI CLI binaries without modifying the system.",
+			Description: "Check local runtimes and AI CLI binaries without modifying the system (auto-detects preset requirements from .qakit.json when dir is provided).",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"dir": map[string]any{
+						"type":        "string",
+						"description": "Optional repository directory to read .qakit.json preset/module requirements.",
+					},
 					"tools": map[string]any{
 						"type":        "array",
-						"items":       map[string]any{"type": "string"},
-						"description": "Optional list of tool names to check (e.g. git, go, node, k6, claude, gemini, mcp).",
+						"items":       map[string]any{"type": "string", "enum": tools},
+						"description": fmt.Sprintf("Optional list of tool names to check (%s).", strings.Join(tools, ", ")),
 					},
 				},
 			},
@@ -84,12 +96,28 @@ func (s *Server) listTools() []Tool {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"dir":      map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
-					"preset":   map[string]any{"type": "string", "description": "Preset name (e.g. ai-overlay, web-e2e, perf-k6, api-only)."},
-					"adapters": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "AI client adapters (e.g. ['all'] or ['agy','claude'])."},
-					"modules":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional modules to attach during init."},
-					"dry_run":  map[string]any{"type": "boolean", "description": "Preview planned changes without writing to disk."},
-					"force":    map[string]any{"type": "boolean", "description": "Overwrite existing managed files (never overwrites local overlays)."},
+					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"preset": map[string]any{
+						"type":        "string",
+						"enum":        presets,
+						"description": fmt.Sprintf("Preset name (%s).", strings.Join(presets, ", ")),
+					},
+					"adapters": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": fmt.Sprintf("AI client adapters (%s, or ['all']).", strings.Join(adapters, ", ")),
+					},
+					"modules": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string", "enum": modules},
+						"description": fmt.Sprintf("Optional modules to attach during init (%s).", strings.Join(modules, ", ")),
+					},
+					"go_module": map[string]any{
+						"type":        "string",
+						"description": "Optional Go module path for go-api scaffolds (defaults to directory name).",
+					},
+					"dry_run": map[string]any{"type": "boolean", "description": "Preview planned changes without writing to disk."},
+					"force":   map[string]any{"type": "boolean", "description": "Overwrite existing managed files (never overwrites local overlays)."},
 				},
 			},
 		},
@@ -114,8 +142,12 @@ func (s *Server) listTools() []Tool {
 				"type":     "object",
 				"required": []string{"modules"},
 				"properties": map[string]any{
-					"dir":     map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
-					"modules": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Modules to attach (e.g. ['ux-wcag', 'ci-pipeline'])."},
+					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"modules": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string", "enum": modules},
+						"description": fmt.Sprintf("Modules to attach (%s).", strings.Join(modules, ", ")),
+					},
 					"dry_run": map[string]any{"type": "boolean", "description": "Preview changes without writing to disk."},
 					"force":   map[string]any{"type": "boolean", "description": "Overwrite locally modified managed files."},
 				},
@@ -153,12 +185,13 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 	switch params.Name {
 	case "qakit_doctor":
 		var args struct {
+			Dir   string   `json:"dir"`
 			Tools []string `json:"tools"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		results, runErr := doctor.Run(args.Tools, runtime.GOOS, nil)
+		results, m, runErr := doctor.RunForDir(args.Tools, args.Dir, runtime.GOOS, nil)
 		if runErr != nil {
 			return toolError(runErr), nil
 		}
@@ -168,12 +201,17 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 				missing++
 			}
 		}
-		return toolJSON(map[string]any{
+		payload := map[string]any{
 			"os":              runtime.GOOS,
 			"arch":            runtime.GOARCH,
 			"missingRequired": missing,
 			"tools":           results,
-		}), nil
+		}
+		if m != nil {
+			payload["preset"] = m.Preset
+			payload["modules"] = m.Modules
+		}
+		return toolJSON(payload), nil
 
 	case "qakit_list":
 		res, err := engine.List()
@@ -214,6 +252,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 			Preset   string   `json:"preset"`
 			Adapters []string `json:"adapters"`
 			Modules  []string `json:"modules"`
+			GoModule string   `json:"go_module"`
 			DryRun   bool     `json:"dry_run"`
 			Force    bool     `json:"force"`
 		}
@@ -233,6 +272,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 			Adapters:     args.Adapters,
 			DryRun:       args.DryRun,
 			Force:        args.Force,
+			GoModule:     args.GoModule,
 			QakitVersion: s.version,
 		})
 		if err != nil {

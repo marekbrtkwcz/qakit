@@ -23,6 +23,7 @@ type reconcileInput struct {
 	Adapters     []string
 	DryRun       bool
 	Force        bool
+	GoModule     string
 	QakitVersion string
 	Prev         *manifest.Manifest // nil when no .qakit.json exists yet
 }
@@ -53,7 +54,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		in.QakitVersion = DefaultQakitVersion
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFiles(in.Preset, in.Modules, in.Adapters)
+	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule)
 	if err != nil {
 		return reconcileOutput{}, err
 	}

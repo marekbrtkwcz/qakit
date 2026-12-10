@@ -19,6 +19,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		adaptersCSV string
 		modulesCSV  string
 		dir         string
+		goModule    string
 		dryRun      bool
 		force       bool
 	)
@@ -65,6 +66,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				Adapters:     selectedAdapters,
 				DryRun:       dryRun,
 				Force:        force,
+				GoModule:     goModule,
 				QakitVersion: resolvedVersion(),
 			})
 			if err != nil {
@@ -114,6 +116,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&adaptersCSV, "adapters", "all", fmt.Sprintf("Comma-separated AI client adapters (%s, all)", strings.Join(adapter.Available(), ", ")))
 	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")
+	cmd.Flags().StringVar(&goModule, "go-module", "", "Optional Go module path for go-api scaffolds (defaults to example.com/<dir-name>)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview planned file changes without writing to disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
 

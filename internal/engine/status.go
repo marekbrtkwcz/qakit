@@ -68,7 +68,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFiles(prev.Preset, prev.Modules, prev.Adapters)
+	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "")
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -142,10 +142,10 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	return res, nil
 }
 
-// renderPlannedFiles loads the preset and module bundle, resolves adapters,
-// renders all files, deduplicates shared paths, and returns sorted target paths.
-// All content is normalized to LF so output is identical regardless of build host.
-func renderPlannedFiles(preset string, requestedModules []string, requestedAdapters []string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
+// renderPlannedFilesForDir loads the preset and module bundle, resolves adapters,
+// substitutes project/module placeholders in starter files, deduplicates shared paths,
+// and returns sorted target paths. All content is normalized to LF.
+func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -156,9 +156,13 @@ func renderPlannedFiles(preset string, requestedModules []string, requestedAdapt
 		return nil, nil, nil, nil, err
 	}
 
+	vars := resolveTemplateVars(dir, explicitGoModule)
 	byPath := map[string]adapter.PlannedFile{}
 	addPlanned := func(pf adapter.PlannedFile, source string) error {
 		pf.Path = filepath.ToSlash(pf.Path)
+		if !pf.Managed {
+			pf.Content = applyTemplateVars(pf.Content, vars)
+		}
 		pf.Content = normalizeEOL(pf.Content)
 		if existing, ok := byPath[pf.Path]; ok {
 			if !bytes.Equal(existing.Content, pf.Content) {

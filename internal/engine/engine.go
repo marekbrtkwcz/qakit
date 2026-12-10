@@ -40,6 +40,7 @@ type InitOptions struct {
 	Modules      []string
 	DryRun       bool
 	Force        bool
+	GoModule     string
 	QakitVersion string
 }
 
@@ -80,6 +81,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		Adapters:     opts.Adapters,
 		DryRun:       opts.DryRun,
 		Force:        opts.Force,
+		GoModule:     opts.GoModule,
 		QakitVersion: opts.QakitVersion,
 		Prev:         prev,
 	})

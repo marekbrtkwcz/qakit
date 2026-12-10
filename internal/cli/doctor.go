@@ -11,7 +11,10 @@ import (
 )
 
 func newDoctorCmd(opts *globalOptions) *cobra.Command {
-	var checkCSV string
+	var (
+		checkCSV string
+		dir      string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "doctor",
@@ -22,7 +25,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				names = strings.Split(checkCSV, ",")
 			}
 
-			results, err := doctor.Run(names, runtime.GOOS, nil)
+			results, m, err := doctor.RunForDir(names, dir, runtime.GOOS, nil)
 			if err != nil {
 				return err
 			}
@@ -39,13 +42,21 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				payload := struct {
 					OS              string               `json:"os"`
 					Arch            string               `json:"arch"`
+					Dir             string               `json:"dir,omitempty"`
+					Preset          string               `json:"preset,omitempty"`
+					Modules         []string             `json:"modules,omitempty"`
 					MissingRequired int                  `json:"missingRequired"`
 					Tools           []doctor.CheckResult `json:"tools"`
 				}{
 					OS:              runtime.GOOS,
 					Arch:            runtime.GOARCH,
+					Dir:             dir,
 					MissingRequired: missingRequired,
 					Tools:           results,
+				}
+				if m != nil {
+					payload.Preset = m.Preset
+					payload.Modules = m.Modules
 				}
 				if err := writeJSON(out, payload); err != nil {
 					return err
@@ -57,15 +68,22 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			plain := isPlainMode(opts.plain)
-			fmt.Fprintf(out, "%sqakit doctor (%s/%s)\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH)
+			contextPart := ""
+			if m != nil {
+				contextPart = fmt.Sprintf(" preset=%s", m.Preset)
+				if len(m.Modules) > 0 {
+					contextPart += " modules=" + strings.Join(m.Modules, ",")
+				}
+			}
+			fmt.Fprintf(out, "%sqakit doctor (%s/%s)%s\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH, contextPart)
 
 			for _, r := range results {
 				badge := doctorBadge(r.Found, r.Tool.Optional, plain)
 				if r.Found {
-					fmt.Fprintf(out, "  %s %-8s (%s) -> %s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath)
+					fmt.Fprintf(out, "  %s %-13s (%s) -> %s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath)
 					continue
 				}
-				fmt.Fprintf(out, "  %s %-8s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
+				fmt.Fprintf(out, "  %s %-13s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
 				fmt.Fprintf(out, "             install: %s\n", r.InstallHint)
 			}
 
@@ -76,6 +94,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&checkCSV, "check", "", "Comma-separated tools to check (e.g. git,go,node,k6,claude,gemini,vibe,codex,mcp)")
+	cmd.Flags().StringVar(&checkCSV, "check", "", fmt.Sprintf("Comma-separated tools to check (%s)", strings.Join(doctor.ToolNames(), ",")))
+	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory to inspect for .qakit.json preset requirements")
 	return cmd
 }

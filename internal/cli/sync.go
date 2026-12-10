@@ -59,6 +59,9 @@ func newSyncCmd(opts *globalOptions) *cobra.Command {
 			if res.Conflicts > 0 {
 				fmt.Fprintf(out, "\n%s%d managed file(s) had local edits and were skipped. Re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), res.Conflicts)
 			}
+			for _, w := range res.Warnings {
+				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
+			}
 			return nil
 		},
 	}

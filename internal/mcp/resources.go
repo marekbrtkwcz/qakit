@@ -232,8 +232,18 @@ func (s *Server) getPrompt(rawParams json.RawMessage) (GetPromptResult, *RPCErro
 
 	if dir := strings.TrimSpace(params.Arguments["dir"]); dir != "" {
 		if agentsRaw, readErr := os.ReadFile(filepath.Join(dir, "AGENTS.md")); readErr == nil && len(agentsRaw) > 0 {
+			const maxPromptAgentsBytes = 64 * 1024
 			sb.WriteString("\n\n---\n## Local Project Overlay (AGENTS.md)\n\n")
-			sb.WriteString(strings.TrimSpace(string(agentsRaw)))
+			if len(agentsRaw) > maxPromptAgentsBytes {
+				truncated := string(agentsRaw[:maxPromptAgentsBytes])
+				if idx := strings.LastIndexByte(truncated, '\n'); idx > 0 {
+					truncated = truncated[:idx]
+				}
+				sb.WriteString(strings.TrimSpace(truncated))
+				sb.WriteString("\n\n[... AGENTS.md truncated to 64 KiB ...]")
+			} else {
+				sb.WriteString(strings.TrimSpace(string(agentsRaw)))
+			}
 		}
 	}
 

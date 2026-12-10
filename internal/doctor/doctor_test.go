@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 func TestRunChecksRequestedToolsAndOSHints(t *testing.T) {
@@ -37,5 +38,51 @@ func TestRunRejectsUnknownTool(t *testing.T) {
 	_, err := doctor.Run([]string{"nonexistent-tool"}, "linux", nil)
 	if err == nil {
 		t.Fatal("expected error for unknown tool, got nil")
+	}
+}
+
+func TestRunForDirPromotesPresetAndModuleRequiredTools(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.4.1",
+		Preset:        "go-api",
+		Modules:       []string{"mcp-config"},
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+
+	lookup := func(bin string) (string, error) {
+		return "", errors.New("missing")
+	}
+
+	results, m, err := doctor.RunForDir([]string{"git", "go", "golangci-lint", "node", "mcp"}, dir, "linux", lookup)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+	if m == nil || m.Preset != "go-api" {
+		t.Fatalf("expected loaded go-api manifest, got %+v", m)
+	}
+
+	byName := map[string]doctor.CheckResult{}
+	for _, r := range results {
+		byName[r.Tool.Name] = r
+	}
+	if byName["git"].Tool.Optional {
+		t.Errorf("expected git to be required")
+	}
+	if byName["go"].Tool.Optional {
+		t.Errorf("expected go to be required for go-api preset")
+	}
+	if byName["mcp"].Tool.Optional {
+		t.Errorf("expected mcp to be required when mcp-config module is attached")
+	}
+	if !byName["node"].Tool.Optional {
+		t.Errorf("expected node to remain optional for go-api preset")
+	}
+	if !byName["golangci-lint"].Tool.Optional {
+		t.Errorf("expected golangci-lint to remain optional")
 	}
 }

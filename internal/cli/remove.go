@@ -63,6 +63,9 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 			if res.Conflicts > 0 {
 				fmt.Fprintf(out, "\n%s%d file(s) had local edits and were preserved. Re-run with --force to remove locally edited managed orphans.\n", headerPrefix("⚠️", plain), res.Conflicts)
 			}
+			for _, w := range res.Warnings {
+				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
+			}
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest updated in .qakit.json\n", headerPrefix("📦", plain))
 			}
