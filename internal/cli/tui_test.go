@@ -245,3 +245,66 @@ func TestInitHandlesTUICancelGracefully(t *testing.T) {
 		t.Fatalf("expected cancellation message, got:\n%s", stdout.String())
 	}
 }
+
+func TestRunInitWizardRealFormLoadsTargetDirManifestAndPreservesModules(t *testing.T) {
+	// Seed a target repository in a separate temp dir (not CWD) with existing manifest & modules.
+	targetDir := t.TempDir()
+	var seedOut, seedErr bytes.Buffer
+	seedCmd := NewRootCmd()
+	seedCmd.SetOut(&seedOut)
+	seedCmd.SetErr(&seedErr)
+	seedCmd.SetArgs([]string{
+		"init",
+		"--preset", "web-e2e",
+		"--adapters", "agy,claude",
+		"--modules", "ci-pipeline,mcp-config",
+		"--dir", targetDir,
+		"--plain",
+	})
+	if err := seedCmd.Execute(); err != nil {
+		t.Fatalf("seed init failed: %v", err)
+	}
+
+	origAccessible := wizardAccessible
+	t.Cleanup(func() {
+		wizardAccessible = origAccessible
+	})
+	wizardAccessible = true
+
+	// Accessible huh.Form prompts:
+	// 1. Target directory -> enter targetDir
+	// 2. QA preset (Select) -> empty line accepts pre-selected web-e2e
+	// 3. Optional QA modules (MultiSelect) -> empty line keeps pre-selected ci-pipeline & mcp-config
+	// 4. AI client adapters (MultiSelect) -> empty line keeps pre-selected agy & claude
+	// 5. Confirm Apply/Dry-run -> empty line keeps default Dry-run (true) for existing manifest
+	input := strings.NewReader(targetDir + "\n\n\n\n\n")
+	var out bytes.Buffer
+
+	res, err := defaultRunInitWizard(input, &out, initWizardResult{
+		Preset: "ai-overlay",
+		Dir:    ".",
+		DryRun: false,
+	})
+	if err != nil {
+		t.Fatalf("defaultRunInitWizard failed: %v\noutput:\n%s", err, out.String())
+	}
+
+	if res.Dir != targetDir {
+		t.Errorf("expected Dir=%q, got %q", targetDir, res.Dir)
+	}
+	if !res.HasExistingManifest || res.ExistingPreset != "web-e2e" || res.Preset != "web-e2e" {
+		t.Errorf("expected existing web-e2e manifest loaded from targetDir, got %+v", res)
+	}
+	if strings.Join(res.Modules, ",") != "ci-pipeline,mcp-config" {
+		t.Errorf("expected attached modules [ci-pipeline,mcp-config] preserved by MultiSelect, got %v", res.Modules)
+	}
+	if strings.Join(res.Adapters, ",") != "agy,claude" {
+		t.Errorf("expected adapters [agy,claude] preserved, got %v", res.Adapters)
+	}
+	if !res.DryRun {
+		t.Errorf("expected DryRun=true by default when targetDir has existing .qakit.json")
+	}
+	if !strings.Contains(out.String(), "Update existing .qakit.json now?") {
+		t.Errorf("expected existing manifest prompt in wizard output, got:\n%s", out.String())
+	}
+}

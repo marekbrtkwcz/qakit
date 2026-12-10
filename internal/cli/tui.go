@@ -29,6 +29,7 @@ type initWizardResult struct {
 var (
 	isInteractiveTTY = defaultIsInteractiveTTY
 	runInitWizard    = defaultRunInitWizard
+	wizardAccessible = false
 )
 
 func shouldUseInitTUI(cmd *cobra.Command, jsonMode bool) bool {
@@ -71,8 +72,48 @@ func defaultIsInteractiveTTY(in io.Reader, out io.Writer) bool {
 	return term.IsTerminal(int(inFile.Fd())) && term.IsTerminal(int(outFile.Fd()))
 }
 
+func configureForm(f *huh.Form, in io.Reader, out io.Writer) *huh.Form {
+	f = f.WithInput(in).WithOutput(out)
+	if wizardAccessible {
+		f = f.WithAccessible(true)
+	}
+	return f
+}
+
 func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult) (initWizardResult, error) {
-	selectedPreset := defaults.Preset
+	targetDir := strings.TrimSpace(defaults.Dir)
+	if targetDir == "" {
+		targetDir = "."
+	}
+
+	// Step 1: Choose target directory first so existing .qakit.json defaults
+	// are loaded from the actual destination rather than always from ".".
+	dirForm := configureForm(
+		huh.NewForm(
+			huh.NewGroup(
+				huh.NewInput().
+					Title("Target directory").
+					Description("Path to the repository to initialize or update.").
+					Placeholder(".").
+					Value(&targetDir).
+					Validate(func(v string) error {
+						if strings.TrimSpace(v) == "" {
+							return fmt.Errorf("target directory cannot be empty")
+						}
+						return nil
+					}),
+			),
+		),
+		in, out,
+	)
+	if err := dirForm.Run(); err != nil {
+		return initWizardResult{}, err
+	}
+	targetDir = strings.TrimSpace(targetDir)
+
+	// Reload manifest defaults from the chosen target directory.
+	loaded := loadInitWizardDefaults(targetDir, defaults.Preset, defaults.DryRun)
+	selectedPreset := loaded.Preset
 	if selectedPreset == "" {
 		presets := assets.AvailablePresets()
 		if len(presets) > 0 {
@@ -80,24 +121,42 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 		}
 	}
 
-	availableAdapters := adapter.Available()
-	selectedAdapters := append([]string(nil), defaults.Adapters...)
-	if len(selectedAdapters) == 0 {
-		selectedAdapters = append([]string(nil), availableAdapters...)
-	}
-	selectedModules := append([]string(nil), defaults.Modules...)
-
-	targetDir := defaults.Dir
-	if strings.TrimSpace(targetDir) == "" {
-		targetDir = "."
-	}
-
-	applyNow := !defaults.DryRun
-
 	presetOpts := make([]huh.Option[string], 0, len(assets.AvailablePresets()))
 	for _, p := range assets.AvailablePresets() {
 		presetOpts = append(presetOpts, huh.NewOption(presetLabel(p), p))
 	}
+
+	presetDesc := "Template bundle for this repository."
+	if loaded.HasExistingManifest {
+		presetDesc = fmt.Sprintf("Existing .qakit.json detected in %s (current preset: %s).", targetDir, loaded.ExistingPreset)
+	}
+
+	// Step 2: Choose preset before building the module MultiSelect so module
+	// options are static for the chosen preset and pre-selected values are preserved.
+	presetForm := configureForm(
+		huh.NewForm(
+			huh.NewGroup(
+				huh.NewSelect[string]().
+					Title("QA preset").
+					Description(presetDesc).
+					Options(presetOpts...).
+					Value(&selectedPreset),
+			),
+		),
+		in, out,
+	)
+	if err := presetForm.Run(); err != nil {
+		return initWizardResult{}, err
+	}
+
+	availableAdapters := adapter.Available()
+	selectedAdapters := append([]string(nil), loaded.Adapters...)
+	if len(selectedAdapters) == 0 {
+		selectedAdapters = append([]string(nil), availableAdapters...)
+	}
+
+	selectedModules := filterCompatibleModules(selectedPreset, loaded.Modules)
+	moduleOpts := compatibleModuleOptions(selectedPreset, selectedModules)
 
 	adapterOpts := make([]huh.Option[string], 0, len(availableAdapters))
 	for _, a := range availableAdapters {
@@ -108,90 +167,66 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 		adapterOpts = append(adapterOpts, opt)
 	}
 
-	presetDesc := "Template bundle for this repository."
-	if defaults.HasExistingManifest {
-		presetDesc = fmt.Sprintf("Current preset: %s (from .qakit.json).", defaults.ExistingPreset)
+	applyNow := !loaded.DryRun
+	confirmTitle := "Write files to disk now?"
+	confirmDesc := ""
+	switch {
+	case loaded.HasExistingManifest && selectedPreset != loaded.ExistingPreset:
+		confirmTitle = "WARNING: Switch preset and remove old files?"
+		confirmDesc = fmt.Sprintf("Switching %s -> %s removes old managed files.", loaded.ExistingPreset, selectedPreset)
+	case loaded.HasExistingManifest:
+		confirmTitle = "Update existing .qakit.json now?"
+		confirmDesc = "Choose Dry-run to preview changes first."
 	}
 
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Title("QA preset").
-				Description(presetDesc).
-				Options(presetOpts...).
-				Value(&selectedPreset),
+	// Step 3: Modules (with static preset-compatible options), adapters, and confirm.
+	optionsForm := configureForm(
+		huh.NewForm(
+			huh.NewGroup(
+				huh.NewMultiSelect[string]().
+					Title("Optional QA modules").
+					Description("Space toggles; uncheck to detach.").
+					Height(6).
+					Options(moduleOpts...).
+					Value(&selectedModules),
+			),
+			huh.NewGroup(
+				huh.NewMultiSelect[string]().
+					Title("AI client adapters").
+					Description("Shared files are deduplicated.").
+					Height(7).
+					Options(adapterOpts...).
+					Value(&selectedAdapters).
+					Validate(func(vals []string) error {
+						if len(vals) == 0 {
+							return fmt.Errorf("select at least one adapter")
+						}
+						return nil
+					}),
+			),
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title(confirmTitle).
+					Description(confirmDesc).
+					Affirmative("Apply").
+					Negative("Dry-run").
+					Value(&applyNow),
+			),
 		),
-		huh.NewGroup(
-			huh.NewMultiSelect[string]().
-				Title("Optional QA modules").
-				Description("Space toggles; uncheck to detach.").
-				Height(6).
-				OptionsFunc(func() []huh.Option[string] {
-					return compatibleModuleOptions(selectedPreset, selectedModules)
-				}, &selectedPreset).
-				Value(&selectedModules),
-		),
-		huh.NewGroup(
-			huh.NewMultiSelect[string]().
-				Title("AI client adapters").
-				Description("Shared files are deduplicated.").
-				Height(7).
-				Options(adapterOpts...).
-				Value(&selectedAdapters).
-				Validate(func(vals []string) error {
-					if len(vals) == 0 {
-						return fmt.Errorf("select at least one adapter")
-					}
-					return nil
-				}),
-		),
-		huh.NewGroup(
-			huh.NewInput().
-				Title("Target directory").
-				Placeholder(".").
-				Value(&targetDir).
-				Validate(func(v string) error {
-					if strings.TrimSpace(v) == "" {
-						return fmt.Errorf("target directory cannot be empty")
-					}
-					return nil
-				}),
-
-			huh.NewConfirm().
-				TitleFunc(func() string {
-					if defaults.HasExistingManifest && selectedPreset != defaults.ExistingPreset {
-						return "WARNING: Switch preset and remove old files?"
-					}
-					if defaults.HasExistingManifest {
-						return "Update existing .qakit.json now?"
-					}
-					return "Write files to disk now?"
-				}, &selectedPreset).
-				DescriptionFunc(func() string {
-					if defaults.HasExistingManifest && selectedPreset != defaults.ExistingPreset {
-						return fmt.Sprintf("Switching %s -> %s removes old managed files.", defaults.ExistingPreset, selectedPreset)
-					}
-					if defaults.HasExistingManifest {
-						return "Choose Dry-run to preview changes first."
-					}
-					return ""
-				}, &selectedPreset).
-				Affirmative("Apply").
-				Negative("Dry-run").
-				Value(&applyNow),
-		),
-	).WithInput(in).WithOutput(out)
-
-	if err := form.Run(); err != nil {
+		in, out,
+	)
+	if err := optionsForm.Run(); err != nil {
 		return initWizardResult{}, err
 	}
 
 	return initWizardResult{
-		Preset:   selectedPreset,
-		Modules:  filterCompatibleModules(selectedPreset, selectedModules),
-		Adapters: selectedAdapters,
-		Dir:      strings.TrimSpace(targetDir),
-		DryRun:   !applyNow,
+		Preset:              selectedPreset,
+		Modules:             filterCompatibleModules(selectedPreset, selectedModules),
+		Adapters:            selectedAdapters,
+		Dir:                 targetDir,
+		DryRun:              !applyNow,
+		HasExistingManifest: loaded.HasExistingManifest,
+		ExistingPreset:      loaded.ExistingPreset,
 	}, nil
 }
 

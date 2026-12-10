@@ -27,6 +27,9 @@ jobs:
         run: npm run typecheck
       # Configure BASE_URL in repository variables (or start your SUT above) to run k6 smoke gates in CI.
       # Smoke profile only; heavier profiles must be triggered deliberately by humans.
+      - name: Warn if BASE_URL is not configured
+        if: ${{ vars.BASE_URL == '' }}
+        run: echo "::warning::BASE_URL repository variable is not set — skipping k6 smoke tests. Set it in Settings → Variables → Actions."
       - uses: grafana/setup-k6-action@v1
         if: ${{ vars.BASE_URL != '' }}
       - name: k6 smoke gate (run 1)

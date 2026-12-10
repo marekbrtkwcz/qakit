@@ -48,6 +48,7 @@ type StatusResult struct {
 	Missing      int          `json:"missing"`
 	Outdated     int          `json:"outdated"`
 	Orphaned     int          `json:"orphaned"`
+	Warnings     []string     `json:"warnings,omitempty"`
 }
 
 // HasDrift reports whether any expected file is modified, outdated, missing, or orphaned.
@@ -107,6 +108,9 @@ func Status(opts StatusOptions) (StatusResult, error) {
 			// Unmanaged overlays (e.g. AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are owned by the repository.
 			state = StatusOK
 			res.OK++
+			if w := overlayReferenceWarning(relPath, disk); w != "" {
+				res.Warnings = append(res.Warnings, w)
+			}
 		case sameContent(disk, pf.Content):
 			state = StatusOK
 			res.OK++
