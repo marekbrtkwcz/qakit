@@ -30,12 +30,20 @@ type StatusFile struct {
 	Managed bool      `json:"managed"`
 }
 
+// OverlayApprover is consulted before an overlay source is fetched. Returning
+// false aborts the operation. A nil approver allows every source (library default);
+// the CLI installs one so a remote overlay recorded in a cloned .qakit.json
+// is never fetched without explicit user consent.
+type OverlayApprover func(source string) bool
+
 // StatusOptions configures the read-only status check.
 type StatusOptions struct {
 	Dir string
 	// QakitVersion is the running binary's version, used to warn when the
 	// manifest was written by a newer qakit. Empty skips the check.
 	QakitVersion string
+	// OverlayApprover approves fetching the overlay source from .qakit.json.
+	OverlayApprover OverlayApprover
 }
 
 // StatusResult summarizes drift across all files expected by .qakit.json.
@@ -71,7 +79,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay)
+	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinnedOverlayCommit(opts.Dir, &prev))
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -129,31 +137,41 @@ func Status(opts StatusOptions) (StatusResult, error) {
 // external team overlay), resolves adapters, substitutes project/module
 // placeholders in starter files, deduplicates shared paths, and returns sorted
 // target paths. All content is normalized to LF.
-func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string) ([]string, []string, []string, map[string]adapter.PlannedFile, error) {
+func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string, approver OverlayApprover, pinnedCommit string) ([]string, []string, []string, map[string]adapter.PlannedFile, string, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, "", err
 	}
+	overlayCommit := ""
 	if overlay != "" {
-		overlayDir, cleanup, err := resolveOverlayDir(dir, overlay)
+		if approver != nil && !approver(overlay) {
+			return nil, nil, nil, nil, "", fmt.Errorf("overlay source %q was not approved; refusing to fetch it", overlay)
+		}
+		overlayDir, commit, cleanup, err := resolveOverlayDirPinned(dir, overlay, pinnedCommit, false, defaultOverlayGitTimeout)
 		if err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, "", err
 		}
 		defer cleanup()
+		overlayCommit = commit
 		if err := assets.ApplyOverlayDir(&bundle, overlayDir); err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, "", err
 		}
 	}
 
 	adapters, err := adapter.Resolve(requestedAdapters)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, "", err
 	}
 
 	vars := resolveTemplateVars(dir, explicitGoModule)
 	byPath := map[string]adapter.PlannedFile{}
 	addPlanned := func(pf adapter.PlannedFile, source string) error {
 		pf.Path = filepath.ToSlash(pf.Path)
+		// An overlay-controlled name (e.g. "../../../x" in frontmatter) must
+		// never produce a planned path that escapes the target directory.
+		if !filepath.IsLocal(filepath.FromSlash(pf.Path)) {
+			return fmt.Errorf("refusing unsafe planned path %q (%s)", pf.Path, source)
+		}
 		if !pf.Managed {
 			pf.Content = applyTemplateVars(pf.Content, vars)
 		}
@@ -173,11 +191,11 @@ func renderPlannedFilesForDir(dir, preset string, requestedModules []string, req
 		adapterNames = append(adapterNames, a.Name())
 		rendered, err := a.Render(bundle)
 		if err != nil {
-			return nil, nil, nil, nil, fmt.Errorf("render adapter %s: %w", a.Name(), err)
+			return nil, nil, nil, nil, "", fmt.Errorf("render adapter %s: %w", a.Name(), err)
 		}
 		for _, f := range rendered {
 			if err := addPlanned(f, "between adapters"); err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, nil, "", err
 			}
 		}
 	}
@@ -185,7 +203,7 @@ func renderPlannedFilesForDir(dir, preset string, requestedModules []string, req
 	for _, tf := range bundle.Files {
 		pf := adapter.PlannedFile{Path: tf.Path, Content: tf.Content, Managed: tf.Managed}
 		if err := addPlanned(pf, "between template and adapter"); err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, "", err
 		}
 	}
 
@@ -195,5 +213,5 @@ func renderPlannedFilesForDir(dir, preset string, requestedModules []string, req
 	}
 	sort.Strings(paths)
 
-	return adapterNames, bundle.Modules, paths, byPath, nil
+	return adapterNames, bundle.Modules, paths, byPath, overlayCommit, nil
 }

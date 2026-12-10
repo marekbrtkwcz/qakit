@@ -1,8 +1,11 @@
 package cli_test
 
 import (
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,12 +14,23 @@ import (
 )
 
 // TestVerifyPrintHelperProcess is re-executed as the verify gate command; the
-// exit code is chosen via QAKIT_CLI_VERIFY_HELPER (pass -> 0, fail -> 7).
+// exit code is chosen via QAKIT_CLI_VERIFY_HELPER (pass -> 0, fail -> 7) or a
+// positional "fail" argument, which lets one repository mix passing and failing
+// gates without an env var per gate.
 func TestVerifyPrintHelperProcess(t *testing.T) {
 	if os.Getenv("QAKIT_CLI_VERIFY_HELPER_RUN") != "1" {
 		return // regular suite run, not a helper child
 	}
-	switch os.Getenv("QAKIT_CLI_VERIFY_HELPER") {
+	behavior := os.Getenv("QAKIT_CLI_VERIFY_HELPER")
+	if behavior == "" {
+		behavior = "pass"
+	}
+	for _, arg := range flag.Args() {
+		if arg == "fail" {
+			behavior = "fail"
+		}
+	}
+	switch behavior {
 	case "pass":
 		os.Exit(0)
 	case "fail":
@@ -82,10 +96,11 @@ func TestCLIVerifyPlainPrintsEveryGateRun(t *testing.T) {
 		t.Fatalf("expected per-gate duration in output, got:\n%s", out)
 	}
 
-	// Failing gate: each failing run is printed with FAIL, exit code, and its
-	// captured output; the command exits 4.
+	// Failing gate: each failing run is printed with FAIL and the exit code, the
+	// gate output arrives live on stderr (not repeated on stdout), and the
+	// command exits 4.
 	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "fail")
-	out, _, err = runCLI("verify", "--dir", dir, "--plain")
+	out, stderr, err := runCLI("verify", "--dir", dir, "--plain")
 	if err == nil {
 		t.Fatal("expected verify to fail")
 	}
@@ -96,13 +111,198 @@ func TestCLIVerifyPlainPrintsEveryGateRun(t *testing.T) {
 		"FAIL     round=1 custom-check",
 		"FAIL     round=2 custom-check",
 		"gate=custom-check round=1 exit=7",
-		"cli helper gate failure",
+		"output streamed live on stderr above",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q in failing verify output:\n%s", want, out)
 		}
 	}
+	if strings.Contains(out, "cli helper gate failure") {
+		t.Fatalf("the gate log belongs to the live stream, not the report:\n%s", out)
+	}
+	if strings.Count(stderr, "cli helper gate failure") != 2 {
+		t.Fatalf("expected both failing runs streamed to stderr, got:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "   | cli helper gate failure") {
+		t.Fatalf("expected the streamed line to carry the gutter, got:\n%s", stderr)
+	}
 	if strings.Contains(out, "All gates green") {
 		t.Fatalf("failing verify must not print the green summary:\n%s", out)
+	}
+}
+
+// verifyGateRepo writes a manifest with two custom gates: "alpha" passes,
+// "beta" exits 7. It exercises --gate, --fail-fast and the report writers.
+func verifyGateRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.6.1",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{
+				{Name: "alpha", Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"}},
+				{Name: "beta", Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess", "fail"}},
+			},
+		},
+		Files: map[string]manifest.FileEntry{},
+	})
+	if err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	return dir
+}
+
+// --fail-fast stops at the first failing run (no later gate, no second round)
+// while progress still streams to stderr and the result table stays on stdout.
+func TestCLIVerifyFailFast(t *testing.T) {
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	dir := verifyGateRepo(t)
+
+	out, stderr, err := runCLI("verify", "--dir", dir, "--plain", "--fail-fast")
+	if err == nil {
+		t.Fatalf("expected verify to fail:\n%s", out)
+	}
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeVerifyFailed {
+		t.Fatalf("expected exit code %d, got %d (%v)", cli.ExitCodeVerifyFailed, code, err)
+	}
+	if !strings.Contains(out, "fail-fast") || !strings.Contains(out, "rounds=1") {
+		t.Fatalf("expected the header to report the fail-fast scope, got:\n%s", out)
+	}
+	if !strings.Contains(out, "Stopped after the first failure (--fail-fast)") {
+		t.Fatalf("expected an explicit fail-fast note, got:\n%s", out)
+	}
+	if strings.Contains(out, "round=2") {
+		t.Fatalf("--fail-fast must not start the second round:\n%s", out)
+	}
+	if !strings.Contains(out, "gate=beta round=1 exit=7") {
+		t.Fatalf("expected the failing gate in the report, got:\n%s", out)
+	}
+
+	// Live progress: the running gate and its streamed output go to stderr.
+	if !strings.Contains(stderr, "run      round=1 alpha") {
+		t.Fatalf("expected a 'run' progress line on stderr, got:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "cli helper gate failure") {
+		t.Fatalf("expected the gate output streamed live to stderr, got:\n%s", stderr)
+	}
+	if strings.Contains(out, "cli helper gate failure") && strings.Count(out, "cli helper gate failure") != 1 {
+		t.Fatalf("stdout must carry the final report, not the live stream:\n%s", out)
+	}
+}
+
+// --gate narrows the run to one gate and rejects unknown names.
+func TestCLIVerifyGateSelection(t *testing.T) {
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	dir := verifyGateRepo(t)
+
+	out, _, err := runCLI("verify", "--dir", dir, "--plain", "--gate", "alpha")
+	if err != nil {
+		t.Fatalf("selecting the passing gate should exit 0, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(out, "round=1 alpha") || !strings.Contains(out, "round=2 alpha") || strings.Contains(out, "beta") {
+		t.Fatalf("expected only the alpha gate over two rounds, got:\n%s", out)
+	}
+	if !strings.Contains(out, "gates=alpha") {
+		t.Fatalf("expected the selected gate in the header, got:\n%s", out)
+	}
+
+	out, _, err = runCLI("verify", "--dir", dir, "--plain", "--gate", "nope")
+	if err == nil || !strings.Contains(err.Error(), `unknown gate "nope"`) || !strings.Contains(err.Error(), "alpha, beta") {
+		t.Fatalf("expected an unknown-gate error listing the gates, got %v\n%s", err, out)
+	}
+}
+
+// Reports are written for green and failing runs alike, and never for a
+// repository without gates (an empty report would read as a green suite).
+func TestCLIVerifyWritesReports(t *testing.T) {
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	dir := verifyGateRepo(t)
+	junit := filepath.Join(dir, "reports", "junit.xml")
+	sarif := filepath.Join(dir, "reports", "verify.sarif")
+
+	out, _, err := runCLI("verify", "--dir", dir, "--plain", "--gate", "alpha", "--junit", junit, "--sarif", sarif)
+	if err != nil {
+		t.Fatalf("green verify should exit 0, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(out, "wrote JUnit report: "+junit) || !strings.Contains(out, "wrote SARIF report: "+sarif) {
+		t.Fatalf("expected the report paths in the output, got:\n%s", out)
+	}
+	junitRaw, err := os.ReadFile(junit)
+	if err != nil {
+		t.Fatalf("read JUnit report: %v", err)
+	}
+	if !strings.Contains(string(junitRaw), `tests="2"`) || strings.Contains(string(junitRaw), "<failure") {
+		t.Fatalf("expected a green two-case JUnit report, got:\n%s", junitRaw)
+	}
+	sarifRaw, err := os.ReadFile(sarif)
+	if err != nil {
+		t.Fatalf("read SARIF report: %v", err)
+	}
+	var sarifDoc struct {
+		Version string `json:"version"`
+		Runs    []struct {
+			Results []struct {
+				RuleID string `json:"ruleId"`
+				Level  string `json:"level"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(sarifRaw, &sarifDoc); err != nil {
+		t.Fatalf("SARIF report is not valid JSON: %v", err)
+	}
+	if sarifDoc.Version != "2.1.0" || len(sarifDoc.Runs) != 1 || len(sarifDoc.Runs[0].Results) != 0 {
+		t.Fatalf("expected an empty finding list for a green run, got:\n%s", sarifRaw)
+	}
+
+	// A failing run still writes both reports before exiting 4.
+	_, _, err = runCLI("verify", "--dir", dir, "--plain", "--fail-fast", "--junit", junit, "--sarif", sarif)
+	if err == nil || cli.ExitCodeOf(err) != cli.ExitCodeVerifyFailed {
+		t.Fatalf("expected exit code %d, got %v", cli.ExitCodeVerifyFailed, err)
+	}
+	junitRaw, err = os.ReadFile(junit)
+	if err != nil {
+		t.Fatalf("read JUnit report: %v", err)
+	}
+	if !strings.Contains(string(junitRaw), "<failure") || !strings.Contains(string(junitRaw), "exited with status 7") {
+		t.Fatalf("expected the failing gate in the JUnit report, got:\n%s", junitRaw)
+	}
+	sarifRaw, err = os.ReadFile(sarif)
+	if err != nil {
+		t.Fatalf("read SARIF report: %v", err)
+	}
+	if err := json.Unmarshal(sarifRaw, &sarifDoc); err != nil {
+		t.Fatalf("SARIF report is not valid JSON: %v", err)
+	}
+	if len(sarifDoc.Runs[0].Results) != 1 || sarifDoc.Runs[0].Results[0].RuleID != "beta" || sarifDoc.Runs[0].Results[0].Level != "error" {
+		t.Fatalf("expected one beta finding, got:\n%s", sarifRaw)
+	}
+}
+
+// A repository without gates must not leave a report behind that reads green.
+func TestCLIVerifyNoGatesSkipsReports(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.6.1",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	junit := filepath.Join(dir, "junit.xml")
+
+	out, _, err := runCLI("verify", "--dir", dir, "--plain", "--junit", junit)
+	if err != nil {
+		t.Fatalf("a gate-less verify must exit 0, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(out, "No gates executed") || !strings.Contains(out, "no report written") {
+		t.Fatalf("expected the no-gates note and the skipped report, got:\n%s", out)
+	}
+	if _, err := os.Stat(junit); !os.IsNotExist(err) {
+		t.Fatalf("expected no JUnit report for a gate-less repository, stat err = %v", err)
 	}
 }

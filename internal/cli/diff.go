@@ -18,7 +18,8 @@ func newDiffCmd(opts *globalOptions) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Diff(engine.DiffOptions{
-				Dir: dir,
+				Dir:             dir,
+				OverlayApprover: overlayApprover(cmd, false),
 			})
 			if err != nil {
 				return err

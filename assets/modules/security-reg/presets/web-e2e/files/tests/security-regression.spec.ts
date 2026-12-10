@@ -27,6 +27,9 @@ const ssrfURL = (process.env.QAKIT_SEC_SSRF_URL || "").trim();
 const ssrfParam = (process.env.QAKIT_SEC_SSRF_PARAM || "url").trim();
 const rateLimitURL = (process.env.QAKIT_SEC_RATELIMIT_URL || "").trim();
 const rateLimitBurst = Number(process.env.QAKIT_SEC_RATELIMIT_BURST || "20");
+// Optional redirect probe: an endpoint that answers 3xx to an off-allowlist
+// origin. The suite must observe the 3xx itself and never follow it.
+const redirectURL = (process.env.QAKIT_SEC_REDIRECT_URL || "").trim();
 const secHeaders: Record<string, string> = JSON.parse(process.env.QAKIT_SEC_HEADERS || "{}");
 // Probes are authenticated attacks: they need the identity under test
 // (QAKIT_SEC_TOKEN, sent as Bearer) and a control URL that this identity can
@@ -121,6 +124,29 @@ test.describe("Security regression baseline", () => {
       acac === "true" && (acao === untrusted || acao === "*"),
       `CORS reflects untrusted origin "${acao}" with Access-Control-Allow-Credentials: true`,
     ).toBe(false);
+  });
+});
+
+// Regression: probes must never follow redirects — a 3xx could lead the fetch
+// outside the QAKIT_SEC_ALLOWLIST (e.g. to a metadata or attacker host).
+test.describe("Redirect hardening baseline", () => {
+  test.skip(skipWithoutAllowlist || redirectURL === "", "QAKIT_SEC_REDIRECT_URL not set");
+
+  test.beforeEach(() => {
+    assertAllowlistedTarget(target);
+    assertAllowlistedTarget(redirectURL);
+  });
+
+  test("a 3xx to an off-allowlist origin is observed, not followed", async ({ request }) => {
+    const res = await request.get(redirectURL, { maxRedirects: 0 });
+    expect(res.status(), "expected the 3xx itself, not a followed response").toBeGreaterThanOrEqual(300);
+    expect(res.status()).toBeLessThan(400);
+    const body = await res.text();
+    expect(body).not.toContain("TOP-SECRET");
+    const location = res.headers()["location"] || "";
+    if (location !== "") {
+      expect(targetAllowed(location), `redirect Location "${location}" leaves the allowlist`).toBe(false);
+    }
   });
 });
 
@@ -233,6 +259,8 @@ test.describe("BFLA baseline", () => {
     const res = await request.fetch(bflaURL, {
       method: bflaMethod,
       headers: { ...authHeaders, "content-type": "application/json" },
+      // Never follow redirects: a 3xx could lead the probe outside the allowlist.
+      maxRedirects: 0,
     });
     expect(
       res.status(),

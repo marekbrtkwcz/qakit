@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"runtime"
@@ -12,12 +13,20 @@ import (
 
 type callToolParams struct {
 	Name string `json:"name"`
-	// _meta is reserved by the MCP spec (e.g. progressToken); accepted and ignored.
+	// _meta is parsed by the session (protocol version, capabilities, progress
+	// token) and deliberately left raw here.
 	Meta      json.RawMessage `json:"_meta,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// inputResponses/requestState belong to the multi-round-trip pattern. qakit
+	// never asks for additional input, but rejecting them would break a
+	// spec-compliant client that always sends the fields.
+	InputResponses json.RawMessage `json:"inputResponses,omitempty"`
+	RequestState   string          `json:"requestState,omitempty"`
 }
 
-func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError) {
+func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams json.RawMessage) (CallToolResult, *RPCError) {
+	s := sess.srv
+
 	var params callToolParams
 	dec := json.NewDecoder(strings.NewReader(string(rawParams)))
 	dec.DisallowUnknownFields()
@@ -99,10 +108,14 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 			GoModule string   `json:"go_module"`
 			DryRun   bool     `json:"dry_run"`
 			Force    bool     `json:"force"`
+			// Detect defaults to true: a fresh repository without an explicit
+			// preset gets the one its stack files point at.
+			Detect *bool `json:"detect"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
+		detect := args.Detect == nil || *args.Detect
 		// Empty preset/adapters inherit from an existing .qakit.json (or default
 		// to ai-overlay/all for a fresh repository) inside engine.Init.
 		res, err := engine.Init(engine.InitOptions{
@@ -115,6 +128,7 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 			Force:        args.Force,
 			GoModule:     args.GoModule,
 			QakitVersion: s.version,
+			DetectPreset: detect,
 		})
 		if err != nil {
 			return toolError(err), nil
@@ -123,12 +137,23 @@ func (s *Server) callTool(rawParams json.RawMessage) (CallToolResult, *RPCError)
 
 	case "qakit_verify":
 		var args struct {
-			Dir string `json:"dir"`
+			Dir      string   `json:"dir"`
+			FailFast bool     `json:"fail_fast"`
+			Gates    []string `json:"gates"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Verify(engine.VerifyOptions{Dir: args.Dir})
+		// qakit_verify is the one long tool: it streams notifications/progress
+		// when the client asked for them and stops (killing the gate process
+		// tree) on notifications/cancelled.
+		res, err := engine.Verify(engine.VerifyOptions{
+			Dir:      args.Dir,
+			Gates:    args.Gates,
+			FailFast: args.FailFast,
+			Context:  ctx,
+			Hooks:    verifyHooks(newProgressReporter(sess, proto.progressToken)),
+		})
 		if err != nil {
 			return toolError(err), nil
 		}

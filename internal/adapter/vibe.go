@@ -13,13 +13,13 @@ type vibeAdapter struct{}
 func (vibeAdapter) Name() string { return "vibe" }
 
 // vibeToolNames maps Claude-style tool names to Mistral Vibe tool names.
-// Vibe has no grep/glob tools (search runs through the shell), but bash can
-// also write files, so it can never stand in for read-only search: a read-only
-// role (no Bash in its allowlist) drops Grep/Glob instead of losing its
-// read-only guarantee.
+// Vibe ships a native read-only grep tool, so Grep maps to it directly. Glob
+// has no native equivalent and falls back to bash — but bash can also write
+// files, so a read-only role (no Bash in its allowlist) drops Glob instead of
+// losing its read-only guarantee.
 var vibeToolNames = map[string]string{
 	"Read":  "read_file",
-	"Grep":  "bash",
+	"Grep":  "grep",
 	"Glob":  "bash",
 	"Edit":  "edit",
 	"Write": "write_file",
@@ -37,8 +37,8 @@ func vibeToolList(names []string) []string {
 	seen := map[string]bool{}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
-		if !hasBash && (n == "Grep" || n == "Glob") {
-			// Read-only role: bash would let it modify files. Omit search.
+		if !hasBash && n == "Glob" {
+			// Read-only role: bash would let it modify files. Omit Glob.
 			continue
 		}
 		if v, ok := vibeToolNames[n]; ok && !seen[v] {

@@ -2,12 +2,18 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/marekbrtkwcz/qakit/internal/lockfile"
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // defaultOverlayGitTimeout bounds a single `git clone` of a remote overlay.
@@ -26,6 +32,25 @@ func isGitOverlaySource(source string) bool {
 		strings.HasSuffix(lower, ".git")
 }
 
+// IsRemoteOverlaySource reports whether source would be fetched via `git clone`.
+// The CLI uses it to decide when an overlay needs explicit user approval.
+func IsRemoteOverlaySource(source string) bool {
+	return isGitOverlaySource(source)
+}
+
+// validateOverlayRef rejects repository URLs and refs that could be parsed as
+// git options (e.g. `--upload-pack=<cmd>` from a tampered .qakit.json), which
+// would otherwise execute arbitrary commands during `git clone`.
+func validateOverlayRef(repo, ref string) error {
+	if strings.HasPrefix(repo, "-") {
+		return fmt.Errorf("refusing unsafe overlay source %q: repository must not start with '-'", repo)
+	}
+	if ref != "" && strings.HasPrefix(ref, "-") {
+		return fmt.Errorf("refusing unsafe overlay ref %q: ref must not start with '-'", ref)
+	}
+	return nil
+}
+
 // splitOverlayRef splits an optional `#branch-or-tag` suffix from a Git overlay URL.
 func splitOverlayRef(source string) (repo, ref string) {
 	if idx := strings.LastIndex(source, "#"); idx > 0 {
@@ -34,26 +59,166 @@ func splitOverlayRef(source string) (repo, ref string) {
 	return source, ""
 }
 
-// resolveOverlayDir resolves a local directory path or shallow-clones a Git
-// overlay repository into a temporary directory. The caller must invoke cleanup.
+// overlayCacheBase overrides the overlay cache root in tests.
+var overlayCacheBase = ""
+
+// overlayCacheMarker records what a cache dir holds so stale pins for the same
+// source can be pruned and the cache stays debuggable.
+const overlayCacheMarker = "qakit-overlay-source"
+
+// overlayCacheRoot returns the persistent overlay cache root.
+func overlayCacheRoot() string {
+	if overlayCacheBase != "" {
+		return overlayCacheBase
+	}
+	b, err := os.UserCacheDir()
+	if err != nil {
+		b = os.TempDir()
+	}
+	return filepath.Join(b, "qakit", "overlays")
+}
+
+// overlayCacheDir returns the persistent cache directory for one exact
+// (source, commit) pair. Keying by commit means `qakit status` and the
+// pre-commit hook work offline at the pinned commit, and `qakit overlay update`
+// can publish a new commit without destroying the old one mid-flight.
+func overlayCacheDir(source, commit string) string {
+	sum := sha256.Sum256([]byte(source + "@" + commit))
+	return filepath.Join(overlayCacheRoot(), hex.EncodeToString(sum[:])[:16])
+}
+
+// writeOverlayCacheMarker records source and commit inside a cache dir.
+func writeOverlayCacheMarker(dir, source, commit string) {
+	_ = os.WriteFile(filepath.Join(dir, overlayCacheMarker), []byte(source+"\n"+commit+"\n"), 0o644)
+}
+
+// pruneOverlayCache removes cached clones of the same source pinned to other
+// commits, keeping only keepCommit.
+func pruneOverlayCache(source, keepCommit string) {
+	base := overlayCacheRoot()
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(base, e.Name())
+		raw, err := os.ReadFile(filepath.Join(dir, overlayCacheMarker))
+		if err != nil {
+			continue
+		}
+		lines := strings.SplitN(strings.TrimSpace(string(raw)), "\n", 2)
+		if len(lines) == 0 || strings.TrimSpace(lines[0]) != source {
+			continue
+		}
+		commit := ""
+		if len(lines) > 1 {
+			commit = strings.TrimSpace(lines[1])
+		}
+		if commit == keepCommit {
+			continue
+		}
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// pinnedOverlayCommit returns the commit the overlay is pinned to: the
+// lockfile wins, the manifest field is the fallback for repositories written
+// before the lockfile existed (and for hand-edited manifests).
+func pinnedOverlayCommit(dir string, prev *manifest.Manifest) string {
+	if lf, err := lockfile.Load(dir); err == nil && lf.Overlay != nil {
+		pinned := lf.Commit()
+		if pinned != "" && (prev == nil || prev.Overlay == "" || lf.Overlay.Source == prev.Overlay) {
+			return pinned
+		}
+	}
+	if prev != nil {
+		return prev.OverlayCommit
+	}
+	return ""
+}
+
+// WriteOverlayLock records the overlay pin in .qakit.overlay.lock, preserving
+// resolvedAt when the pin did not move. An empty overlay, a local overlay, or
+// an unresolved commit removes the lockfile.
+func WriteOverlayLock(dir, overlay, commit string) error {
+	path := lockfile.Path(dir)
+	if overlay == "" || commit == "" || !isGitOverlaySource(overlay) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", lockfile.FileName, err)
+		}
+		return nil
+	}
+	resolvedAt := time.Now().UTC().Format(time.RFC3339)
+	if prev, err := lockfile.Load(dir); err == nil && prev.Overlay != nil &&
+		prev.Overlay.Source == overlay && prev.Commit() == commit && prev.Overlay.ResolvedAt != "" {
+		resolvedAt = prev.Overlay.ResolvedAt
+	}
+	return lockfile.Save(dir, lockfile.File{
+		SchemaVersion: lockfile.SchemaVersion,
+		Overlay: &lockfile.Overlay{
+			Source:     overlay,
+			Commit:     commit,
+			ResolvedAt: resolvedAt,
+		},
+	})
+}
+
+// gitHead returns the commit SHA at HEAD of dir, or "" when it cannot be read.
+func gitHead(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// resolveOverlayDir resolves a local directory path or a cached Git overlay.
+// The caller must invoke cleanup.
 func resolveOverlayDir(targetDir, source string) (string, func(), error) {
-	return resolveOverlayDirWithTimeout(targetDir, source, defaultOverlayGitTimeout)
+	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, defaultOverlayGitTimeout)
+	return dir, cleanup, err
 }
 
 func resolveOverlayDirWithTimeout(targetDir, source string, timeout time.Duration) (string, func(), error) {
+	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, timeout)
+	return dir, cleanup, err
+}
+
+// resolveOverlayDirPinned resolves an overlay source and, for Git sources, also
+// returns the resolved commit SHA. pinnedCommit is the lockfile/.qakit.json SHA:
+// the cache holds clones keyed by (source, commit), so a matching pin is reused
+// without any network access (offline hooks) and a mismatch forces a fresh
+// clone. refresh bypasses the cache entirely (`qakit overlay update`).
+func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh bool, timeout time.Duration) (string, string, func(), error) {
 	noop := func() {}
 	source = strings.TrimSpace(source)
 	if source == "" {
-		return "", noop, nil
+		return "", "", noop, nil
 	}
 
 	if isGitOverlaySource(source) {
 		repo, ref := splitOverlayRef(source)
+		if err := validateOverlayRef(repo, ref); err != nil {
+			return "", "", noop, err
+		}
+		if !refresh {
+			if pinnedCommit != "" {
+				cacheDir := overlayCacheDir(source, pinnedCommit)
+				if info, err := os.Stat(cacheDir); err == nil && info.IsDir() {
+					if head := gitHead(cacheDir); head == pinnedCommit {
+						return cacheDir, head, noop, nil
+					}
+				}
+			}
+		}
+
 		tmpDir, err := os.MkdirTemp("", "qakit-overlay-*")
 		if err != nil {
-			return "", noop, fmt.Errorf("create temp dir for overlay: %w", err)
+			return "", "", noop, fmt.Errorf("create temp dir for overlay: %w", err)
 		}
-		cleanup := func() { _ = os.RemoveAll(tmpDir) }
 
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
@@ -62,26 +227,40 @@ func resolveOverlayDirWithTimeout(targetDir, source string, timeout time.Duratio
 		if ref != "" {
 			args = append(args, "--branch", ref)
 		}
-		args = append(args, repo, tmpDir)
+		// "--" ends option parsing so the repository URL can never be
+		// interpreted as a git option such as --upload-pack.
+		args = append(args, "--", repo, tmpDir)
 
 		cmd := exec.CommandContext(ctx, "git", args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			cleanup()
+			_ = os.RemoveAll(tmpDir)
 			msg := strings.TrimSpace(string(out))
 			if msg != "" {
-				return "", noop, fmt.Errorf("clone overlay %q: %w: %s", source, err, msg)
+				return "", "", noop, fmt.Errorf("clone overlay %q: %w: %s", source, err, msg)
 			}
-			return "", noop, fmt.Errorf("clone overlay %q: %w", source, err)
+			return "", "", noop, fmt.Errorf("clone overlay %q: %w", source, err)
 		}
-		return tmpDir, cleanup, nil
+		commit := gitHead(tmpDir)
+		cacheDir := overlayCacheDir(source, commit)
+		writeOverlayCacheMarker(tmpDir, source, commit)
+		// Publish the fresh clone into the persistent cache (atomic on POSIX;
+		// on Windows the old cache dir is removed first). The rename retries
+		// transient failures — a virus scanner holding the target open used to
+		// silently degrade every resolve to an uncached temp clone.
+		_ = os.RemoveAll(cacheDir)
+		if err := manifest.RenameWithRetry(tmpDir, cacheDir); err != nil {
+			// Cache is best-effort: fall back to the temp copy.
+			return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
+		}
+		return cacheDir, commit, noop, nil
 	}
 
 	if filepath.IsAbs(source) {
-		return source, noop, nil
+		return source, "", noop, nil
 	}
 	candidate := filepath.Join(targetDir, source)
 	if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-		return candidate, noop, nil
+		return candidate, "", noop, nil
 	}
-	return source, noop, nil
+	return source, "", noop, nil
 }

@@ -109,11 +109,13 @@ func DefaultTools() []ToolSpec {
 			Binary:   "node",
 			Category: "runtime",
 			Optional: true,
-			// Node 18 is the floor for the Node presets (Playwright, tsc, k6
-			// tooling). The api-only preset raises this to 23.6, which runs
-			// native TypeScript test files (node --test *.ts) without flags.
+			// Node 20.19 is the floor for the Node presets: current Vite
+			// releases require >=20.19 (tsc/Playwright/k6 tooling work on 18,
+			// but the bundled Vite does not). The api-only preset raises this
+			// to 23.6, which runs native TypeScript test files (node --test
+			// *.ts) without flags.
 			VersionCommand: "--version",
-			MinVersion:     "18",
+			MinVersion:     "20.19",
 			InstallHint: map[string]string{
 				"windows": "winget install --id OpenJS.NodeJS.LTS -e",
 				"darwin":  "brew install node",
@@ -258,7 +260,7 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 	case "api-only":
 		req["node"] = true
 		// Only api-only runs native TypeScript test files (node --test *.ts),
-		// which needs Node 23.6+. The other Node presets stay on the 18 floor.
+		// which needs Node 23.6+. The other Node presets stay on the 20.19 floor.
 		minOverrides = map[string]string{"node": "23.6"}
 	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling":
 		req["node"] = true
@@ -396,9 +398,13 @@ func probeMCPWithTimeout(binPath string, timeout time.Duration) error {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binPath, "mcp")
+	// Probe both protocol eras: server/discover is the stateless handshake of the
+	// newest revision (no version literal here — internal/mcp imports doctor, so
+	// importing it back would be a cycle), initialize is what older clients send.
 	cmd.Stdin = strings.NewReader(
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"qakit-doctor","version":"1.0"}}}` + "\n" +
-			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n",
+		`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}` + "\n" +
+			`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"qakit-doctor","version":"1.0"}}}` + "\n" +
+			`{"jsonrpc":"2.0","id":3,"method":"tools/list"}` + "\n",
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -414,6 +420,11 @@ func probeMCPWithTimeout(binPath string, timeout time.Duration) error {
 	out := stdout.String()
 	if !strings.Contains(out, `"name":"qakit"`) || !strings.Contains(out, `"qakit_status"`) {
 		return fmt.Errorf("unexpected MCP response")
+	}
+	// The stateless handshake must answer with a result envelope and the list of
+	// supported revisions.
+	if !strings.Contains(out, `"resultType":"complete"`) || !strings.Contains(out, `"supportedVersions":["`) {
+		return fmt.Errorf("MCP server/discover is not answered (no resultType/supportedVersions); the binary is too old for this doctor")
 	}
 	return nil
 }

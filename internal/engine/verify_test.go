@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -38,6 +39,18 @@ func TestVerifyHelperProcess(t *testing.T) {
 			os.Exit(3)
 		}
 		time.Sleep(60 * time.Second)
+		os.Exit(0)
+	case "bg-child":
+		// Exit 0 immediately but leave a background child holding the stdout
+		// pipe open: WaitDelay fires, yet the gate must report exit 0.
+		child := exec.Command(os.Args[0], "-test.run=TestVerifyHelperProcess")
+		child.Env = append(os.Environ(), "QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=hang")
+		child.Stdout = os.Stdout
+		child.Stderr = os.Stderr
+		if err := child.Start(); err != nil {
+			os.Exit(3)
+		}
+		fmt.Fprintln(os.Stdout, "started")
 		os.Exit(0)
 	default:
 		os.Exit(3)
@@ -266,5 +279,280 @@ func TestVerifyUsesManifestCustomGatesOnAIOverlay(t *testing.T) {
 	}
 	if !res.Passed || res.Rounds != 2 || len(res.Gates) != 2 || res.Gates[0].Gate != "custom-check" {
 		t.Fatalf("expected custom manifest gates to run twice and pass on ai-overlay, got %+v", res)
+	}
+}
+
+// A gate whose command exits 0 but leaves a background child holding the
+// output pipes must still report exit code 0 — the WaitDelay error from
+// cmd.Wait must not turn a successful gate into -1.
+func TestVerifyGateBackgroundChildKeepsExitCodeZero(t *testing.T) {
+	origGates := presetGates
+	t.Cleanup(func() { presetGates = origGates })
+
+	gate := GateCommand{
+		Name:    "bg-child",
+		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=bg-child"},
+	}
+	presetGates = func(string) []GateCommand { return []GateCommand{gate} }
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	start := time.Now()
+	res, err := Verify(VerifyOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 30*time.Second {
+		t.Fatalf("gate was not bounded by WaitDelay, took %s", elapsed)
+	}
+	if len(res.Gates) == 0 {
+		t.Fatalf("expected gate runs in result")
+	}
+	for _, g := range res.Gates {
+		if g.ExitCode != 0 {
+			t.Fatalf("gate %s: expected exit 0 despite background child, got %d (output: %s)", g.Gate, g.ExitCode, g.Output)
+		}
+	}
+	if !res.Passed {
+		t.Fatalf("expected verify to pass, got %+v", res)
+	}
+}
+
+// withGates swaps the preset gate table for the duration of a test.
+func withGates(t *testing.T, gates ...GateCommand) {
+	t.Helper()
+	orig := presetGates
+	t.Cleanup(func() { presetGates = orig })
+	presetGates = func(string) []GateCommand { return gates }
+}
+
+func verifyHelperGate(t *testing.T, name, behavior string) GateCommand {
+	t.Helper()
+	return GateCommand{
+		Name:    name,
+		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=" + behavior},
+	}
+}
+
+// --fail-fast must stop at the first failing gate run: later gates and the
+// second round never execute, and the result says so instead of implying the
+// remaining gates passed.
+func TestVerifyFailFastStopsAfterFirstFailure(t *testing.T) {
+	failing := verifyHelperGate(t, "failing", "fail")
+	passing := verifyHelperGate(t, "passing", "pass")
+	withGates(t, failing, passing)
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	res, err := Verify(VerifyOptions{Dir: dir, FailFast: true})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if !res.Aborted || res.Passed || res.Failed != 1 {
+		t.Fatalf("expected an aborted run with exactly one failure, got %+v", res)
+	}
+	if len(res.Gates) != 1 || res.Gates[0].Gate != "failing" || res.Rounds != 1 {
+		t.Fatalf("expected only the first failing run and one round, got %+v", res)
+	}
+	if len(res.ConfiguredGates) != 2 {
+		t.Fatalf("expected both configured gates reported, got %v", res.ConfiguredGates)
+	}
+
+	// Without --fail-fast the same gates keep running to the end.
+	res, err = Verify(VerifyOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if res.Aborted || len(res.Gates) != 4 || res.Rounds != 2 {
+		t.Fatalf("expected the full 4 gate runs without --fail-fast, got %+v", res)
+	}
+}
+
+// --gate narrows the run to the named gates and rejects typos with the
+// available names instead of silently running everything.
+func TestVerifyGateSelection(t *testing.T) {
+	withGates(t,
+		verifyHelperGate(t, "lint", "pass"),
+		verifyHelperGate(t, "tests", "pass"),
+	)
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	res, err := Verify(VerifyOptions{Dir: dir, Gates: []string{" tests ", ""}})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if len(res.Gates) != 2 || res.ConfiguredGates[0] != "tests" {
+		t.Fatalf("expected only the tests gate over two rounds, got %+v", res)
+	}
+	for _, g := range res.Gates {
+		if g.Gate != "tests" {
+			t.Fatalf("unexpected gate %q in a filtered run", g.Gate)
+		}
+	}
+	if !res.Passed || res.Rounds != 2 {
+		t.Fatalf("expected a green two-round run for the selected gate, got %+v", res)
+	}
+
+	_, err = Verify(VerifyOptions{Dir: dir, Gates: []string{"tset"}})
+	if err == nil || !strings.Contains(err.Error(), "unknown gate \"tset\"") || !strings.Contains(err.Error(), "lint, tests") {
+		t.Fatalf("expected an unknown-gate error listing the available gates, got %v", err)
+	}
+
+	// A preset without gates cannot match anything: the error must say that
+	// instead of reporting a silent no-op.
+	presetGates = func(string) []GateCommand { return nil }
+	empty := t.TempDir()
+	verifyTestManifest(t, empty, "ai-overlay")
+	if _, err := Verify(VerifyOptions{Dir: empty, Gates: []string{"lint"}}); err == nil || !strings.Contains(err.Error(), "no gates are configured") {
+		t.Fatalf("expected a no-gates error, got %v", err)
+	}
+}
+
+// Live progress: hooks fire around each run and stream output lines while the
+// gate is still running.
+func TestVerifyHooksStreamProgress(t *testing.T) {
+	withGates(t, verifyHelperGate(t, "failing", "fail"))
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	var events []string
+	hooks := VerifyHooks{
+		OnStart: func(gate GateCommand, round int) {
+			events = append(events, fmt.Sprintf("start:%s:%d", gate.Name, round))
+		},
+		OnOutput: func(gate string, round int, line string) {
+			events = append(events, fmt.Sprintf("out:%s:%d:%s", gate, round, line))
+		},
+		OnFinish: func(run GateRun) {
+			events = append(events, fmt.Sprintf("finish:%s:%d:%d", run.Gate, run.Round, run.ExitCode))
+		},
+	}
+
+	res, err := Verify(VerifyOptions{Dir: dir, Hooks: hooks, FailFast: true})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if !res.Aborted || len(res.Gates) != 1 {
+		t.Fatalf("expected a single aborted run, got %+v", res)
+	}
+	if len(events) < 3 || events[0] != "start:failing:1" {
+		t.Fatalf("expected start before any output, got %v", events)
+	}
+	if last := events[len(events)-1]; last != "finish:failing:1:7" {
+		t.Fatalf("expected the run to finish with exit 7, got %q (%v)", last, events)
+	}
+	found := false
+	for _, e := range events {
+		if strings.HasPrefix(e, "out:failing:1:") && strings.Contains(e, "helper gate failure") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected the gate's stderr streamed as a line, got %v", events)
+	}
+}
+
+// A cancelled context (MCP notifications/cancelled, Ctrl-C) must kill the
+// running gate and stop the run instead of reporting a bogus verdict.
+func TestVerifyCancelledContextStopsRun(t *testing.T) {
+	withGates(t, verifyHelperGate(t, "hang", "hang"), verifyHelperGate(t, "later", "pass"))
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+	}()
+	defer cancel()
+
+	start := time.Now()
+	res, err := Verify(VerifyOptions{Dir: dir, Context: ctx})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Fatalf("cancellation took %s; the hanging gate was not killed", elapsed)
+	}
+	if !res.Cancelled || res.Passed {
+		t.Fatalf("expected a cancelled, not-passed result, got %+v", res)
+	}
+	if len(res.Gates) != 1 || !res.Gates[0].Cancelled || res.Gates[0].Gate != "hang" {
+		t.Fatalf("expected only the hanging gate, recorded as cancelled, got %+v", res.Gates)
+	}
+	if res.Gates[0].ExitCode != -1 {
+		t.Fatalf("expected exit -1 for a killed gate, got %d", res.Gates[0].ExitCode)
+	}
+	if res.Rounds != 1 {
+		t.Fatalf("expected round 1, got %d", res.Rounds)
+	}
+	if !strings.Contains(res.Note, "cancelled") {
+		t.Fatalf("expected an explicit cancelled note, got %q", res.Note)
+	}
+}
+
+// A cancellation that arrives between two gates must stop the run before the
+// next gate is started.
+func TestVerifyCancelledBetweenGatesStartsNothingNew(t *testing.T) {
+	withGates(t, verifyHelperGate(t, "first", "pass"))
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	res, err := Verify(VerifyOptions{Dir: dir, Context: ctx, Hooks: VerifyHooks{
+		OnFinish: func(GateRun) { cancel() },
+	}})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if !res.Cancelled || res.Passed {
+		t.Fatalf("expected cancellation to be reported, not a pass, got %+v", res)
+	}
+	if len(res.Gates) != 1 {
+		t.Fatalf("expected the second round to be skipped, got %d runs", len(res.Gates))
+	}
+	if res.Rounds != 1 {
+		t.Fatalf("expected Rounds to name the interrupted round, got %d", res.Rounds)
+	}
+}
+
+// OnPlan fires once with the resolved gate list, so callers can publish a
+// progress total before the first gate starts.
+func TestVerifyOnPlanReportsResolvedGates(t *testing.T) {
+	withGates(t, verifyHelperGate(t, "one", "pass"), verifyHelperGate(t, "two", "pass"))
+
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	var planGates []string
+	rounds := 0
+	planCalls := 0
+	res, err := Verify(VerifyOptions{Dir: dir, Hooks: VerifyHooks{
+		OnPlan: func(gates []GateCommand, r int) {
+			planCalls++
+			rounds = r
+			for _, g := range gates {
+				planGates = append(planGates, g.Name)
+			}
+		},
+	}})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if planCalls != 1 {
+		t.Fatalf("expected exactly one OnPlan call, got %d", planCalls)
+	}
+	if strings.Join(planGates, ",") != "one,two" || rounds != verifyRounds {
+		t.Fatalf("unexpected plan: gates=%v rounds=%d", planGates, rounds)
+	}
+	if len(res.Gates) != 2*verifyRounds {
+		t.Fatalf("expected %d runs, got %d", 2*verifyRounds, len(res.Gates))
 	}
 }

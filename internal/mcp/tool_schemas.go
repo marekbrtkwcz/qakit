@@ -102,7 +102,11 @@ func (s *Server) listTools() []Tool {
 					"preset": map[string]any{
 						"type":        "string",
 						"enum":        presets,
-						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json (default ai-overlay).", strings.Join(presets, ", ")),
+						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json, or to use the detected stack preset on a fresh repository (default ai-overlay).", strings.Join(presets, ", ")),
+					},
+					"detect": map[string]any{
+						"type":        "boolean",
+						"description": "Detect the preset from playwright.config, go.mod, or package.json when preset is omitted (default true; set false to keep ai-overlay).",
 					},
 					"overlay": map[string]any{
 						"type":        "string",
@@ -129,7 +133,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_verify",
-			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON.",
+			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON. Narrow the run with `gates` or stop at the first failure with `fail_fast`. Long run: send a progressToken in `_meta` to receive notifications/progress per gate, and notifications/cancelled to stop it (the gate process tree is killed, result.cancelled=true).",
 			Annotations: &ToolAnnotations{
 				ReadOnlyHint:    boolPtr(false),
 				DestructiveHint: boolPtr(false),
@@ -141,6 +145,15 @@ func (s *Server) listTools() []Tool {
 				"type":                 "object",
 				"properties": map[string]any{
 					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"fail_fast": map[string]any{
+						"type":        "boolean",
+						"description": "Stop after the first failing gate run and report aborted=true instead of running the remaining gates.",
+					},
+					"gates": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Optional subset of gate names to run (unknown names are an error listing the available gates).",
+					},
 				},
 			},
 		},

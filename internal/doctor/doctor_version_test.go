@@ -30,7 +30,7 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 		return dir
 	}
 
-	// 1. Found but older than the catalog floor (18) -> VersionOK=false with an upgrade hint.
+	// 1. Found but older than the catalog floor (20.19) -> VersionOK=false with an upgrade hint.
 	oldNodeProbes := probeFuncs{
 		version: func(binary, flag string) string {
 			if binary != "node" || flag != "--version" {
@@ -46,8 +46,8 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 	if len(res) != 1 || !res[0].Found || res[0].VersionOK || res[0].Version != "17.1.0" {
 		t.Fatalf("expected old node to be found but not OK, got %+v", res[0])
 	}
-	if !strings.Contains(res[0].InstallHint, "18+") {
-		t.Fatalf("expected upgrade hint mentioning 18+, got %q", res[0].InstallHint)
+	if !strings.Contains(res[0].InstallHint, "20.19+") {
+		t.Fatalf("expected upgrade hint mentioning 20.19+, got %q", res[0].InstallHint)
 	}
 	if res[0].Satisfied() {
 		t.Fatal("old node must not satisfy required checks")
@@ -79,14 +79,14 @@ func TestNodeVersionProbeEnforcesMinimum(t *testing.T) {
 		t.Fatal("node must be required for api-only")
 	}
 
-	// 4. web-e2e and perf-k6 stay on the 18 floor: 22.1 is fine.
+	// 4. web-e2e and perf-k6 stay on the 20.19 floor: 22.1 is fine.
 	webDir := writeManifest(t, "web-e2e")
 	res, _, err = runForDirWithProbes([]string{"node"}, webDir, "linux", lookup, node22Probes)
 	if err != nil {
 		t.Fatalf("RunForDir(node, web-e2e) failed: %v", err)
 	}
-	if len(res) != 1 || !res[0].VersionOK || res[0].Tool.MinVersion != "18" {
-		t.Fatalf("expected web-e2e to accept node 22.1 with the 18 floor, got %+v", res[0])
+	if len(res) != 1 || !res[0].VersionOK || res[0].Tool.MinVersion != "20.19" {
+		t.Fatalf("expected web-e2e to accept node 22.1 with the 20.19 floor, got %+v", res[0])
 	}
 
 	// 5. Probe failure (empty version) -> VersionOK stays true, version empty.

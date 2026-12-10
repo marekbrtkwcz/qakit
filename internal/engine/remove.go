@@ -16,6 +16,8 @@ type RemoveOptions struct {
 	DryRun       bool
 	Force        bool
 	QakitVersion string
+	// OverlayApprover approves fetching the overlay source from .qakit.json.
+	OverlayApprover OverlayApprover
 }
 
 // RemoveResult summarizes what remove planned or applied.
@@ -76,15 +78,18 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 	}
 
 	out, err := reconcile(reconcileInput{
-		Dir:               opts.Dir,
-		Preset:            prev.Preset,
-		Overlay:           prev.Overlay,
-		Modules:           remaining,
-		Adapters:          prev.Adapters,
-		DryRun:            opts.DryRun,
-		Force:             opts.Force,
-		QakitVersion:      opts.QakitVersion,
-		Prev:              &prev,
+		Dir:          opts.Dir,
+		Preset:       prev.Preset,
+		Overlay:      prev.Overlay,
+		Modules:      remaining,
+		Adapters:     prev.Adapters,
+		DryRun:       opts.DryRun,
+		Force:        opts.Force,
+		QakitVersion: opts.QakitVersion,
+		Prev:         &prev,
+
+		OverlayApprover:   opts.OverlayApprover,
+		OverlayCommit:     pinnedOverlayCommit(opts.Dir, &prev),
 		QuietStarterDrift: true, // maintenance operation: do not re-warn about starter-file edits
 	})
 	if err != nil {

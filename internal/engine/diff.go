@@ -10,6 +10,8 @@ import (
 // DiffOptions configures the read-only diff preview.
 type DiffOptions struct {
 	Dir string
+	// OverlayApprover approves fetching the overlay source from .qakit.json.
+	OverlayApprover OverlayApprover
 }
 
 // DiffEntry holds the unified diff for one drifted file.
@@ -41,7 +43,7 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 		return DiffResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay)
+	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinnedOverlayCommit(opts.Dir, &prev))
 	if err != nil {
 		return DiffResult{}, err
 	}

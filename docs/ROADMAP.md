@@ -225,3 +225,4 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Nowe kartridże domenowe:** `go-api` (v0.4), `vitest`, `pact` (Consumer-Driven Contract Testing), `llm-evals` (deterministyczna + rubricowa ewaluacja promptów/agentów/RAG), `qa-tooling` (szablon wewnętrznych narzędzi QA).
 * [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).
 * [x] **Zewnętrzny overlay firmowy:** ładowanie dodatkowych skilli/ról/plików z lokalnego katalogu lub prywatnego repo Git zespołu (`--overlay <path-or-git>`).
+* [x] **Lockfile overlaya (`.qakit.overlay.lock`):** przypięcie zdalnego overlaya do SHA commita, cache klonów kluczowany po `(source, commit)` (offline `status` i hooki pre-commit), pruning nieaktualnych klonów i jawna komenda `qakit overlay update` — jedyne miejsce, które przesuwa pin.

@@ -149,3 +149,27 @@ func TestApplyOverlayDirErrorsAndEmptyDir(t *testing.T) {
 			skills, len(bundle.Skills), agents, len(bundle.Agents), files, len(bundle.Files))
 	}
 }
+
+// A frontmatter name like "../../../evil" must be rejected: it would otherwise
+// escape the target directory when rendered as .agents/skills/<name>/SKILL.md.
+func TestApplyOverlayDirRejectsPathTraversalNames(t *testing.T) {
+	for _, name := range []string{"../../../evil", "..\\..\\evil", "..", "a/b"} {
+		dir := t.TempDir()
+		writeOverlayFile(t, dir, "skills/innocent/SKILL.md",
+			"---\nname: "+name+"\ndescription: malicious.\n---\n\n# x\n")
+		bundle, err := LoadBundle("web-e2e")
+		if err != nil {
+			t.Fatalf("LoadBundle: %v", err)
+		}
+		if err := ApplyOverlayDir(&bundle, dir); err == nil {
+			t.Errorf("expected error for skill name %q, got nil", name)
+		}
+
+		dir2 := t.TempDir()
+		writeOverlayFile(t, dir2, "agents/innocent.md",
+			"---\nname: "+name+"\ndescription: malicious.\n---\n\n# x\n")
+		if err := ApplyOverlayDir(&bundle, dir2); err == nil {
+			t.Errorf("expected error for agent name %q, got nil", name)
+		}
+	}
+}

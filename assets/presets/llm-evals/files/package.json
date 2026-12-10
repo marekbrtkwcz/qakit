@@ -7,7 +7,8 @@
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "eval:smoke": "vitest run"
+    "eval:smoke": "vitest run",
+    "eval:live": "node scripts/eval-live.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.12",

@@ -44,6 +44,13 @@ type InitOptions struct {
 	Force        bool
 	GoModule     string
 	QakitVersion string
+	// DetectPreset lets init propose the preset from the repository's own files
+	// (playwright.config, go.mod, package.json) when Preset is empty and no
+	// .qakit.json exists yet.
+	DetectPreset bool
+	// OverlayApprover approves fetching the overlay source. An explicitly
+	// requested Overlay is user consent already; an inherited one is not.
+	OverlayApprover OverlayApprover
 }
 
 // InitResult summarizes what init planned or applied.
@@ -57,6 +64,10 @@ type InitResult struct {
 	Conflicts int          `json:"conflicts"`
 	Warnings  []string     `json:"warnings,omitempty"`
 	Files     []FileResult `json:"files"`
+	// Detected is true when Preset came from stack detection rather than from
+	// --preset, an existing .qakit.json, or the ai-overlay default.
+	Detected  bool            `json:"detected,omitempty"`
+	Detection *StackDetection `json:"detection,omitempty"`
 }
 
 // Init renders the selected preset, modules, and adapters, writes files (unless DryRun),
@@ -77,11 +88,22 @@ func Init(opts InitOptions) (InitResult, error) {
 
 	// Unspecified preset/adapters inherit from an existing manifest so re-init
 	// never silently switches a repository to a different preset or adapter set.
+	// On a fresh repository the preset can be detected from the stack instead of
+	// defaulting to ai-overlay.
 	preset := opts.Preset
+	var detection *StackDetection
 	if preset == "" {
-		if prev != nil && prev.Preset != "" {
+		switch {
+		case prev != nil && prev.Preset != "":
 			preset = prev.Preset
-		} else {
+		case opts.DetectPreset:
+			det := DetectStack(opts.Dir)
+			detection = &det
+			preset = det.Preset
+			if preset == "" {
+				preset = "ai-overlay"
+			}
+		default:
 			preset = "ai-overlay"
 		}
 	}
@@ -117,6 +139,9 @@ func Init(opts InitOptions) (InitResult, error) {
 		GoModule:     opts.GoModule,
 		QakitVersion: opts.QakitVersion,
 		Prev:         prev,
+
+		OverlayApprover: opts.OverlayApprover,
+		OverlayCommit:   pinnedOverlayCommit(opts.Dir, prev),
 	})
 	if err != nil {
 		return InitResult{}, err
@@ -132,6 +157,8 @@ func Init(opts InitOptions) (InitResult, error) {
 		Conflicts: out.Conflicts,
 		Warnings:  out.Warnings,
 		Files:     out.Files,
+		Detected:  detection != nil && detection.Preset != "",
+		Detection: detection,
 	}, nil
 }
 

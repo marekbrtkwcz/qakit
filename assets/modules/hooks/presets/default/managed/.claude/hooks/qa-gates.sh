@@ -24,7 +24,11 @@ if ! command -v qakit >/dev/null 2>&1; then
 fi
 STATE_DIR=".claude/hooks"
 STATE="$STATE_DIR/.qa-gates-state"
-SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null; git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null | while IFS= read -r f; do printf '%s\n' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null; git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null | while IFS= read -r f; do printf '%s\n' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)"
+else
+  SIG=""
+fi
 if [ -n "$SIG" ] && [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$SIG" ]; then
   echo "qakit gates skipped (working tree unchanged since the last green run)" >&2
   exit 0

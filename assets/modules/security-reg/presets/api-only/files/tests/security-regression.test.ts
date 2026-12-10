@@ -119,7 +119,7 @@ const maReady = probeReady(maURL);
 // Control attempt: the probe identity must reach the control endpoint. Without
 // it, a 403/404 on the probe URL could just be a broken app or a rejected token.
 async function assertControlReachable(probe: string): Promise<void> {
-  const res = await fetch(controlURL, { headers: authHeaders });
+  const res = await fetch(controlURL, { redirect: "manual", headers: authHeaders });
   assert.ok(
     res.status >= 200 && res.status < 400,
     `${probe}: control request to QAKIT_SEC_CONTROL_URL returned ${res.status}; the probe would be inconclusive (token rejected or app broken) — fix the identity/endpoint before trusting the probe`
@@ -132,13 +132,13 @@ describe("Security regression baseline", { skip: skipWithoutAllowlist }, () => {
   });
 
   it("responses include baseline security headers", async () => {
-    const res = await fetch(target);
+    const res = await fetch(target, { redirect: "manual" });
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   });
 
   it("CORS does not reflect arbitrary Origin with credentials", async () => {
     const untrusted = "https://evil.example";
-    const res = await fetch(target, { headers: { origin: untrusted } });
+    const res = await fetch(target, { redirect: "manual", headers: { origin: untrusted } });
     const acao = res.headers.get("access-control-allow-origin") || "";
     const acac = (res.headers.get("access-control-allow-credentials") || "").toLowerCase();
     assert.ok(
@@ -177,7 +177,7 @@ describe("JWT alg:none baseline", { skip: jwtURL === "" ? "QAKIT_SEC_JWT_URL not
 
   it("rejects alg:none unsigned JWT with 401", async () => {
     const unsigned = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString("base64url")}.${Buffer.from('{"sub":"admin","role":"admin"}').toString("base64url")}.`;
-    const res = await fetch(jwtURL, { headers: { authorization: `Bearer ${unsigned}` } });
+    const res = await fetch(jwtURL, { redirect: "manual", headers: { authorization: `Bearer ${unsigned}` } });
     assert.equal(res.status, 401, `JWT alg:none must return 401, got ${res.status}`);
   });
 });
@@ -190,6 +190,7 @@ describe("SSRF baseline", { skip: ssrfURL === "" ? "QAKIT_SEC_SSRF_URL not set" 
 
   it("blocks cloud metadata address", async () => {
     const res = await fetch(ssrfURL, {
+      redirect: "manual",
       method: "POST",
       headers: { ...authHeaders, "content-type": "application/json" },
       body: JSON.stringify({ [ssrfParam]: "http://169.254.169.254/latest/meta-data/" }),
@@ -211,7 +212,7 @@ describe("Rate Limiting baseline", { skip: rateLimitURL === "" ? "QAKIT_SEC_RATE
     let saw429 = false;
     let sawHeader = false;
     for (let i = 0; i < rateLimitBurst; i++) {
-      const res = await fetch(rateLimitURL, { headers: authHeaders });
+      const res = await fetch(rateLimitURL, { redirect: "manual", headers: authHeaders });
       if (res.status === 429) saw429 = true;
       if (res.headers.has("ratelimit-limit") || res.headers.has("x-ratelimit-limit") || res.headers.has("retry-after")) {
         sawHeader = true;
@@ -234,7 +235,7 @@ describe("BOLA (IDOR) baseline", { skip: bolaReady }, () => {
   });
 
   it("cross-user resource access is denied", async () => {
-    const res = await fetch(bolaURL, { headers: authHeaders });
+    const res = await fetch(bolaURL, { redirect: "manual", headers: authHeaders });
     assert.ok(
       res.status === 403 || res.status === 404,
       `BOLA: expected 403 or 404 for cross-user access, got ${res.status} — 401 means the token was not applied, 5xx means the endpoint is broken`
@@ -255,6 +256,7 @@ describe("BFLA baseline", { skip: bflaReady }, () => {
 
   it(`privileged function (${bflaMethod}) is denied`, async () => {
     const res = await fetch(bflaURL, {
+      redirect: "manual",
       method: bflaMethod,
       headers: { ...authHeaders, "content-type": "application/json" },
     });
@@ -278,6 +280,7 @@ describe("Mass Assignment baseline", { skip: maReady }, () => {
 
   it("elevated fields are rejected or not reflected", async () => {
     const res = await fetch(maURL, {
+      redirect: "manual",
       method: "POST",
       headers: { ...authHeaders, "content-type": "application/json" },
       body: JSON.stringify(maFields),

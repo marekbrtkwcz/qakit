@@ -3,15 +3,53 @@ package mcp
 import "encoding/json"
 
 const (
-	JSONRPCVersion  = "2.0"
-	ProtocolVersion = "2025-03-26"
+	JSONRPCVersion = "2.0"
+
+	// ProtocolVersion is the newest MCP revision qakit speaks. A request that
+	// carries it in _meta is answered statelessly: no initialize handshake, and
+	// every result carries resultType plus caching hints.
+	ProtocolVersion = "2026-07-28"
+	// LegacyProtocolVersion is used for clients that still open the connection
+	// with the initialize handshake and send no per-request _meta version.
+	LegacyProtocolVersion = "2025-03-26"
 
 	ErrCodeParseError     = -32700
 	ErrCodeInvalidRequest = -32600
 	ErrCodeMethodNotFound = -32601
 	ErrCodeInvalidParams  = -32602
 	ErrCodeInternalError  = -32603
+	// ErrCodeMissingClientCapability is emitted when a request omits the
+	// client capabilities the protocol requires in _meta.
+	ErrCodeMissingClientCapability = -32021
+	// ErrCodeUnsupportedProtocolVersion is emitted for an unknown revision; its
+	// data carries the versions this server does support.
+	ErrCodeUnsupportedProtocolVersion = -32022
+
+	// _meta keys defined by the MCP protocol (string keys carry a namespaced
+	// prefix so extensions cannot collide with them).
+	metaKeyProtocolVersion    = "io.modelcontextprotocol/protocolVersion"
+	metaKeyClientCapabilities = "io.modelcontextprotocol/clientCapabilities"
+	metaKeyClientInfo         = "io.modelcontextprotocol/clientInfo"
+	metaKeyServerInfo         = "io.modelcontextprotocol/serverInfo"
+	metaKeyProgressToken      = "progressToken"
+
+	// listTTLMs is the caching freshness hint attached to catalog results.
+	listTTLMs = 300000
 )
+
+// SupportedProtocolVersions lists every revision this server answers, newest
+// first. server/discover advertises it and version mismatches quote it.
+var SupportedProtocolVersions = []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}
+
+// isSupportedProtocolVersion reports whether v is a revision this server speaks.
+func isSupportedProtocolVersion(v string) bool {
+	for _, supported := range SupportedProtocolVersions {
+		if supported == v {
+			return true
+		}
+	}
+	return false
+}
 
 // Request is an incoming JSON-RPC 2.0 request or notification.
 type Request struct {
@@ -29,10 +67,29 @@ type Response struct {
 	Error   *RPCError       `json:"error,omitempty"`
 }
 
+// Notification is an outgoing JSON-RPC 2.0 notification (no id, no response).
+type Notification struct {
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  any    `json:"params,omitempty"`
+}
+
 // RPCError represents a JSON-RPC 2.0 error object.
 type RPCError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	// Data carries machine-readable details (e.g. supported protocol versions).
+	Data any `json:"data,omitempty"`
+}
+
+// RequestMeta is the _meta bag of a request. Every field is optional so both
+// protocol eras parse: stateless revisions send the version and client
+// capabilities on each request, legacy clients send nothing.
+type RequestMeta struct {
+	ProtocolVersion    string          `json:"io.modelcontextprotocol/protocolVersion,omitempty"`
+	ClientCapabilities json.RawMessage `json:"io.modelcontextprotocol/clientCapabilities,omitempty"`
+	ClientInfo         json.RawMessage `json:"io.modelcontextprotocol/clientInfo,omitempty"`
+	ProgressToken      json.RawMessage `json:"progressToken,omitempty"`
 }
 
 // InitializeResult is returned in response to the MCP "initialize" handshake.
@@ -53,6 +110,26 @@ type ServerCapabilities struct {
 type ServerInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+}
+
+// DiscoverResult answers server/discover: the revisions, capabilities and
+// identity a client needs before its first tool call.
+type DiscoverResult struct {
+	ResultType        string             `json:"resultType"`
+	SupportedVersions []string           `json:"supportedVersions"`
+	Capabilities      ServerCapabilities `json:"capabilities"`
+	Instructions      string             `json:"instructions,omitempty"`
+	TTLMs             int                `json:"ttlMs"`
+	CacheScope        string             `json:"cacheScope"`
+	Meta              map[string]any     `json:"_meta,omitempty"`
+}
+
+// ProgressParams is the params object of a notifications/progress message.
+type ProgressParams struct {
+	ProgressToken json.RawMessage `json:"progressToken"`
+	Progress      float64         `json:"progress"`
+	Total         *float64        `json:"total,omitempty"`
+	Message       string          `json:"message,omitempty"`
 }
 
 // ToolAnnotations provides MCP 2025-03-26 behavioral hints so clients can
@@ -78,10 +155,13 @@ type TextContent struct {
 	Text string `json:"text"`
 }
 
-// CallToolResult is returned by tools/call.
+// CallToolResult is returned by tools/call. ResultType and Meta are only set
+// for stateless (2026-07-28+) requests; legacy clients get the bare result.
 type CallToolResult struct {
-	Content []TextContent `json:"content"`
-	IsError bool          `json:"isError,omitempty"`
+	Content    []TextContent  `json:"content"`
+	IsError    bool           `json:"isError,omitempty"`
+	ResultType string         `json:"resultType,omitempty"`
+	Meta       map[string]any `json:"_meta,omitempty"`
 }
 
 // Resource describes an embedded qakit resource readable via resources/read.

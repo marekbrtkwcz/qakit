@@ -19,12 +19,14 @@ func newSyncCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Safely update managed qakit files using .qakit.json SHA-256 digests",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Sync(engine.SyncOptions{
-				Dir:          dir,
-				DryRun:       dryRun,
-				Force:        force,
-				QakitVersion: resolvedVersion(),
+				Dir:             dir,
+				DryRun:          dryRun,
+				Force:           force,
+				QakitVersion:    resolvedVersion(),
+				OverlayApprover: overlayApprover(cmd, false),
 			})
 			if err != nil {
 				return err

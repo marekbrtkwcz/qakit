@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,7 +34,35 @@ func sendRequests(t *testing.T, lines ...string) []mcp.Response {
 		}
 		responses = append(responses, resp)
 	}
+	sortResponsesByID(responses)
 	return responses
+}
+
+// sortResponsesByID restores request order: requests are answered concurrently,
+// so responses may arrive in any order (JSON-RPC lets clients correlate by id).
+// Requests without an id (parse errors) sort first.
+func sortResponsesByID(responses []mcp.Response) {
+	sort.SliceStable(responses, func(i, j int) bool {
+		return responseIDKey(responses[i]) < responseIDKey(responses[j])
+	})
+}
+
+func responseIDKey(resp mcp.Response) int {
+	raw := strings.TrimSpace(string(resp.ID))
+	if raw == "" || raw == "null" {
+		return -1
+	}
+	if id, err := strconv.Atoi(raw); err == nil {
+		return id
+	}
+	var asString string
+	if err := json.Unmarshal([]byte(raw), &asString); err == nil {
+		if id, err := strconv.Atoi(asString); err == nil {
+			return id
+		}
+		return 1 << 30
+	}
+	return 1 << 30
 }
 
 func TestMCPHandshakeListsAndPrompts(t *testing.T) {
@@ -127,37 +156,50 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 	}
 }
 
+// callTool performs a single tools/call and returns its response. Requests run
+// concurrently, so a step that depends on an earlier call's on-disk effect must
+// await it — exactly what a real MCP client does.
+func callTool(t *testing.T, name string, args map[string]any) mcp.Response {
+	t.Helper()
+	params := map[string]any{"name": name}
+	if args != nil {
+		params["arguments"] = args
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params":  params,
+	})
+	responses := sendRequests(t, string(payload))
+	if len(responses) != 1 {
+		t.Fatalf("expected 1 response for %s, got %d", name, len(responses))
+	}
+	return responses[0]
+}
+
 func TestMCPToolsCallLifecycle(t *testing.T) {
 	dir := t.TempDir()
 
-	mkCall := func(id int, name string, args map[string]any) string {
-		b, _ := json.Marshal(map[string]any{
-			"jsonrpc": "2.0",
-			"id":      id,
-			"method":  "tools/call",
-			"params": map[string]any{
-				"name":      name,
-				"arguments": args,
-			},
-		})
-		return string(b)
+	steps := []struct {
+		name string
+		args map[string]any
+	}{
+		{"qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": true}},
+		{"qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": false}},
+		{"qakit_add", map[string]any{"dir": dir, "modules": []string{"mcp-config"}}},
+		{"qakit_status", map[string]any{"dir": dir}},
+		{"qakit_sync", map[string]any{"dir": dir, "dry_run": true}},
+		{"qakit_doctor", map[string]any{"tools": []string{"git"}}},
 	}
-
-	responses := sendRequests(t,
-		mkCall(1, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": true}),
-		mkCall(2, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}, "dry_run": false}),
-		mkCall(3, "qakit_add", map[string]any{"dir": dir, "modules": []string{"mcp-config"}}),
-		mkCall(4, "qakit_status", map[string]any{"dir": dir}),
-		mkCall(5, "qakit_sync", map[string]any{"dir": dir, "dry_run": true}),
-		mkCall(6, "qakit_doctor", map[string]any{"tools": []string{"git"}}),
-	)
-
-	if len(responses) != 6 {
-		t.Fatalf("expected 6 tool responses, got %d", len(responses))
-	}
-	for i, r := range responses {
-		if r.Error != nil {
-			t.Fatalf("call %d returned RPC error: %+v", i+1, r.Error)
+	var statusResp mcp.Response
+	for i, step := range steps {
+		resp := callTool(t, step.name, step.args)
+		if resp.Error != nil {
+			t.Fatalf("step %d (%s) returned RPC error: %+v", i+1, step.name, resp.Error)
+		}
+		if step.name == "qakit_status" {
+			statusResp = resp
 		}
 	}
 
@@ -171,7 +213,7 @@ func TestMCPToolsCallLifecycle(t *testing.T) {
 	}
 
 	// Verify qakit_status reports 0 drift.
-	statusBytes, _ := json.Marshal(responses[3].Result)
+	statusBytes, _ := json.Marshal(statusResp.Result)
 	if !strings.Contains(string(statusBytes), `\"modified\": 0`) || !strings.Contains(string(statusBytes), `\"missing\": 0`) {
 		t.Fatalf("expected clean status from qakit_status tool, got: %s", string(statusBytes))
 	}
@@ -216,16 +258,13 @@ func TestMCPListDiffVerifyTools(t *testing.T) {
 
 	responses := sendRequests(t,
 		mkCall(1, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}}),
-		mkCall(2, "qakit_list", nil),
-		mkCall(3, "qakit_diff", map[string]any{"dir": dir}),
-		mkCall(4, "qakit_verify", map[string]any{"dir": dir}),
 	)
-	if len(responses) != 4 {
-		t.Fatalf("expected 4 responses, got %d", len(responses))
+	if len(responses) != 1 || responses[0].Error != nil {
+		t.Fatalf("qakit_init failed: %+v", responses)
 	}
 
 	// qakit_list: catalog with presets, modules, adapters.
-	listText := toolText(t, responses[1])
+	listText := toolText(t, callTool(t, "qakit_list", nil))
 	for _, want := range []string{`"presets"`, `"ai-overlay"`, `"web-e2e"`, `"modules"`, `"ci-pipeline"`, `"adapters"`, `"agy"`} {
 		if !strings.Contains(listText, want) {
 			t.Errorf("expected %q in qakit_list payload:\n%s", want, listText)
@@ -233,13 +272,13 @@ func TestMCPListDiffVerifyTools(t *testing.T) {
 	}
 
 	// qakit_diff on a clean repo: no entries.
-	cleanDiff := toolText(t, responses[2])
+	cleanDiff := toolText(t, callTool(t, "qakit_diff", map[string]any{"dir": dir}))
 	if !strings.Contains(cleanDiff, `"entries": []`) {
 		t.Fatalf("expected empty entries on a clean repo, got:\n%s", cleanDiff)
 	}
 
 	// qakit_verify on ai-overlay (no gates): passed=false with an explicit note.
-	verifyText := toolText(t, responses[3])
+	verifyText := toolText(t, callTool(t, "qakit_verify", map[string]any{"dir": dir}))
 	if !strings.Contains(verifyText, `"passed": false`) || !strings.Contains(verifyText, "no verification gates") {
 		t.Fatalf("expected honest no-gates verify payload, got:\n%s", verifyText)
 	}
@@ -425,5 +464,50 @@ func TestMCPJSONRPCBatchSupport(t *testing.T) {
 	}
 	if parseErrResp.Error == nil || parseErrResp.Error.Code != mcp.ErrCodeParseError {
 		t.Fatalf("expected parse error, got %+v", parseErrResp.Error)
+	}
+}
+
+// qakit_verify must advertise the gate-selection and fail-fast inputs, so an
+// agent can debug one gate (and stop at the first failure) instead of only
+// re-running the whole suite.
+func TestMCPVerifyToolSchemaExposesDebugInputs(t *testing.T) {
+	responses := sendRequests(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if len(responses) != 1 || responses[0].Error != nil {
+		t.Fatalf("tools/list failed: %+v", responses)
+	}
+
+	var result struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			InputSchema struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	raw, _ := json.Marshal(responses[0].Result)
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("unmarshal tools/list result: %v", err)
+	}
+
+	var props map[string]any
+	for _, tool := range result.Tools {
+		if tool.Name == "qakit_verify" {
+			props = tool.InputSchema.Properties
+		}
+	}
+	if props == nil {
+		t.Fatalf("qakit_verify tool not advertised")
+	}
+	failFast, ok := props["fail_fast"].(map[string]any)
+	if !ok || failFast["type"] != "boolean" {
+		t.Fatalf("qakit_verify.fail_fast schema = %v, want a boolean", props["fail_fast"])
+	}
+	gates, ok := props["gates"].(map[string]any)
+	if !ok || gates["type"] != "array" {
+		t.Fatalf("qakit_verify.gates schema = %v, want an array", props["gates"])
+	}
+	items, ok := gates["items"].(map[string]any)
+	if !ok || items["type"] != "string" {
+		t.Fatalf("qakit_verify.gates.items = %v, want string items", gates["items"])
 	}
 }

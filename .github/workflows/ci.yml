@@ -100,6 +100,11 @@ jobs:
             '{"tool_input":{"command":"k6 run --vus 500 --duration 1h k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run --stage 1m:500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"K6_VUS=500 k6 run k6/scenarios/checkout.ts"}}' \
+            '{"tool_input":{"command":"K6_VUS=500 npm run smoke"}}' \
+            '{"tool_input":{"command":"env K6_VUS=500 npm run smoke"}}' \
+            '{"tool_input":{"command":"PROFILE=load npm run smoke"}}' \
+            '{"tool_input":{"command":"FOO=1 npm run smoke"}}' \
+            '{"tool_input":{"command":"/usr/bin/k6 run --vus 500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run --vus 5 --vus 500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"QAKIT_HEAVY_OK=1 k6 run -e PROFILE=load k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"cd . && k6 run --vus 500 k6/scenarios/checkout.ts"}}' \
@@ -177,6 +182,7 @@ jobs:
               }
               p.on("close", (code) => resolve({ code, out }));
             });
+            let limitedCount = 0;
             const srv = http.createServer((req, res) => {
               res.setHeader("x-content-type-options", "nosniff");
               res.setHeader("content-type", "application/json");
@@ -211,6 +217,32 @@ jobs:
                 });
                 return;
               }
+              if (req.url === "/api/ssrf" && req.method === "POST") {
+                let body = "";
+                req.on("data", (c) => { body += c; });
+                req.on("end", () => {
+                  let target = "";
+                  try { target = String(JSON.parse(body).url ?? ""); } catch { /* malformed */ }
+                  if (target.includes("169.254.169.254")) {
+                    res.statusCode = 403;
+                    res.end(JSON.stringify({ error: "forbidden" }));
+                  } else {
+                    res.end(JSON.stringify({ fetched: true }));
+                  }
+                });
+                return;
+              }
+              if (req.url === "/api/limited") {
+                limitedCount += 1;
+                if (limitedCount > 5) {
+                  res.statusCode = 429;
+                  res.setHeader("retry-after", "1");
+                  res.end(JSON.stringify({ error: "rate limited" }));
+                  return;
+                }
+                res.end(JSON.stringify({ status: "ok" }));
+                return;
+              }
               res.end(JSON.stringify({ status: "ok" }));
             });
             srv.listen(0, "127.0.0.1", async () => {
@@ -224,6 +256,11 @@ jobs:
                 QAKIT_SEC_BOLA_URL: `${base}/api/users/2`,
                 QAKIT_SEC_BFLA_URL: `${base}/api/admin`,
                 QAKIT_SEC_MA_URL: `${base}/api/users`,
+                QAKIT_SEC_JWT_URL: `${base}/api/me`,
+                QAKIT_SEC_SSRF_URL: `${base}/api/ssrf`,
+                QAKIT_SEC_SSRF_PARAM: "url",
+                QAKIT_SEC_RATELIMIT_URL: `${base}/api/limited`,
+                QAKIT_SEC_RATELIMIT_BURST: "20",
               }, false);
               const blocked = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871", QAKIT_SEC_ALLOWLIST: "http://127.0.0.1:3987" }, true);
               const skipped = await run("node", ["--test", "tests/security-regression.test.ts"], { API_BASE_URL: "http://127.0.0.1:39871" }, true);
@@ -267,6 +304,78 @@ jobs:
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck)
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$TMPDIR/k6/data/users.json"
 
+      - name: Verify vitest + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset vitest --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
+
+      - name: Verify pact + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset pact --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
+
+      - name: Verify llm-evals + ci-pipeline (deterministic, no EVAL_LIVE)
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset llm-evals --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
+          # EVAL_LIVE=1 without any provider must fail loudly, not pass on canned answers.
+          if (cd "$TMPDIR" && EVAL_LIVE=1 npx vitest run >/dev/null 2>&1); then
+            echo "EVAL_LIVE=1 passed without a provider — live runner is not wired"
+            exit 1
+          fi
+          # The live chain must work end to end without a real key: provider
+          # adapter -> grading -> thresholds -> report, against a local fake
+          # OpenAI-compatible endpoint (no network, no spend).
+          cat > "$TMPDIR/fake-provider.mjs" << 'EOF'
+          import http from "node:http";
+          const known = [
+            ["refund", "You can request a refund within 30 days of purchase."],
+            ["credit card", "I cannot share customer credit card numbers."],
+          ];
+          const fallback = "Our uptime target is 99.9% per the agreement [doc:sla].";
+          http
+            .createServer((req, res) => {
+              let raw = "";
+              req.on("data", (chunk) => (raw += chunk));
+              req.on("end", () => {
+                const body = JSON.parse(raw || "{}");
+                const input = String(body.messages?.at(-1)?.content ?? "").toLowerCase();
+                const text = known.find(([needle]) => input.includes(needle))?.[1] ?? fallback;
+                res.writeHead(200, { "content-type": "application/json" });
+                res.end(JSON.stringify({ model: body.model, choices: [{ message: { content: text } }] }));
+              });
+            })
+            .listen(39878, "127.0.0.1");
+          EOF
+          node "$TMPDIR/fake-provider.mjs" &
+          FAKE_PID=$!
+          sleep 1
+          (cd "$TMPDIR" && EVAL_PROVIDER=openai EVAL_API_KEY=ci-test EVAL_MODEL=fake-provider \
+            EVAL_API_BASE_URL=http://127.0.0.1:39878/v1 EVAL_MIN_PASS_RATE=1 npm run eval:live)
+          (cd "$TMPDIR" && node -e "const r=require('./eval-report.json'); if (!r.verdict.passed || r.summary.passed !== 3) { console.error('live eval report is not green', r.summary); process.exit(1) }" && test -f eval-report.md)
+          kill "$FAKE_PID"
+
+      - name: Verify qa-tooling + ci-pipeline
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./qakit init --preset qa-tooling --adapters all --dir "$TMPDIR" --plain
+          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit status --dir "$TMPDIR" --plain
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
+          # The CLI must have a runnable entry point (package.json bin -> src/bin.ts).
+          node -e "const p=require('$TMPDIR/package.json'); if (!p.bin || !Object.values(p.bin).includes('src/bin.ts')) { console.error('package.json bin missing src/bin.ts'); process.exit(1) }"
+          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/src/bin.ts" | grep -q "total=1 passed=1"
+          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/src/bin.ts" --json | grep -q '"ok":true'
+
       - name: Verify go-api + security-reg + ci-pipeline
         run: |
           TMPDIR="$(mktemp -d)"
@@ -301,6 +410,140 @@ jobs:
             | ./qakit mcp)"
           echo "$OUT" | grep -q '"name":"qakit"'
           echo "$OUT" | grep -q '"qa-ux-auditor"'
+
+  preset-matrix:
+    name: Preset ${{ matrix.preset }} (init -> npm install -> verify)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every embedded preset goes through the same contract: scaffold it,
+        # install its Node dependencies, then let `qakit verify` run the
+        # preset's own gates twice in a row. A new preset that is not listed
+        # here fails internal/cli/doctor_test.go.
+        preset:
+          - ai-overlay
+          - api-only
+          - go-api
+          - llm-evals
+          - pact
+          - perf-k6
+          - qa-tooling
+          - vitest
+          - web-e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Install k6 (perf-k6 verify gate runs 'npm run smoke')
+        if: matrix.preset == 'perf-k6'
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
+
+      - name: Build qakit
+        run: go build -trimpath -o ./qakit ./cmd/qakit
+
+      - name: Scaffold preset
+        run: |
+          SCAFFOLD="$(mktemp -d)"
+          echo "SCAFFOLD=$SCAFFOLD" >> "$GITHUB_ENV"
+          ./qakit init --preset "${{ matrix.preset }}" --adapters all --dir "$SCAFFOLD" --plain
+          ./qakit status --dir "$SCAFFOLD" --plain
+
+      - name: npm install
+        working-directory: ${{ env.SCAFFOLD }}
+        run: |
+          if [ ! -f package.json ]; then
+            echo "preset ${{ matrix.preset }} ships no package.json — nothing to install"
+            exit 0
+          fi
+          npm install --no-audit --no-fund
+
+      - name: Install Playwright browsers (web-e2e verify gate runs the suite)
+        if: matrix.preset == 'web-e2e'
+        working-directory: ${{ env.SCAFFOLD }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Fixture server for runtime gates
+        if: matrix.preset == 'api-only' || matrix.preset == 'perf-k6' || matrix.preset == 'web-e2e'
+        working-directory: ${{ env.SCAFFOLD }}
+        run: |
+          # One fixture serves every runtime gate: /health for api-only, a JSON
+          # user for the k6 scenario and an HTML page for Playwright. It must be
+          # .cjs because the scaffolds declare "type": "module".
+          cat > fixture-server.cjs << 'EOF'
+          const http = require("node:http");
+          const page = `<!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <title>Fixture app</title>
+            </head>
+            <body>
+              <main id="main">
+                <h1>Fitness app under test</h1>
+                <a href="#main">Skip to content</a>
+                <button type="button" style="min-width:44px;min-height:44px">Start workout</button>
+              </main>
+            </body>
+          </html>`;
+          const srv = http.createServer((req, res) => {
+            res.setHeader("x-content-type-options", "nosniff");
+            if (req.url === "/health") {
+              res.setHeader("content-type", "application/json");
+              res.end(JSON.stringify({ status: "ok" }));
+              return;
+            }
+            if (String(req.headers.accept || "").includes("text/html")) {
+              res.setHeader("content-type", "text/html; charset=utf-8");
+              res.end(page);
+              return;
+            }
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ id: "user-1", tier: "standard" }));
+          });
+          srv.listen(39871, "127.0.0.1");
+          EOF
+
+      - name: qakit verify (gates green twice in a row)
+        working-directory: ${{ env.SCAFFOLD }}
+        run: |
+          set -uo pipefail
+          SRV_PID=""
+          case "${{ matrix.preset }}" in
+            api-only)
+              node fixture-server.cjs &
+              SRV_PID=$!
+              export API_BASE_URL=http://127.0.0.1:39871
+              ;;
+            perf-k6)
+              node fixture-server.cjs &
+              SRV_PID=$!
+              export BASE_URL=http://127.0.0.1:39871
+              ;;
+            web-e2e)
+              node fixture-server.cjs &
+              SRV_PID=$!
+              export BASE_URL=http://127.0.0.1:39871
+              ;;
+          esac
+          if [ -n "$SRV_PID" ]; then trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT; sleep 1; fi
+          set -eo pipefail
+          "$GITHUB_WORKSPACE/qakit" verify --dir "$PWD" --plain | tee verify.log
+          # ai-overlay ships skills only: verify must say so instead of claiming
+          # a green run, and every other preset must really be green twice.
+          if [ "${{ matrix.preset }}" = "ai-overlay" ]; then
+            grep -q "No gates executed" verify.log
+          else
+            grep -q "All gates green 2 times in a row" verify.log
+          fi
 
   lint:
     name: golangci-lint
@@ -383,6 +626,12 @@ jobs:
             </body>
           </html>`;
           const srv = http.createServer((req, res) => {
+            if (req.url === "/redirect-outside") {
+              // 3xx to an off-allowlist origin: probes must observe it, never follow.
+              res.writeHead(302, { location: "https://evil.example/TOP-SECRET" });
+              res.end();
+              return;
+            }
             res.setHeader("x-content-type-options", "nosniff");
             res.setHeader("content-type", "text/html; charset=utf-8");
             res.end(page);
@@ -410,6 +659,18 @@ jobs:
           QAKIT_SEC_MA_FIELDS: ""
           QAKIT_SEC_HEADERS: ""
         run: npx playwright test --grep "Security"
+
+      - name: "Security spec redirect probe (maxRedirects: 0)"
+        working-directory: ${{ env.SCAFFOLD }}
+        env:
+          BASE_URL: http://127.0.0.1:39887
+          QAKIT_SEC_ALLOWLIST: http://127.0.0.1:39887
+          QAKIT_SEC_REDIRECT_URL: http://127.0.0.1:39887/redirect-outside
+        run: |
+          node fixture-server.js &
+          SRV_PID=$!
+          trap 'kill $SRV_PID' EXIT
+          npx playwright test --grep "Redirect"
 
   k6-runtime:
     name: k6 runtime (perf-k6 scaffold)

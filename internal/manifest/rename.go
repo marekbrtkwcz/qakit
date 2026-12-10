@@ -22,6 +22,11 @@ var (
 	isTransientRename = transientRenameError
 )
 
+// RenameWithRetry renames oldPath to newPath, retrying the transient failures
+// handled by renameWithRetry. Exported for callers outside this package that
+// publish directories atomically (e.g. the overlay cache).
+func RenameWithRetry(oldPath, newPath string) error { return renameWithRetry(oldPath, newPath) }
+
 // renameWithRetry renames oldPath to newPath, retrying errors that usually clear
 // up on their own. On Windows a virus scanner or indexer that briefly holds the
 // target open makes the rename fail; other platforms never retry.

@@ -28,6 +28,12 @@ type reconcileInput struct {
 	GoModule     string
 	QakitVersion string
 	Prev         *manifest.Manifest // nil when no .qakit.json exists yet
+	// OverlayApprover approves fetching the overlay source before it is cloned/read.
+	OverlayApprover OverlayApprover
+	// OverlayCommit is the commit SHA pinned by the overlay lockfile (manifest
+	// field as fallback); the overlay cache is reused offline only when it
+	// matches.
+	OverlayCommit string
 	// QuietStarterDrift silences the "starter file differs from the template"
 	// warning. Routine maintenance (sync, remove) must not re-warn about every
 	// ordinary user edit to starter files like package.json — that is noise.
@@ -68,7 +74,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
-	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay)
+	adapterNames, modules, paths, byPath, overlayCommit, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay, in.OverlayApprover, in.OverlayCommit)
 	if err != nil {
 		return reconcileOutput{}, err
 	}
@@ -93,6 +99,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		QakitVersion:  in.QakitVersion,
 		Preset:        in.Preset,
 		Overlay:       in.Overlay,
+		OverlayCommit: overlayCommit,
 		Modules:       modules,
 		Adapters:      adapterNames,
 		Verify:        prevVerify,
@@ -147,7 +154,10 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 			conflicts++
 		}
 
-		fullPath := filepath.Join(in.Dir, filepath.FromSlash(e.RelPath))
+		fullPath, err := safeJoin(in.Dir, e.RelPath)
+		if err != nil {
+			return reconcileOutput{}, err
+		}
 		if action == ActionCreate || action == ActionUpdate || action == ActionOverwrite {
 			writes = append(writes, pendingWrite{fullPath: fullPath, relPath: e.RelPath, content: e.Planned})
 		}
@@ -211,6 +221,9 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 				return reconcileOutput{}, fmt.Errorf("remove %s: %w", fullPath, err)
 			}
 			pruneEmptyDirs(in.Dir, filepath.Dir(fullPath))
+		}
+		if err := WriteOverlayLock(in.Dir, next.Overlay, next.OverlayCommit); err != nil {
+			return reconcileOutput{}, err
 		}
 		if err := manifest.Save(in.Dir, next); err != nil {
 			return reconcileOutput{}, err

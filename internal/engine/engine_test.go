@@ -130,3 +130,85 @@ func TestInitNeverOverwritesLocalAgentsMDEvenWithForce(t *testing.T) {
 		t.Fatalf("expected AGENTS.md action %q, got %+v", engine.ActionSkipUnmanaged, res.Files)
 	}
 }
+
+// A fresh repository gets the preset its stack files point at, and the result
+// reports both the choice and the evidence.
+func TestInitDetectsPresetFromStack(t *testing.T) {
+	dir := t.TempDir()
+	writeStackFile(t, dir, "package.json", `{"devDependencies":{"vitest":"^3.1.0"}}`)
+
+	res, err := engine.Init(engine.InitOptions{Dir: dir, Adapters: []string{"agy"}, QakitVersion: "0.6.2", DetectPreset: true})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if res.Preset != "vitest" || !res.Detected || res.Detection == nil || res.Detection.Preset != "vitest" {
+		t.Fatalf("expected a detected vitest preset, got %+v (detection %+v)", res, res.Detection)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "vitest.config.ts")); err != nil {
+		t.Fatalf("expected the vitest starter files to be written: %v", err)
+	}
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatalf("load manifest: %v", err)
+	}
+	if m.Preset != "vitest" {
+		t.Fatalf("expected the manifest to record vitest, got %q", m.Preset)
+	}
+}
+
+// Detection is opt-in at the engine level: callers that do not ask for it keep
+// the historical ai-overlay default.
+func TestInitWithoutDetectKeepsAIOverlay(t *testing.T) {
+	dir := t.TempDir()
+	writeStackFile(t, dir, "go.mod", "module example.com/acme\n")
+
+	res, err := engine.Init(engine.InitOptions{Dir: dir, Adapters: []string{"agy"}, QakitVersion: "0.6.2"})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if res.Preset != "ai-overlay" || res.Detected || res.Detection != nil {
+		t.Fatalf("expected the ai-overlay default without detection, got %+v", res)
+	}
+}
+
+// An explicit --preset always wins, and re-init keeps the manifest preset even
+// when the stack files now suggest another one.
+func TestInitExplicitPresetAndManifestBeatDetection(t *testing.T) {
+	dir := t.TempDir()
+	writeStackFile(t, dir, "go.mod", "module example.com/acme\n")
+
+	res, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "api-only", Adapters: []string{"agy"}, QakitVersion: "0.6.2", DetectPreset: true})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if res.Preset != "api-only" || res.Detected {
+		t.Fatalf("explicit preset must win over detection, got %+v", res)
+	}
+
+	// Now initialize ai-overlay, add a Go module (already there) and re-init
+	// with detection enabled: the recorded preset must be preserved.
+	other := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: other, Preset: "ai-overlay", Adapters: []string{"agy"}, QakitVersion: "0.6.2"}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	writeStackFile(t, other, "go.mod", "module example.com/acme\n")
+	res, err = engine.Init(engine.InitOptions{Dir: other, Adapters: []string{"agy"}, QakitVersion: "0.6.2", DetectPreset: true})
+	if err != nil {
+		t.Fatalf("re-init failed: %v", err)
+	}
+	if res.Preset != "ai-overlay" || res.Detected {
+		t.Fatalf("re-init must keep the manifest preset, got %+v", res)
+	}
+}
+
+// writeStackFile creates rel inside dir with content, creating parents.
+func writeStackFile(t *testing.T, dir, rel, content string) {
+	t.Helper()
+	path := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", rel, err)
+	}
+}

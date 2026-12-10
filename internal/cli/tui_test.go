@@ -12,6 +12,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
+	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
 func TestInitUsesTUIWhenTTYAndNoFlags(t *testing.T) {
@@ -330,5 +331,41 @@ func TestTUILabelsDerivedFromCatalogMetadata(t *testing.T) {
 		if !strings.HasPrefix(label, a+" — ") {
 			t.Errorf("adapterLabel(%q) = %q, want canonical description", a, label)
 		}
+	}
+}
+
+// The wizard preselects the preset the repository's stack points at, so
+// pressing Enter in a Go or Playwright repository no longer installs ai-overlay.
+func TestLoadInitWizardDefaultsDetectsStackPreset(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/acme\n"), 0o644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+
+	defaults := loadInitWizardDefaults(dir, "", false)
+	if defaults.Preset != "go-api" {
+		t.Fatalf("expected the wizard to preselect go-api, got %q", defaults.Preset)
+	}
+	if !strings.Contains(defaults.DetectedFrom, "go.mod") {
+		t.Fatalf("expected the detection evidence to reach the wizard, got %q", defaults.DetectedFrom)
+	}
+	if defaults.HasExistingManifest {
+		t.Fatalf("a fresh repository must not report an existing manifest")
+	}
+
+	// An explicit default preset (flag) is never overridden by detection.
+	if got := loadInitWizardDefaults(dir, "api-only", false); got.Preset != "api-only" || got.DetectedFrom != "" {
+		t.Fatalf("explicit preset must win, got %+v", got)
+	}
+
+	// An existing manifest keeps its recorded preset and stays dry-run by default.
+	if _, err := engine.Init(engine.InitOptions{
+		Dir: dir, Preset: "ai-overlay", Adapters: []string{"agy"}, QakitVersion: "0.6.2",
+	}); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	loaded := loadInitWizardDefaults(dir, "", false)
+	if !loaded.HasExistingManifest || loaded.Preset != "ai-overlay" || loaded.DetectedFrom != "" || !loaded.DryRun {
+		t.Fatalf("expected the manifest defaults without detection, got %+v", loaded)
 	}
 }

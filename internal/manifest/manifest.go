@@ -36,10 +36,13 @@ type VerifyConfig struct {
 
 // Manifest is stored in .qakit.json at the target repository root.
 type Manifest struct {
-	SchemaVersion int                  `json:"schemaVersion"`
-	QakitVersion  string               `json:"qakitVersion"`
-	Preset        string               `json:"preset"`
-	Overlay       string               `json:"overlay,omitempty"`
+	SchemaVersion int    `json:"schemaVersion"`
+	QakitVersion  string `json:"qakitVersion"`
+	Preset        string `json:"preset"`
+	Overlay       string `json:"overlay,omitempty"`
+	// OverlayCommit pins the resolved commit SHA of a remote Git overlay so
+	// later runs reuse the cached clone offline and detect upstream changes.
+	OverlayCommit string               `json:"overlay_commit,omitempty"`
 	Modules       []string             `json:"modules,omitempty"`
 	Adapters      []string             `json:"adapters"`
 	Verify        *VerifyConfig        `json:"verify,omitempty"`

@@ -27,11 +27,12 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			res, err := engine.Remove(engine.RemoveOptions{
-				Dir:          dir,
-				Modules:      modules,
-				DryRun:       dryRun,
-				Force:        force,
-				QakitVersion: resolvedVersion(),
+				Dir:             dir,
+				Modules:         modules,
+				DryRun:          dryRun,
+				Force:           force,
+				QakitVersion:    resolvedVersion(),
+				OverlayApprover: overlayApprover(cmd, false),
 			})
 			if err != nil {
 				return err
