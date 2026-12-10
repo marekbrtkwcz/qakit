@@ -52,20 +52,12 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "%sqakit remove [%s] preset=%s removed=%s adapters=%s dir=%s\n\n",
 				headerPrefix(icon, plain), mode, res.Preset, strings.Join(res.RemovedModules, ","), strings.Join(res.Adapters, ","), res.Dir)
 
-			for _, f := range res.Files {
-				managedTag := "managed"
-				if !f.Managed {
-					managedTag = "local-overlay"
-				}
-				fmt.Fprintf(out, "  %-18s %-48s (%s)\n", actionBadge(f.Action, plain), f.Path, managedTag)
-			}
+			printFileResults(out, res.Files, plain)
 
 			if res.Conflicts > 0 {
 				fmt.Fprintf(out, "\n%s%d file(s) had local edits and were preserved. Re-run with --force to remove locally edited managed orphans.\n", headerPrefix("⚠️", plain), res.Conflicts)
 			}
-			for _, w := range res.Warnings {
-				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
-			}
+			printWarnings(out, res.Warnings, plain, true)
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest updated in .qakit.json\n", headerPrefix("📦", plain))
 			}

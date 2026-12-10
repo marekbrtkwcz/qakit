@@ -43,14 +43,42 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 			continue
 		}
 
+		// MCP 2025-03-26 requires JSON-RPC batching: a line holding an array of
+		// requests/notifications must be answered with a single batch response
+		// (or none at all when it contains only notifications).
+		if strings.HasPrefix(line, "[") {
+			var batch []Request
+			if err := json.Unmarshal([]byte(line), &batch); err != nil {
+				if encErr := enc.Encode(parseErrorResponse()); encErr != nil {
+					return encErr
+				}
+				continue
+			}
+			var responses []Response
+			for _, req := range batch {
+				if len(req.ID) == 0 || string(req.ID) == "null" {
+					continue
+				}
+				responses = append(responses, s.handleRequest(req))
+			}
+			if len(responses) == 0 {
+				continue
+			}
+			if len(responses) == 1 {
+				if err := enc.Encode(responses[0]); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := enc.Encode(responses); err != nil {
+				return err
+			}
+			continue
+		}
+
 		var req Request
 		if err := json.Unmarshal([]byte(line), &req); err != nil {
-			resp := Response{
-				JSONRPC: JSONRPCVersion,
-				ID:      json.RawMessage("null"),
-				Error:   &RPCError{Code: ErrCodeParseError, Message: fmt.Sprintf("parse JSON: %v", err)},
-			}
-			if encErr := enc.Encode(resp); encErr != nil {
+			if encErr := enc.Encode(parseErrorResponse()); encErr != nil {
 				return encErr
 			}
 			continue
@@ -70,6 +98,14 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 	}
 
 	return scanner.Err()
+}
+
+func parseErrorResponse() Response {
+	return Response{
+		JSONRPC: JSONRPCVersion,
+		ID:      json.RawMessage("null"),
+		Error:   &RPCError{Code: ErrCodeParseError, Message: "parse JSON: invalid JSON-RPC message"},
+	}
 }
 
 func (s *Server) handleRequest(req Request) Response {

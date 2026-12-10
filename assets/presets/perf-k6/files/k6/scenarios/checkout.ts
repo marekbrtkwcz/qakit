@@ -6,7 +6,7 @@ import { selectProfile } from "../profiles.ts";
 
 interface TestUser {
   id: string;
-  role: string;
+  tier: string;
 }
 
 const users = new SharedArray<TestUser>("users", () => JSON.parse(open("../data/users.json")) as TestUser[]);

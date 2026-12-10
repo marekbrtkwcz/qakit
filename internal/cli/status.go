@@ -43,20 +43,12 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "%sqakit status preset=%s%s adapters=%s dir=%s\n\n",
 				headerPrefix("📊", plain), res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 
-			for _, f := range res.Files {
-				managedTag := "managed"
-				if !f.Managed {
-					managedTag = "local-overlay"
-				}
-				fmt.Fprintf(out, "  %-14s %-48s (%s)\n", statusBadge(f.State, plain), f.Path, managedTag)
-			}
+			printStatusFiles(out, res.Files, plain)
 
 			fmt.Fprintf(out, "\nSummary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
 				res.OK, res.Modified, res.Outdated, res.Missing, res.Orphaned)
 
-			for _, w := range res.Warnings {
-				fmt.Fprintf(out, "%s%s\n", headerPrefix("⚠️", plain), w)
-			}
+			printWarnings(out, res.Warnings, plain, false)
 
 			if res.HasDrift() {
 				return exitError(ExitCodeDrift, fmt.Errorf("drift detected (%d modified, %d outdated, %d missing, %d orphaned); run 'qakit sync' to reconcile",

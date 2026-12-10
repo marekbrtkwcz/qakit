@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.4.2-0.20261210121321-e7b96d5db47a+dirty",
+  "qakitVersion": "0.4.4",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
     "claude",
     "codex",
+    "copilot",
     "gemini",
     "vibe"
   ],
@@ -57,6 +58,26 @@
     ".claude/skills/qa-workflow-routing/SKILL.md": {
       "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
       "managed": true
+    },
+    ".github/agents/qa-planner.agent.md": {
+      "sha256": "7d23a40e72e667855e605d0a97f81ea356361e595b508a68f89e6c8ea6cf9dee",
+      "managed": true
+    },
+    ".github/agents/qa-refactor.agent.md": {
+      "sha256": "553c30863fe3594e5cf3dffb7477c9961f2c5bfae270965a4a3ae736588ba306",
+      "managed": true
+    },
+    ".github/agents/qa-review.agent.md": {
+      "sha256": "528ee50904f2dd7509c45a41ae379917852d4ac8a794b8a29fe9b187c2423fe0",
+      "managed": true
+    },
+    ".github/agents/qa-writer.agent.md": {
+      "sha256": "1898367e942fab99ee4a03f73bef49e50b9c4bbc3669acef372037c811a5a7eb",
+      "managed": true
+    },
+    ".github/copilot-instructions.md": {
+      "sha256": "00d71e37f72c47d148b060446618d46caf38a8ce89c3f7a14e408bb6990fd0bc",
+      "managed": false
     },
     ".vibe/agents/qa-planner.toml": {
       "sha256": "9ce7e8ad6ab3f7cc9b633b7e5560d7e5713793cb10eb65a910b5fd4ba06485a5",

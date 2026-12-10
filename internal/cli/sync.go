@@ -48,20 +48,12 @@ func newSyncCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "%sqakit sync [%s] preset=%s%s adapters=%s dir=%s\n\n",
 				headerPrefix(icon, plain), mode, res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 
-			for _, f := range res.Files {
-				managedTag := "managed"
-				if !f.Managed {
-					managedTag = "local-overlay"
-				}
-				fmt.Fprintf(out, "  %-18s %-48s (%s)\n", actionBadge(f.Action, plain), f.Path, managedTag)
-			}
+			printFileResults(out, res.Files, plain)
 
 			if res.Conflicts > 0 {
 				fmt.Fprintf(out, "\n%s%d managed file(s) had local edits or already existed and were skipped. Re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), res.Conflicts)
 			}
-			for _, w := range res.Warnings {
-				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
-			}
+			printWarnings(out, res.Warnings, plain, true)
 			if res.Conflicts > 0 {
 				return exitError(ExitCodeConflicts, fmt.Errorf("sync skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
 			}

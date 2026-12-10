@@ -2,8 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
@@ -56,55 +54,34 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 		Entries:  []DiffEntry{},
 	}
 
-	planned := make(map[string]bool, len(paths))
-	for _, relPath := range paths {
-		planned[relPath] = true
-		pf := byPath[relPath]
-		fullPath := filepath.Join(opts.Dir, filepath.FromSlash(relPath))
-
-		disk, exists, err := readIfExists(fullPath)
-		if err != nil {
-			return DiffResult{}, fmt.Errorf("read %s: %w", relPath, err)
-		}
-
-		prevEntry, tracked := prev.Files[relPath]
-		switch {
-		case !exists && !pf.Managed && tracked:
-			continue
-		case !exists:
+	entries, err := computeDrift(opts.Dir, paths, byPath, prev)
+	if err != nil {
+		return DiffResult{}, err
+	}
+	for _, e := range entries {
+		switch e.State {
+		case StatusMissing:
 			res.Entries = append(res.Entries, DiffEntry{
-				Path:    relPath,
+				Path:    e.RelPath,
 				State:   StatusMissing,
-				Managed: pf.Managed,
-				Diff:    unifiedDiff(relPath, "", string(pf.Content)),
+				Managed: e.Managed,
+				Diff:    unifiedDiff(e.RelPath, "", string(e.Planned)),
 			})
-		case !pf.Managed, sameContent(disk, pf.Content):
-			continue
-		case tracked && contentHash(disk) == prevEntry.SHA256:
+		case StatusOutdated, StatusModified:
 			res.Entries = append(res.Entries, DiffEntry{
-				Path:    relPath,
-				State:   StatusOutdated,
-				Managed: pf.Managed,
-				Diff:    unifiedDiff(relPath, string(normalizeEOL(disk)), string(pf.Content)),
-			})
-		default:
-			res.Entries = append(res.Entries, DiffEntry{
-				Path:    relPath,
-				State:   StatusModified,
-				Managed: pf.Managed,
-				Diff:    unifiedDiff(relPath, string(normalizeEOL(disk)), string(pf.Content)),
+				Path:    e.RelPath,
+				State:   e.State,
+				Managed: e.Managed,
+				Diff:    unifiedDiff(e.RelPath, string(normalizeEOL(e.Disk)), string(e.Planned)),
 			})
 		}
 	}
 
-	orphans := make([]string, 0)
-	for relPath := range prev.Files {
-		if !planned[relPath] {
-			orphans = append(orphans, relPath)
-		}
+	planned := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		planned[p] = true
 	}
-	sort.Strings(orphans)
-	for _, relPath := range orphans {
+	for _, relPath := range orphanPaths(prev, planned) {
 		entry := prev.Files[relPath]
 		fullPath, err := safeJoin(opts.Dir, relPath)
 		if err != nil {

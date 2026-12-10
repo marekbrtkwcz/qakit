@@ -59,9 +59,15 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
-	prevFiles := map[string]manifest.FileEntry{}
-	if in.Prev != nil && in.Prev.Files != nil {
-		prevFiles = in.Prev.Files
+	// Shared drift classification (the same one Status and Diff report), mapped
+	// here onto concrete write/skip actions.
+	var prevForDrift manifest.Manifest
+	if in.Prev != nil {
+		prevForDrift = *in.Prev
+	}
+	entries, err := computeDrift(in.Dir, paths, byPath, prevForDrift)
+	if err != nil {
+		return reconcileOutput{}, err
 	}
 
 	next := manifest.Manifest{
@@ -74,7 +80,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 	}
 
 	var (
-		results         = make([]FileResult, 0, len(paths))
+		results         = make([]FileResult, 0, len(entries))
 		writes          []pendingWrite
 		removals        []string
 		conflicts       int
@@ -82,45 +88,37 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		skippedExisting []string
 	)
 
-	for _, relPath := range paths {
-		pf := byPath[relPath]
-		fullPath := filepath.Join(in.Dir, filepath.FromSlash(relPath))
-
-		disk, exists, err := readIfExists(fullPath)
-		if err != nil {
-			return reconcileOutput{}, fmt.Errorf("read %s: %w", relPath, err)
-		}
-
-		prevEntry, tracked := prevFiles[relPath]
-		plannedHash := contentHash(pf.Content)
+	for _, e := range entries {
+		plannedHash := contentHash(e.Planned)
+		diskHash := contentHash(e.Disk)
 
 		var action Action
 		var recorded string
 
 		switch {
-		case !exists && !pf.Managed && tracked:
-			// Repository-owned starter/overlay was intentionally deleted by the user; never recreate it.
-			action, recorded = ActionSkipUnmanaged, prevEntry.SHA256
-		case !exists:
+		case e.State == StatusMissing:
 			action, recorded = ActionCreate, plannedHash
-		case sameContent(disk, pf.Content):
+		case e.State == StatusOK && !e.Exists:
+			// Repository-owned starter/overlay was intentionally deleted by the user; never recreate it.
+			action, recorded = ActionSkipUnmanaged, e.PrevSHA
+		case e.SameContent:
 			action, recorded = ActionUnchanged, plannedHash
-		case !pf.Managed:
+		case !e.Managed:
 			// Repository-owned files (AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are never overwritten.
-			action, recorded = ActionSkipUnmanaged, contentHash(disk)
-			if w := overlayReferenceWarning(relPath, disk); w != "" {
+			action, recorded = ActionSkipUnmanaged, diskHash
+			if w := overlayReferenceWarning(e.RelPath, e.Disk); w != "" {
 				warnings = append(warnings, w)
-			} else if !isOverlayPath(relPath) {
-				skippedExisting = append(skippedExisting, relPath)
+			} else if !isOverlayPath(e.RelPath) {
+				skippedExisting = append(skippedExisting, e.RelPath)
 			}
-		case tracked && contentHash(disk) == prevEntry.SHA256:
+		case e.State == StatusOutdated:
 			// Disk matches what qakit last wrote: safe clean update.
 			action, recorded = ActionUpdate, plannedHash
 		case in.Force:
 			action, recorded = ActionOverwrite, plannedHash
-		case tracked:
+		case e.Tracked:
 			// Locally modified managed file: keep previous digest so drift stays visible.
-			action, recorded = ActionConflictSkip, prevEntry.SHA256
+			action, recorded = ActionConflictSkip, e.PrevSHA
 			conflicts++
 		default:
 			// Pre-existing foreign file qakit never wrote. Record qakit's intended digest so
@@ -129,12 +127,13 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 			conflicts++
 		}
 
+		fullPath := filepath.Join(in.Dir, filepath.FromSlash(e.RelPath))
 		if action == ActionCreate || action == ActionUpdate || action == ActionOverwrite {
-			writes = append(writes, pendingWrite{fullPath: fullPath, relPath: relPath, content: pf.Content})
+			writes = append(writes, pendingWrite{fullPath: fullPath, relPath: e.RelPath, content: e.Planned})
 		}
 
-		next.Files[relPath] = manifest.FileEntry{SHA256: recorded, Managed: pf.Managed}
-		results = append(results, FileResult{Path: relPath, Action: action, Managed: pf.Managed})
+		next.Files[e.RelPath] = manifest.FileEntry{SHA256: recorded, Managed: e.Managed}
+		results = append(results, FileResult{Path: e.RelPath, Action: action, Managed: e.Managed})
 	}
 
 	if w := existingStarterWarning(skippedExisting); w != "" {
@@ -146,16 +145,8 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 	for _, p := range paths {
 		planned[p] = true
 	}
-	orphans := make([]string, 0)
-	for relPath := range prevFiles {
-		if !planned[relPath] {
-			orphans = append(orphans, relPath)
-		}
-	}
-	sort.Strings(orphans)
-
-	for _, relPath := range orphans {
-		entry := prevFiles[relPath]
+	for _, relPath := range orphanPaths(prevForDrift, planned) {
+		entry := prevForDrift.Files[relPath]
 		fullPath, err := safeJoin(in.Dir, relPath)
 		if err != nil {
 			return reconcileOutput{}, err

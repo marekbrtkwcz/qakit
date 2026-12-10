@@ -2,53 +2,15 @@ package engine
 
 import (
 	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
+	"github.com/marekbrtkwcz/qakit/internal/version"
 )
 
-// compareQakitVersions compares two dotted version strings (e.g. "0.4.2" vs "0.10.0").
-// It returns -1, 0, or 1. Versions that are not plain dotted numbers (e.g. "dev",
-// "0.4.2-beta") compare as equal (0), so unknown formats never trigger the
-// downgrade guard.
+// compareQakitVersions compares qakit versions via the shared dotted-version
+// comparison. Non-numeric versions (e.g. "dev") compare as equal.
 func compareQakitVersions(a, b string) int {
-	parse := func(v string) []int {
-		parts := strings.Split(strings.TrimSpace(strings.TrimPrefix(v, "v")), ".")
-		nums := make([]int, 0, len(parts))
-		for _, p := range parts {
-			n, err := strconv.Atoi(p)
-			if err != nil {
-				return nil
-			}
-			nums = append(nums, n)
-		}
-		return nums
-	}
-	an, bn := parse(a), parse(b)
-	if an == nil || bn == nil {
-		return 0
-	}
-	n := len(an)
-	if len(bn) > n {
-		n = len(bn)
-	}
-	for i := 0; i < n; i++ {
-		av, bv := 0, 0
-		if i < len(an) {
-			av = an[i]
-		}
-		if i < len(bn) {
-			bv = bn[i]
-		}
-		if av < bv {
-			return -1
-		}
-		if av > bv {
-			return 1
-		}
-	}
-	return 0
+	return version.Compare(a, b)
 }
 
 // assertNotDowngrade refuses to reconcile a repository whose .qakit.json was

@@ -5,12 +5,14 @@
 ```mermaid
 flowchart LR
     V01["v0.1.0 ✅<br/>Core + ai-overlay<br/>5 adapterów + CI/Release"]
-    V01X["v0.1.x<br/>Dogfooding + status<br/>+ TUI (huh)"]
-    V02["v0.2.0<br/>Presety domenowe<br/>+ qakit add"]
-    V03["v0.3.0<br/>qakit mcp (stdio)<br/>Tools / Resources / Prompts"]
-    V04["v0.4+<br/>Nowe kartridże<br/>+ Copilot + overlaye"]
+    V01X["v0.1.x ✅<br/>Dogfooding + status<br/>+ TUI (huh)"]
+    V02["v0.2.0 ✅<br/>Presety domenowe<br/>+ qakit add"]
+    V03["v0.3.0 ✅<br/>qakit mcp (stdio)<br/>Tools / Resources / Prompts"]
+    V04["v0.4.0–0.4.3 ✅<br/>go-api + Copilot<br/>hardening MCP/init/doctor"]
+    V044["v0.4.4 ✅<br/>batch JSON-RPC, wersje w doctorze,<br/>podpisy + arm64, dedup refactor"]
+    V05["v0.5+<br/>Nowe kartridże<br/>+ overlaye zespołowe"]
 
-    V01 --> V01X --> V02 --> V03 --> V04
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V05
 ```
 
 ---
@@ -146,7 +148,7 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Kill switch `security-reg` nie autozezwala celu w CI:** usunięty fallback `QAKIT_SEC_ALLOWLIST: ${{ vars... || vars.BASE_URL }}` z workflowów `ci-pipeline` (wycofanie z v0.3.3 — jawna lista jest obowiązkowa). Bez jawnej listy suity security omijają cel inny niż lokalny default (skip + warning zamiast uruchomienia), a z jawną listą niezgodny origin to twardy `KILL SWITCH` (api-only, web-e2e, go-api).
 * [x] **Ponowny `init` dziedziczy preset i adaptery z `.qakit.json`:** brak jawnych `--preset` / `--adapters` (CLI, TUI i MCP `qakit_init`) nie przełącza już repo na `ai-overlay`/`all` i nie usuwa plików presetu.
 * [x] **`doctor` bez `--check` wymaga narzędzi presetu:** naprawiona mutacja kopii elementu pętli w `runWithRequired` — promocja `optional → required` działa też przy domyślnej liście narzędzi.
-* [x] **`ci-pipeline` przypina wersję qakita:** `go install ...@${{ vars.QAKIT_VERSION || 'v0.4.1' }}` zamiast `@latest` — nowe wydanie nie zaświeca CI użytkowników.
+* [x] **`ci-pipeline` przypina wersję qakita:** `go install ...@${{ vars.QAKIT_VERSION || 'v0.4.4' }}` zamiast `@latest` — nowe wydanie nie zaświeca CI użytkowników.
 * [x] **Playwright bez retry w CI:** `retries: 0` + `--fail-on-flaky-tests` w workflowie i presetowym `AGENTS.md` — flaky test nie przejdzie bramki „green twice" przez ponowienie.
 
 ---
@@ -158,6 +160,17 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Ochrona przed downgrade:** `sync` i `init` odmawiają pracy, gdy `.qakit.json` zostało zapisane przez nowszy qakit (starsza binarka nie cofnie nowszych plików); `status` ostrzega; `--force` i buildy `dev` omijają zabezpieczenie.
 * [x] **Rozróżnialne kody wyjścia:** dryf → `2`, konflikty `sync` → `3`, błąd wykonania → `1` (typowany `ExitError`; CI może programowo odróżnić stany).
 * [x] **Istniejące projekty:** gdy plik startowy (np. `package.json`) już istnieje z inną treścią, `init` nie nadpisuje go i wyraźnie ostrzega, że zależności/skrypty presetu trzeba dograć ręcznie.
+
+---
+
+### Patch `v0.4.4` — Zgodność protokołu, wersje narzędzi i łańcuch dostaw CI ✅ *(zrealizowane)*
+* [x] **perf-k6:** typ `TestUser` zgodny z danymi (`tier` zamiast `role`).
+* [x] **doctor:** kontrola `copilot` i wersji Node (23.6+ dla natywnych plików TS); wyniki zawierają `version`/`versionOK`, a brakująca/za stara wersja liczy się do `missingRequired`.
+* [x] **MCP:** pełny batch JSON-RPC (wymóg rewizji 2025-03-26) — linia-tablica dostaje jedną odpowiedź batch, batch z samymi notyfikacjami nie dostaje żadnej.
+* [x] **Deduplikacja:** `Status`, `Diff` i `reconcile` korzystają z jednej klasyfikacji `computeDrift`; komendy CLI dzielą wydruk tabel plików i ostrzeżeń; porównywanie wersji w jednym `internal/version`.
+* [x] **CI:** wszystkie akcje przypięte do pełnych SHA (Dependabot aktualizuje), `macos-latest` w matrycy testów, bramka `govulncheck@v1.1.4`, nowe joby `e2e-runtime` (Playwright 2× + `--fail-on-flaky-tests`) i `k6-runtime` (smoke + negatywny test kill switcha).
+* [x] **Release:** cel `linux/arm64`, podpisy Sigstore cosign (keyless) dla `checksums.txt`; szablony `ci-pipeline` też przypięte do SHA i do `v0.4.4`.
+* [x] **Dokumentacja:** `CHANGELOG.md`, aktualny diagram roadmapy, manifest repo z adapterem `copilot` i czystą wersją.
 
 ---
 
