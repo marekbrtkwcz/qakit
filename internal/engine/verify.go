@@ -158,11 +158,31 @@ func runGate(dir string, gate GateCommand, round int) (GateRun, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, gate.Command[0], gate.Command[1:]...)
+	// Not exec.CommandContext: its internal kill targets only the direct child
+	// and can win the race against our tree kill, orphaning grandchildren that
+	// keep the output pipe open. We kill the whole tree ourselves on timeout.
+	cmd := exec.Command(gate.Command[0], gate.Command[1:]...)
 	cmd.Dir = dir
+	// WaitDelay bounds how long CombinedOutput waits for the pipes after the
+	// process is killed: without it a grandchild (npm -> node test) holding
+	// stdout open would keep the gate alive long past the timeout.
+	cmd.WaitDelay = 2 * time.Second
+	prepareProcessGroup(cmd)
 	if len(gate.Env) > 0 {
 		cmd.Env = append(os.Environ(), gate.Env...)
 	}
+	watchDone := make(chan struct{})
+	defer close(watchDone)
+	go func() {
+		select {
+		case <-ctx.Done():
+			killProcessTree(cmd) // whole tree first (group kill / taskkill /T)
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		case <-watchDone:
+		}
+	}()
 	start := time.Now()
 	out, err := cmd.CombinedOutput()
 	duration := time.Since(start).Milliseconds()

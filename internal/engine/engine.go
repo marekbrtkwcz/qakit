@@ -70,10 +70,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 
-	// An older binary must never silently downgrade files written by a newer qakit.
-	if err := assertNotDowngrade(prev, opts.QakitVersion, opts.Force); err != nil {
-		return InitResult{}, err
-	}
+	// The downgrade guard runs inside reconcile, which every command shares.
 
 	// Unspecified preset/adapters inherit from an existing manifest so re-init
 	// never silently switches a repository to a different preset or adapter set.

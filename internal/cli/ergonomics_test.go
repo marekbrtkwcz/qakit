@@ -93,10 +93,14 @@ func TestCLIListRemoveDiffAndJSON(t *testing.T) {
 		t.Fatalf("expected .claude/agents/qa-planner.md in diff JSON, got %+v", diffRes.Entries)
 	}
 
-	// 5. qakit remove --json
+	// 5. qakit remove --json (the drifted managed file is a conflict -> exit 3,
+	//    but the JSON result is still printed first).
 	removeOut, _, err := runCLI("remove", "ux-wcag", "--dir", dir, "--json")
-	if err != nil {
-		t.Fatalf("remove --json failed: %v", err)
+	if err == nil {
+		t.Fatal("expected conflict error from remove --json")
+	}
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+		t.Fatalf("expected remove --json conflicts exit code %d, got %d (%v)", cli.ExitCodeConflicts, code, err)
 	}
 	var removeRes engine.RemoveResult
 	if err := json.Unmarshal([]byte(removeOut), &removeRes); err != nil {
@@ -206,6 +210,42 @@ func TestCLIExitCodes(t *testing.T) {
 		t.Fatal("expected conflict error from init --json")
 	} else if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
 		t.Fatalf("expected init --json conflicts exit code %d, got %d", cli.ExitCodeConflicts, code)
+	}
+
+	// add and remove exit 3 on conflicts as well (both plain and --json).
+	// Use a fresh repo per command so module state does not leak between cases.
+	for _, args := range [][]string{
+		{"add", "mcp-config", "--dir", dir, "--plain"},
+		{"add", "mcp-config", "--dir", dir, "--json"},
+	} {
+		_, _, err = runCLI(args...)
+		if err == nil {
+			t.Fatalf("expected conflict error from %v", args)
+		}
+		if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+			t.Fatalf("expected %v conflicts exit code %d, got %d", args, cli.ExitCodeConflicts, code)
+		}
+	}
+	// remove exits 3 on conflicts too (fresh repo per mode: the first remove
+	// already detaches the module, so the second run would be a no-op).
+	for _, mode := range []string{"--plain", "--json"} {
+		rd := t.TempDir()
+		if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", rd, "--plain"); err != nil {
+			t.Fatalf("init failed: %v", err)
+		}
+		if _, _, err := runCLI("add", "mcp-config", "--dir", rd, "--force", "--plain"); err != nil {
+			t.Fatalf("add --force failed: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(rd, ".agents", "skills", "qa-writer", "SKILL.md"), []byte("# edited\n"), 0o644); err != nil {
+			t.Fatalf("seed drift: %v", err)
+		}
+		_, _, err = runCLI("remove", "mcp-config", "--dir", rd, mode)
+		if err == nil {
+			t.Fatalf("expected conflict error from remove %s", mode)
+		}
+		if code := cli.ExitCodeOf(err); code != cli.ExitCodeConflicts {
+			t.Fatalf("expected remove %s conflicts exit code %d, got %d", mode, cli.ExitCodeConflicts, code)
+		}
 	}
 
 	// Sync --force resolves the conflict and exits 0.

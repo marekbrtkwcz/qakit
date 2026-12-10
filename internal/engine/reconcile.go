@@ -60,6 +60,13 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		in.QakitVersion = DefaultQakitVersion
 	}
 
+	// Downgrade guard lives here (not per-command) so init, sync, add, and
+	// remove are all covered: an older binary must never reconcile a manifest
+	// written by a newer qakit.
+	if err := assertNotDowngrade(in.Prev, in.QakitVersion, in.Force); err != nil {
+		return reconcileOutput{}, err
+	}
+
 	adapterNames, modules, paths, byPath, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule)
 	if err != nil {
 		return reconcileOutput{}, err
@@ -285,7 +292,15 @@ func settingsHooksWarning(disk []byte) string {
 	if err := json.Unmarshal(disk, &s); err != nil {
 		return ".claude/settings.json is not valid JSON; fix it so Claude Code can load the qakit hooks"
 	}
-	hasKillSwitch := hookEntriesContain(s.Hooks.PreToolUse, "block-heavy-k6.sh")
+	killSwitchMatcher := ""
+	for _, e := range s.Hooks.PreToolUse {
+		for _, h := range e.Hooks {
+			if strings.Contains(h.Command, "block-heavy-k6.sh") && e.Matcher != "" {
+				killSwitchMatcher = e.Matcher
+			}
+		}
+	}
+	hasKillSwitch := killSwitchMatcher != "" || hookEntriesContain(s.Hooks.PreToolUse, "block-heavy-k6.sh")
 	hasGates := hookEntriesContain(s.Hooks.Stop, "qa-gates.sh")
 	switch {
 	case !hasKillSwitch && !hasGates:
@@ -294,6 +309,11 @@ func settingsHooksWarning(disk []byte) string {
 		return ".claude/settings.json is missing the PreToolUse block-heavy-k6.sh hook; the k6 kill switch is silently disabled. Merge it from the +hooks module"
 	case !hasGates:
 		return ".claude/settings.json is missing the Stop qa-gates.sh hook; the Stop gates are silently disabled. Merge it from the +hooks module"
+	case killSwitchMatcher != "" && !strings.Contains(killSwitchMatcher, "mcp__k6__"):
+		// The file is repo-owned and never overwritten, so an old matcher
+		// (e.g. plain "Bash" from before PowerShell/k6-MCP coverage) survives
+		// upgrades and silently weakens the kill switch.
+		return fmt.Sprintf(".claude/settings.json wires block-heavy-k6.sh with matcher %q, which covers only some tools; update it to \"Bash|PowerShell|mcp__k6__.*\" so PowerShell and k6 MCP calls are also blocked", killSwitchMatcher)
 	}
 	return ""
 }
