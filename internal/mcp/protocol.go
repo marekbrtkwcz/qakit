@@ -4,7 +4,7 @@ import "encoding/json"
 
 const (
 	JSONRPCVersion  = "2.0"
-	ProtocolVersion = "2024-11-05"
+	ProtocolVersion = "2025-03-26"
 
 	ErrCodeParseError     = -32700
 	ErrCodeInvalidRequest = -32600
@@ -55,11 +55,21 @@ type ServerInfo struct {
 	Version string `json:"version"`
 }
 
+// ToolAnnotations provides MCP 2025-03-26 behavioral hints so clients can
+// distinguish read-only tools from disk-mutating or destructive ones.
+type ToolAnnotations struct {
+	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
+	DestructiveHint *bool `json:"destructiveHint,omitempty"`
+	IdempotentHint  *bool `json:"idempotentHint,omitempty"`
+	OpenWorldHint   *bool `json:"openWorldHint,omitempty"`
+}
+
 // Tool describes an MCP tool and its JSON Schema input contract.
 type Tool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"inputSchema"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	InputSchema map[string]any   `json:"inputSchema"`
+	Annotations *ToolAnnotations `json:"annotations,omitempty"`
 }
 
 // TextContent represents a single text content block in tool/prompt responses.

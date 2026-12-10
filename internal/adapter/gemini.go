@@ -13,7 +13,7 @@ func (geminiAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 	files = append(files, PlannedFile{
 		Path:    "GEMINI.md",
 		Content: []byte("@./AGENTS.md\n"),
-		Managed: true,
+		Managed: false,
 	})
 	return files, nil
 }

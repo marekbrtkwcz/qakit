@@ -52,8 +52,8 @@ func TestStatusCmdDriftReturnsErrorForCI(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("# edited\n"), 0o644); err != nil {
-		t.Fatalf("edit CLAUDE.md: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".claude", "agents", "qa-planner.md"), []byte("# edited\n"), 0o644); err != nil {
+		t.Fatalf("edit qa-planner.md: %v", err)
 	}
 
 	var stdout, stderr bytes.Buffer
@@ -68,8 +68,8 @@ func TestStatusCmdDriftReturnsErrorForCI(t *testing.T) {
 	}
 
 	out := stdout.String()
-	if !strings.Contains(out, "modified") || !strings.Contains(out, "CLAUDE.md") {
-		t.Fatalf("expected modified CLAUDE.md in output:\n%s", out)
+	if !strings.Contains(out, "modified") || !strings.Contains(out, ".claude/agents/qa-planner.md") {
+		t.Fatalf("expected modified .claude/agents/qa-planner.md in output:\n%s", out)
 	}
 	if !strings.Contains(out, "1 modified, 0 outdated, 0 missing") {
 		t.Fatalf("expected drift summary in output:\n%s", out)

@@ -1,7 +1,11 @@
 import type { ZodType } from "zod";
 
 export class HttpApiClient {
-  constructor(private readonly baseUrl: string) {}
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl;
+  }
 
   async get<T>(path: string, schema: ZodType<T>): Promise<{ status: number; data: T }> {
     const res = await fetch(`${this.baseUrl}${path}`);

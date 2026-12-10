@@ -20,16 +20,22 @@ func TestSyncUpdatesUnmodifiedManagedFileCleanly(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	// Simulate an older managed CLAUDE.md whose hash matches the manifest.
-	oldContent := []byte("# old generated CLAUDE.md\n")
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), oldContent, 0o644); err != nil {
-		t.Fatalf("write old CLAUDE.md: %v", err)
+	// Simulate an older managed .claude/agents/qa-planner.md whose hash matches the manifest.
+	managedRel := ".claude/agents/qa-planner.md"
+	managedPath := filepath.Join(dir, filepath.FromSlash(managedRel))
+	origContent, err := os.ReadFile(managedPath)
+	if err != nil {
+		t.Fatalf("read original %s: %v", managedRel, err)
+	}
+	oldContent := []byte("# old generated planner\n")
+	if err := os.WriteFile(managedPath, oldContent, 0o644); err != nil {
+		t.Fatalf("write old %s: %v", managedRel, err)
 	}
 	m, err := manifest.Load(dir)
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
-	m.Files["CLAUDE.md"] = manifest.FileEntry{
+	m.Files[managedRel] = manifest.FileEntry{
 		SHA256:  manifest.SHA256Hex(oldContent),
 		Managed: true,
 	}
@@ -45,22 +51,22 @@ func TestSyncUpdatesUnmodifiedManagedFileCleanly(t *testing.T) {
 		t.Fatalf("expected 0 conflicts, got %d", res.Conflicts)
 	}
 
-	updated, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
+	updated, err := os.ReadFile(managedPath)
 	if err != nil {
-		t.Fatalf("read CLAUDE.md: %v", err)
+		t.Fatalf("read %s: %v", managedRel, err)
 	}
-	if string(updated) != "@AGENTS.md\n" {
-		t.Fatalf("expected CLAUDE.md to be updated to @AGENTS.md, got %q", string(updated))
+	if string(updated) != string(origContent) {
+		t.Fatalf("expected %s to be updated cleanly, got %q", managedRel, string(updated))
 	}
 
 	foundUpdate := false
 	for _, f := range res.Files {
-		if f.Path == "CLAUDE.md" && f.Action == engine.ActionUpdate {
+		if f.Path == managedRel && f.Action == engine.ActionUpdate {
 			foundUpdate = true
 		}
 	}
 	if !foundUpdate {
-		t.Fatalf("expected ActionUpdate for CLAUDE.md, got %+v", res.Files)
+		t.Fatalf("expected ActionUpdate for %s, got %+v", managedRel, res.Files)
 	}
 }
 
@@ -75,11 +81,17 @@ func TestSyncProtectsLocallyEditedManagedFileAndRespectsForce(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	// User manually edits both managed CLAUDE.md and unmanaged AGENTS.md.
-	customClaude := []byte("@AGENTS.md\n# local note\n")
+	// User manually edits both managed .claude/agents/qa-planner.md and unmanaged AGENTS.md.
+	managedRel := ".claude/agents/qa-planner.md"
+	managedPath := filepath.Join(dir, filepath.FromSlash(managedRel))
+	origManaged, err := os.ReadFile(managedPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", managedRel, err)
+	}
+	customManaged := []byte("# local note\n")
 	customAgents := []byte("# Local Domain Rules\n")
-	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), customClaude, 0o644); err != nil {
-		t.Fatalf("edit CLAUDE.md: %v", err)
+	if err := os.WriteFile(managedPath, customManaged, 0o644); err != nil {
+		t.Fatalf("edit %s: %v", managedRel, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), customAgents, 0o644); err != nil {
 		t.Fatalf("edit AGENTS.md: %v", err)
@@ -93,9 +105,9 @@ func TestSyncProtectsLocallyEditedManagedFileAndRespectsForce(t *testing.T) {
 	if res.Conflicts != 1 {
 		t.Fatalf("expected 1 conflict, got %d", res.Conflicts)
 	}
-	gotClaude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
-	if string(gotClaude) != string(customClaude) {
-		t.Fatalf("CLAUDE.md was overwritten without --force")
+	gotManaged, _ := os.ReadFile(managedPath)
+	if string(gotManaged) != string(customManaged) {
+		t.Fatalf("%s was overwritten without --force", managedRel)
 	}
 
 	// Dry-run with --force must not write anything.
@@ -106,12 +118,12 @@ func TestSyncProtectsLocallyEditedManagedFileAndRespectsForce(t *testing.T) {
 	if dryRes.Conflicts != 0 {
 		t.Fatalf("expected 0 conflicts with --force dry-run, got %d", dryRes.Conflicts)
 	}
-	gotClaude, _ = os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
-	if string(gotClaude) != string(customClaude) {
-		t.Fatalf("CLAUDE.md was modified during --dry-run")
+	gotManaged, _ = os.ReadFile(managedPath)
+	if string(gotManaged) != string(customManaged) {
+		t.Fatalf("%s was modified during --dry-run", managedRel)
 	}
 
-	// Applying with --force overwrites managed CLAUDE.md but NEVER overwrites AGENTS.md.
+	// Applying with --force overwrites managed file but NEVER overwrites AGENTS.md.
 	forceRes, err := engine.Sync(engine.SyncOptions{Dir: dir, Force: true})
 	if err != nil {
 		t.Fatalf("Sync --force failed: %v", err)
@@ -119,9 +131,9 @@ func TestSyncProtectsLocallyEditedManagedFileAndRespectsForce(t *testing.T) {
 	if forceRes.Conflicts != 0 {
 		t.Fatalf("expected 0 conflicts with --force, got %d", forceRes.Conflicts)
 	}
-	gotClaude, _ = os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
-	if string(gotClaude) != "@AGENTS.md\n" {
-		t.Fatalf("expected CLAUDE.md to be overwritten with --force, got %q", string(gotClaude))
+	gotManaged, _ = os.ReadFile(managedPath)
+	if string(gotManaged) != string(origManaged) {
+		t.Fatalf("expected %s to be overwritten with --force", managedRel)
 	}
 	gotAgents, _ := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
 	if string(gotAgents) != string(customAgents) {

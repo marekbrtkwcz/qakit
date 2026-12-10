@@ -94,12 +94,15 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		var recorded string
 
 		switch {
+		case !exists && !pf.Managed && tracked:
+			// Repository-owned starter/overlay was intentionally deleted by the user; never recreate it.
+			action, recorded = ActionSkipUnmanaged, prevEntry.SHA256
 		case !exists:
 			action, recorded = ActionCreate, plannedHash
 		case sameContent(disk, pf.Content):
 			action, recorded = ActionUnchanged, plannedHash
 		case !pf.Managed:
-			// Repository-owned files (AGENTS.md, starter templates) are never overwritten.
+			// Repository-owned files (AGENTS.md, CLAUDE.md, GEMINI.md, starter templates) are never overwritten.
 			action, recorded = ActionSkipUnmanaged, contentHash(disk)
 		case tracked && contentHash(disk) == prevEntry.SHA256:
 			// Disk matches what qakit last wrote: safe clean update.

@@ -1,6 +1,7 @@
 ---
 name: qa-review
 description: Perform a strict, adversarial QA code review of tests and enforce an Approval Gate before any changes are applied.
+tools: Read, Grep, Glob
 ---
 
 # Role: QA Review

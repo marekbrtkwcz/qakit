@@ -83,6 +83,15 @@ func TestLoadErrorsAndNilFilesDefault(t *testing.T) {
 	if m.Files == nil {
 		t.Fatalf("expected non-nil Files map when omitted from JSON")
 	}
+
+	for _, badVer := range []string{`{"schemaVersion":99,"preset":"ai-overlay"}`, `{"schemaVersion":0,"preset":"ai-overlay"}`} {
+		if err := os.WriteFile(filepath.Join(dir, FileName), []byte(badVer), 0o644); err != nil {
+			t.Fatalf("seed bad schemaVersion manifest: %v", err)
+		}
+		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "unsupported .qakit.json schemaVersion") {
+			t.Fatalf("expected unsupported schemaVersion error for %s, got %v", badVer, err)
+		}
+	}
 }
 
 func TestWriteFileAtomicCreatesOverwritesAndCleansTempFiles(t *testing.T) {

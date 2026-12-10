@@ -16,8 +16,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --repeat-each=2
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Typecheck
+        run: npm run typecheck
+      # Configure BASE_URL in repository variables (or start your SUT above) to run E2E tests in CI.
+      - name: Install Playwright Chromium
+        if: ${{ vars.BASE_URL != '' }}
+        run: npx playwright install --with-deps chromium
+      - name: Playwright quality gate (green twice in a row)
+        if: ${{ vars.BASE_URL != '' }}
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+        run: npx playwright test --repeat-each=2

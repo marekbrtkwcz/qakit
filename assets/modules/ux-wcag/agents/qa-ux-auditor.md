@@ -1,6 +1,7 @@
 ---
 name: qa-ux-auditor
 description: Heuristic UX and accessibility auditor reviewing flows for WCAG 2.1 AA gaps, keyboard ergonomics, and visual clarity with a strict Approval Gate.
+tools: Read, Grep, Glob
 ---
 
 # Role: QA UX & Accessibility Auditor (`qa-ux-auditor`)

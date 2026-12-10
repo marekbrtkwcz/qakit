@@ -91,7 +91,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 		t.Fatalf("gemini Render: %v", err)
 	}
 	gemMap := indexByPath(t, gemFiles)
-	if f, ok := gemMap["GEMINI.md"]; !ok || !f.Managed || string(f.Content) != "@./AGENTS.md\n" {
+	if f, ok := gemMap["GEMINI.md"]; !ok || f.Managed || string(f.Content) != "@./AGENTS.md\n" {
 		t.Errorf("gemini: unexpected GEMINI.md: %+v", f)
 	}
 
@@ -101,7 +101,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 		t.Fatalf("claude Render: %v", err)
 	}
 	claudeMap := indexByPath(t, claudeFiles)
-	if f, ok := claudeMap["CLAUDE.md"]; !ok || !f.Managed || string(f.Content) != "@AGENTS.md\n" {
+	if f, ok := claudeMap["CLAUDE.md"]; !ok || f.Managed || string(f.Content) != "@AGENTS.md\n" {
 		t.Errorf("claude: unexpected CLAUDE.md: %+v", f)
 	}
 	if _, ok := claudeMap[".claude/skills/qa-quality-gates/SKILL.md"]; !ok {
