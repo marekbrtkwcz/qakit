@@ -177,6 +177,90 @@ func TestMCPToolsCallLifecycle(t *testing.T) {
 	}
 }
 
+// The read-only catalog/diff/verify tools must be callable by an agent:
+// qakit_list returns the catalog, qakit_diff reports drift as unified diffs,
+// and qakit_verify reports the no-gates case honestly (passed=false + note).
+func TestMCPListDiffVerifyTools(t *testing.T) {
+	dir := t.TempDir()
+
+	mkCall := func(id int, name string, args map[string]any) string {
+		b, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params":  map[string]any{"name": name, "arguments": args},
+		})
+		return string(b)
+	}
+	toolText := func(t *testing.T, resp mcp.Response) string {
+		t.Helper()
+		if resp.Error != nil {
+			t.Fatalf("tool call returned RPC error: %+v", resp.Error)
+		}
+		raw, _ := json.Marshal(resp.Result)
+		var res struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		}
+		if err := json.Unmarshal(raw, &res); err != nil {
+			t.Fatalf("unmarshal tool result: %v\nraw: %s", err, raw)
+		}
+		if len(res.Content) != 1 || res.Content[0].Type != "text" {
+			t.Fatalf("expected a single text content, got: %s", raw)
+		}
+		return res.Content[0].Text
+	}
+
+	responses := sendRequests(t,
+		mkCall(1, "qakit_init", map[string]any{"dir": dir, "preset": "ai-overlay", "adapters": []string{"agy"}}),
+		mkCall(2, "qakit_list", nil),
+		mkCall(3, "qakit_diff", map[string]any{"dir": dir}),
+		mkCall(4, "qakit_verify", map[string]any{"dir": dir}),
+	)
+	if len(responses) != 4 {
+		t.Fatalf("expected 4 responses, got %d", len(responses))
+	}
+
+	// qakit_list: catalog with presets, modules, adapters.
+	listText := toolText(t, responses[1])
+	for _, want := range []string{`"presets"`, `"ai-overlay"`, `"web-e2e"`, `"modules"`, `"ci-pipeline"`, `"adapters"`, `"agy"`} {
+		if !strings.Contains(listText, want) {
+			t.Errorf("expected %q in qakit_list payload:\n%s", want, listText)
+		}
+	}
+
+	// qakit_diff on a clean repo: no entries.
+	cleanDiff := toolText(t, responses[2])
+	if !strings.Contains(cleanDiff, `"entries": []`) {
+		t.Fatalf("expected empty entries on a clean repo, got:\n%s", cleanDiff)
+	}
+
+	// qakit_verify on ai-overlay (no gates): passed=false with an explicit note.
+	verifyText := toolText(t, responses[3])
+	if !strings.Contains(verifyText, `"passed": false`) || !strings.Contains(verifyText, "no verification gates") {
+		t.Fatalf("expected honest no-gates verify payload, got:\n%s", verifyText)
+	}
+
+	// Drift a managed file -> qakit_diff must show it with a unified diff.
+	drifted := filepath.Join(dir, ".agents", "skills", "qa-quality-gates", "SKILL.md")
+	if err := os.WriteFile(drifted, []byte("# edited by agent\n"), 0o644); err != nil {
+		t.Fatalf("seed drift: %v", err)
+	}
+	driftResp := sendRequests(t, mkCall(5, "qakit_diff", map[string]any{"dir": dir}))
+	if len(driftResp) != 1 {
+		t.Fatalf("expected 1 response, got %d", len(driftResp))
+	}
+	driftText := toolText(t, driftResp[0])
+	for _, want := range []string{".agents/skills/qa-quality-gates/SKILL.md", `"state": "modified"`, "--- a/", "+++ b/", "-# edited by agent", "+name: qa-quality-gates"} {
+		if !strings.Contains(driftText, want) {
+			t.Errorf("expected %q in drifted qakit_diff payload:\n%s", want, driftText)
+		}
+	}
+}
+
 func TestMCPRejectsUnknownToolArguments(t *testing.T) {
 	dir := t.TempDir()
 

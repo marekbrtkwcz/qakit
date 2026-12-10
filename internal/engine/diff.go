@@ -203,7 +203,9 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-const maxLCSCells = 4_000_000
+// maxLCSCells caps the LCS DP matrix; larger inputs fall back to a linear
+// replace diff. A var so tests can lower it and cover the fallback branch.
+var maxLCSCells = 4_000_000
 
 // diffLines computes an LCS-based line diff between a and b, falling back to a
 // linear replace diff when the DP matrix would exceed maxLCSCells.
