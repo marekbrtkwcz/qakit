@@ -200,9 +200,13 @@ func Verify(opts VerifyOptions) (VerifyResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
-	defer lockDir(opts.Dir)()
 
+	// Lock only the manifest read: gates can run for minutes, and holding the
+	// per-directory mutex for the whole run would block qakit_status and other
+	// MCP tools on the same repository.
+	unlock := lockDir(opts.Dir)
 	prev, err := manifest.Load(opts.Dir)
+	unlock()
 	if err != nil {
 		return VerifyResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}

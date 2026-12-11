@@ -16,11 +16,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.4.12",
     "@types/node": "^22.10.0",
     "typescript": "^5.8.0",
-    "vitest": "^3.1.0",
-    "zod": "^3.24.2"
+    "vitest": "^3.1.0"
   }
 }

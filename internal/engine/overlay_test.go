@@ -588,3 +588,42 @@ func TestStatusOverlayCacheHitSkipsApprover(t *testing.T) {
 		t.Fatalf("approver must not be consulted on a cache hit at the pinned commit")
 	}
 }
+
+// A tampered .qakit.json must never reach git as an option: overlay_commit
+// "--upload-pack=<cmd>" has to be rejected before any git invocation.
+func TestPinnedOverlayCommitRejectsOptionInjection(t *testing.T) {
+	dir := t.TempDir()
+	m := manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.6.2",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Overlay:       "file:///tmp/overlay.git",
+		OverlayCommit: "--upload-pack=touch /tmp/qakit-pwned",
+		Files:         map[string]manifest.FileEntry{},
+	}
+	if err := manifest.Save(dir, m); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	if got := pinnedOverlayCommit(dir, &m); got != "" {
+		t.Fatalf("invalid overlay_commit must yield no pin, got %q", got)
+	}
+}
+
+// The pin handed to resolveOverlayDirPinned is validated as a commit SHA and
+// passed after "--": a malicious value errors out instead of executing.
+func TestResolveOverlayDirPinnedRejectsInvalidPin(t *testing.T) {
+	useTempOverlayCache(t)
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
+	})
+	pwned := filepath.Join(t.TempDir(), "pwned")
+	_, _, cleanup, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "--upload-pack=touch "+pwned, false, defaultOverlayGitTimeout, nil)
+	if err == nil || !strings.Contains(err.Error(), "not a valid commit SHA") {
+		t.Fatalf("expected a valid-commit error, got: %v", err)
+	}
+	cleanup()
+	if _, statErr := os.Stat(pwned); !os.IsNotExist(statErr) {
+		t.Fatalf("command from the pin was executed (marker file exists)")
+	}
+}

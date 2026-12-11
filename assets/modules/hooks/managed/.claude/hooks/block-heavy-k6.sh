@@ -103,7 +103,9 @@ sub script_uses_k6 {
 sub is_k6_head      { return $_[0] =~ m{^(?:.*[/\\])?k6(?:\.exe)?$}i }
 sub is_npm_head     { return $_[0] =~ m{^(?:.*[/\\])?npm(?:\.cmd)?$}i }
 sub is_yarnpnpm_head{ return $_[0] =~ m{^(?:.*[/\\])?(?:yarn|pnpm)(?:\.cmd)?$}i }
-sub is_wrapper_head { return $_[0] =~ m{^(?:.*[/\\])?(?:sudo|time|nice|nohup|npx|strace|env|bash|sh|dash|zsh|pwsh|powershell)(?:\.exe)?$}i }
+sub is_wrapper_head { return $_[0] =~ m{^(?:.*[/\\])?(?:sudo|time|timeout|nice|nohup|npx|strace|env|bash|sh|dash|zsh|pwsh|powershell)(?:\.exe)?$}i }
+my @shell_kw = qw(if then else elif fi do done while until);
+# Shell control-flow keywords are transparent: `if true; then k6 run ...; fi` must be inspected at the k6 segment, not skipped because its head is "then".
 sub token_is_k6     { return $_[0] =~ m{^(?:.*[/\\])?k6(?:\.exe)?$}i }
 sub token_tunes_k6  { return $_[0] =~ /^K6_[A-Za-z0-9_]*=/i }
 sub token_says_k6   { return $_[0] =~ /(?:^|[^A-Za-z0-9])k6(?:[^A-Za-z0-9]|$)/i }
@@ -178,8 +180,14 @@ for my $seg (@segments) {
     exit 0;
   }
 
+  # Strip leading shell keywords (if true; then ...; fi) so the real head is seen.
+  while (@args && grep { $_ eq $args[0] } @shell_kw) {
+    shift @args;
+  }
+  next unless @args;
+
   # Strip leading VAR=val assignments and `env` wrappers; remember if any were
-  # present — they would tune the run (K6_VUS=500 npm run smoke, env -i k6 ...).
+  # present — before a k6 run they would tune it (K6_VUS=500 npm run smoke).
   my $lead_env = 0;
   while (@args) {
     if ($args[0] =~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
@@ -206,7 +214,10 @@ for my $seg (@segments) {
   my $is_k6      = is_k6_head($head);
   my $is_npm     = is_npm_head($head);
   my $is_yarnpnpm = is_yarnpnpm_head($head);
-  my $is_wrapper = is_wrapper_head($head) || ($is_yarnpnpm && ($args[1] // "") eq "exec");
+  # npm/pnpm exec, pnpm dlx, and `pnpm k6 ...` (package manager used as a
+  # wrapper) fail closed like any other wrapper.
+  my $is_wrapper = is_wrapper_head($head)
+    || (($is_npm || $is_yarnpnpm) && ($args[1] // "") =~ /^(exec|dlx)$/i);
 
   # Anything not headed by a k6 executor is not a k6 run — allow it.
   if (!$is_k6 && !$is_npm && !$is_yarnpnpm && !$is_wrapper) {
@@ -214,7 +225,8 @@ for my $seg (@segments) {
   }
   shift @args; # drop the head token; the branches below inspect the rest
 
-  # Wrappers (sudo, npx, bash -c, pnpm exec, ...) fail closed when k6 hides behind them.
+  # Wrappers (sudo, timeout, npx, bash -c, npm exec, pnpm k6, ...) fail closed
+  # when k6 hides behind them — regardless of any leading env assignments.
   if ($is_wrapper) {
     if (grep { token_is_k6($_) || token_tunes_k6($_) || (defined $_ && /\s/ && token_says_k6($_)) } @args) {
       print "k6 behind a wrapper ($head) is not allowed in an agent run: $cmd";
@@ -223,13 +235,12 @@ for my $seg (@segments) {
     next;
   }
 
-  # Env assignments in front of the executor would tune the run.
-  if ($lead_env) {
-    print "env assignments before $head are not allowed in an agent run: $cmd";
-    exit 0;
-  }
-
   if ($is_k6) {
+    # Env assignments in front of k6 would tune the run.
+    if ($lead_env) {
+      print "env assignments before k6 are not allowed in an agent run: $cmd";
+      exit 0;
+    }
     my $sub = shift @args;
     if (!defined $sub || $sub ne "run") {
       print "only \x27k6 run\x27 is allowed for agents, got: $cmd";
@@ -279,9 +290,17 @@ for my $seg (@segments) {
       shift @args;
     }
     my $sub = $args[0] // "";
-    # npm test / yarn lint / ... are not k6 runs unless the script invokes k6.
-    if ($sub ne "smoke" && !script_uses_k6($sub)) {
+    # Only k6-related scripts are restricted: `CI=1 npm test` or
+    # `NODE_ENV=test npm run lint` are not k6 runs and stay allowed.
+    my $k6_related = ($sub eq "smoke") || token_is_k6($sub) || script_uses_k6($sub);
+    if (!$k6_related) {
       next;
+    }
+    # Env assignments in front of a k6 script would tune the run
+    # (K6_VUS=500 npm run smoke, FOO=1 npm run smoke).
+    if ($lead_env) {
+      print "env assignments before $head are not allowed in an agent k6 run: $cmd";
+      exit 0;
     }
     # The smoke script runs k6: any extra argument could smuggle --vus past the
     # hook (npm run --silent smoke -- --vus 500, yarn smoke --vus 500).

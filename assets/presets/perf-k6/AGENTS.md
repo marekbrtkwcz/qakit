@@ -15,7 +15,7 @@
 - **Green twice in a row:** Run `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts` twice consecutively with zero threshold breaches.
 
 ## 3. Environment & Auth Notes
-- **HARD SAFETY RULE:** AI agents may ONLY run `PROFILE=smoke`. Never run `load`, `stress`, `spike`, or `soak` from an agent session or against production. Enforced in-script (`k6/profiles.ts` `assertAgentLoadLimits` caps `K6_VUS`, i.e. `--vus`, at the smoke level; `selectProfile` refuses heavy profiles) without `QAKIT_HEAVY_OK=1` in your own environment; the `block-heavy-k6.sh` hook is only a helper.
+- **HARD SAFETY RULE:** AI agents may ONLY run `PROFILE=smoke`. Never run `load`, `stress`, `spike`, or `soak` from an agent session or against production. Enforced in-script: `checkout.ts` `setup()` calls `assertAgentLoadLimits(exec.test.options, __ENV)`, which reads the FINAL resolved options (so `--vus 3`, `--stage 2s:3`, `K6_STAGES=...` are all caught, not just `K6_VUS`) and caps the peak at 1 VU; `selectProfile` refuses heavy profiles — all without `QAKIT_HEAVY_OK=1` in your own environment. The `block-heavy-k6.sh` hook is only a best-effort helper.
 - Never log raw Authorization headers, tokens, or credentials in k6 console output.
 
 ## 4. Architecture Conventions

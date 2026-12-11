@@ -28,15 +28,16 @@ var k6HeavyPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)K6_[A-Za-z0-9_]*`),   // any K6_* env tuning
 	regexp.MustCompile(`(?i)QAKIT_HEAVY_OK\s*=`), // self-authorization inline
 	regexp.MustCompile(`(?i)\bk6\b[^;|&]*--(vus|stage|duration|iterations|paused)\b`),
-	regexp.MustCompile(`(?i)\b(sudo|time|nice|pnpm|npx|env)\b[^;|&]*\bk6\b`),
+	regexp.MustCompile(`(?i)\b(sudo|time|timeout|nice|pnpm|npx|env)\b[^;|&]*\bk6\b`),
+	regexp.MustCompile(`(?i)\bnpm\s+exec\b[^;|&]*\bk6\b`),
 	regexp.MustCompile(`(?i)\b(?:bash|sh|dash|zsh)\s+-[A-Za-z]*c\s+["'` + "`" + `][^"'` + "`" + `]*\bk6\b`),
-	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run(?:-script)?\s+smoke\s+\S`),          // extra args after smoke
-	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run\s+(?:--\S+\s+)+smoke\b`),            // npm flags before the script name
-	regexp.MustCompile(`(?i)\b(?:yarn|pnpm)\s+(?:run\s+)?smoke\s+\S`),                 // yarn/pnpm smoke with extra args
-	regexp.MustCompile(`(?i)\$env:\s*(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`), // PowerShell env assignment
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run(?:-script)?\s+smoke\s+\S`),             // extra args after smoke
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run\s+(?:--\S+\s+)+smoke\b`),               // npm flags before the script name
+	regexp.MustCompile(`(?i)\b(?:yarn|pnpm)\s+(?:run\s+)?smoke\s+\S`),                    // yarn/pnpm smoke with extra args
+	regexp.MustCompile(`(?i)\$env:\s*(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`),   // PowerShell env assignment
 	regexp.MustCompile(`(?i)\bexport\s+(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`), // exported run-tuning variable
-	regexp.MustCompile(`(?i)\$\([^)]*\bk6\b`),                                         // $(... k6 ...)
-	regexp.MustCompile("(?i)`[^`]*\\bk6\\b`"),                                         // `... k6 ...`
+	regexp.MustCompile(`(?i)\$\([^)]*\bk6\b`),                                            // $(... k6 ...)
+	regexp.MustCompile("(?i)`[^`]*\\bk6\\b`"),                                            // `... k6 ...`
 	regexp.MustCompile(`(?i)\bk6\s+(?:archive|cloud|version|inspect|status|pause|resume|scale|stats|metrics)\b`),
 }
 
@@ -50,6 +51,8 @@ var k6BenignCommands = []string{
 	"ls k6/scenarios",
 	"npm test",
 	"npm run lint",
+	"CI=1 npm test",
+	"NODE_ENV=test npm run lint",
 }
 
 // k6SegmentStart matches a segment-initial k6 binary invocation
@@ -197,6 +200,10 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 		"npm run --silent smoke -- --vus 500",
 		"yarn smoke --vus 500",
 		"pnpm smoke --vus 500",
+		"timeout 60 k6 run --vus 500 x.ts",
+		"pnpm k6 run --vus 500 x.ts",
+		"npm exec k6 run --vus 500 x.ts",
+		"if true; then k6 run --vus 500 x.ts; fi",
 		"$env:K6_VUS=500; npm run smoke",
 		"export PROFILE=load && npm run smoke",
 		"k6 run -e PROFILE=load x.ts",
@@ -227,9 +234,7 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 		"k6",
 		"",
 	}
-	for _, s := range k6BenignCommands {
-		seeds = append(seeds, s)
-	}
+	seeds = append(seeds, k6BenignCommands...)
 	for _, s := range seeds {
 		f.Add(s)
 	}
@@ -268,6 +273,10 @@ func TestBlockHeavyK6HookReportedCases(t *testing.T) {
 		"npm run --silent smoke -- --vus 500",
 		"yarn smoke --vus 500",
 		"$env:K6_VUS=500; npm run smoke",
+		"timeout 60 k6 run --vus 500 x.ts",
+		"pnpm k6 run --vus 500 x.ts",
+		"npm exec k6 run --vus 500 x.ts",
+		"if true; then k6 run --vus 500 x.ts; fi",
 	}
 	allowed := []string{
 		"cd k6",
@@ -276,6 +285,8 @@ func TestBlockHeavyK6HookReportedCases(t *testing.T) {
 		`git commit -m "fix k6 thresholds"`,
 		"npm run smoke",
 		"k6 run -e PROFILE=smoke k6/scenarios/checkout.ts",
+		"CI=1 npm test",
+		"NODE_ENV=test npm run lint",
 	}
 	for _, cmd := range blocked {
 		if code, stderr := runK6Hook(t, hookPayload(t, cmd)); code != 2 {
