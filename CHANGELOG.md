@@ -6,6 +6,16 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-11
+
+### Added
+- **Homebrew, Scoop & Winget release manifests (`internal/packaging/`):** pure-Go manifest generator (`internal/packaging/cmd/gen-manifests`) wired into `.github/workflows/release.yml` to publish `qakit.rb` (Homebrew macOS/Linux amd64/arm64), `qakit.json` (Scoop with `checkver`/`autoupdate`), and `qakit-winget-manifests.zip` (Winget Schema `1.10.0` portable installer) on every release directly from `checksums.txt`.
+- **Optional tap & bucket sync in `release.yml`:** pushes updated manifests when `HOMEBREW_TAP_REPO`/`HOMEBREW_TAP_TOKEN` or `SCOOP_BUCKET_REPO`/`SCOOP_BUCKET_TOKEN` are configured, without blocking standard releases when unset.
+- **Documentation (`README.md`, `docs/ROADMAP.md`):** added one-command **Installation** instructions for Homebrew, Scoop, Winget, and Go.
+
+### Fixed
+- **`ux-wcag` (`web-e2e` starter `tests/a11y.spec.ts`):** switched `item.el.innerText` to `item.el.textContent` to clear the Biome `2.6.10` `lint/performance/useDomNodeTextContent` warning.
+
 ## [0.7.1] — 2026-12-11
 
 ### Added

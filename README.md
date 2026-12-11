@@ -37,11 +37,27 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 
 Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`) or recreated if intentionally deleted. SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
 
+## 📦 Installation
+
+Install a prebuilt binary without needing a Go toolchain (manifests are published on every GitHub Release):
+
+```bash
+# macOS / Linux (Homebrew)
+brew install --formula https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.rb
+
+# Windows (Scoop)
+scoop install https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.json
+
+# Windows (Winget — download & extract qakit-winget-manifests.zip from Releases)
+winget install -m ./winget
+
+# Go toolchain
+go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
+```
+
 ## 🚀 Quick Start
 
 ```bash
-# Install via Go (or download a release archive from GitHub Releases)
-go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 
 # Check local environment (runtimes + AI CLIs + optional MCP stdio check; --dir auto-promotes preset requirements)
 qakit doctor
@@ -229,4 +245,4 @@ go test -race -count=2 ./...
 
 ## 🗺️ Roadmap, Architecture & License
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.7+`). Licensed under the [MIT License](LICENSE).
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.8+`). Licensed under the [MIT License](LICENSE).

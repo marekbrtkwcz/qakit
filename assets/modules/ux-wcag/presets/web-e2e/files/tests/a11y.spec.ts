@@ -92,7 +92,7 @@ for (const route of ROUTES) {
           });
 
           if (tooClose) {
-            const label = (item.el.innerText || item.el.getAttribute("aria-label") || item.el.tagName).trim();
+            const label = (item.el.textContent || item.el.getAttribute("aria-label") || item.el.tagName).trim();
             violations.push(
               `${item.el.tagName.toLowerCase()}("${label.slice(0, 32)}"): ${Math.round(item.rect.width)}x${Math.round(item.rect.height)}px`,
             );
