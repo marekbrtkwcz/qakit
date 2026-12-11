@@ -233,9 +233,17 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 		}
 		hasPkg := false
 		hasScriptsDir := false
+		hasConfigDir := false
+		hasConfigInclude := false
 		for _, f := range bundle.Files {
 			if strings.HasPrefix(f.Path, "scripts/") {
 				hasScriptsDir = true
+			}
+			if strings.HasPrefix(f.Path, "config/") {
+				hasConfigDir = true
+			}
+			if f.Path == "tsconfig.json" && strings.Contains(string(f.Content), `"config/**/*.ts"`) {
+				hasConfigInclude = true
 			}
 			if f.Path != "package.json" {
 				continue
@@ -264,8 +272,63 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 		if hasPkg && !hasScriptsDir {
 			t.Errorf("%s: JS/TS preset must include a root scripts/ folder", preset)
 		}
+		if hasPkg && !hasConfigDir {
+			t.Errorf("%s: JS/TS preset must include a root config/ folder", preset)
+		}
+		if hasPkg && !hasConfigInclude {
+			t.Errorf("%s: tsconfig.json must include config/**/*.ts", preset)
+		}
 	}
 	if checked != 7 {
 		t.Fatalf("expected 7 JS/TS presets with package.json, got %d", checked)
+	}
+}
+
+func TestEnvDrivenPresetsShipEnvExample(t *testing.T) {
+	mustIgnoreException := map[string]bool{
+		"web-e2e":  true,
+		"api-only": true,
+		"perf-k6":  true,
+	}
+	for _, preset := range []string{"web-e2e", "api-only", "perf-k6", "llm-evals", "pact"} {
+		bundle, err := LoadBundle(preset)
+		if err != nil {
+			t.Fatalf("LoadBundle(%s): %v", preset, err)
+		}
+		files := map[string]TemplateFile{}
+		for _, f := range bundle.Files {
+			files[f.Path] = f
+		}
+		envEx, ok := files[".env.example"]
+		if !ok {
+			t.Errorf("%s: missing .env.example", preset)
+			continue
+		}
+		if envEx.Managed {
+			t.Errorf("%s: expected .env.example to be unmanaged (managed: false)", preset)
+		}
+		if len(strings.TrimSpace(string(envEx.Content))) == 0 {
+			t.Errorf("%s: .env.example must not be empty", preset)
+		}
+		if mustIgnoreException[preset] {
+			gi, ok := files[".gitignore"]
+			if !ok || !strings.Contains(string(gi.Content), "!.env.example") {
+				t.Errorf("%s: .gitignore ignores .env.* without !.env.example exception", preset)
+			}
+		}
+		cfg, ok := files["config/env.ts"]
+		if !ok {
+			t.Errorf("%s: missing config/env.ts", preset)
+			continue
+		}
+		if cfg.Managed {
+			t.Errorf("%s: expected config/env.ts to be unmanaged (managed: false)", preset)
+		}
+		src := string(cfg.Content)
+		for _, want := range []string{"interface TestConfig", "loadConfig", "getConfig"} {
+			if !strings.Contains(src, want) {
+				t.Errorf("%s/config/env.ts missing %q", preset, want)
+			}
+		}
 	}
 }

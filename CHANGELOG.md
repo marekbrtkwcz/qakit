@@ -6,6 +6,18 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-11
+
+### Added
+- **Versioned Markdown test plan template (`docs/test-plans/TEMPLATE.md`):** shipped as an unmanaged core asset across all 9 presets (`assets/core/files/docs/test-plans/TEMPLATE.md`) with 1:1 scenario ID traceability (`CP-*`, `NB-*`, `SD-*`) across `qa-planner`, `qa-writer`, and `qa-review`.
+- **Root `config/` folder across all 7 JS/TS presets:** added typed configuration modules (`config/env.ts` exposing an immutable `TestConfig` interface, pure `loadConfig(env)`, and frozen lazy `getConfig()` singleton, with Zod validation where available) in `web-e2e`, `api-only`, `perf-k6`, `pact`, and `llm-evals` plus `config/README.md` in `vitest` and `qa-tooling`, wired into `tsconfig.json` (`"config/**/*.ts"`), `playwright.config.ts`, `tests/health.api.test.ts`, and `tests/provider/health.verify.test.ts`.
+- **JS/TS developer ergonomics (`scripts/`, `.env.example`, `npm-check-updates`, utilities):** ensured all 7 JS/TS presets ship a root `scripts/` directory, `deps:check` / `deps:update` / `deps:update:major` npm scripts (`npm-check-updates`), `.env.example` templates (with `!.env.example` exceptions in `.gitignore`), and `@clack/prompts`, `@faker-js/faker`, and `dotenv`.
+
+### Changed
+- **JS/TS preset dependencies updated to latest releases:** bumped `@pact-foundation/pact` (`^17.1.4`), `@playwright/test` (`^1.66.0`), `@types/k6` (`^2.4.1`), `@types/node` (`^26.6.12`), `typescript` (`^7.0.2`), `vitest` (`^5.1.2`), `zod` (`^4.6.7`), `@clack/prompts` (`^1.9.0`), `@faker-js/faker` (`^10.6.0`), and `dotenv` (`^18.0.10`).
+- **Expanded `ux-wcag` (`qa-ux-wcag/SKILL.md`, `qa-ux-auditor.md`, `tests/a11y.spec.ts`):** added WCAG 2.2 manual criteria (`3.2.6`, `3.3.7`, `3.3.8`), ARIA pattern contracts, evidence-only `PASS / FAIL / NOT TESTED` scorecard with EAA (EN 301 549) / ADA / Section 508 mapping, WCAG 2.5.8 circle-to-circle spacing check between undersized targets, and `prefers-contrast: more` alongside `forcedColors: "active"`.
+- **Tightened pipeline roles and domain skills:** added `Scope Rule` to `qa-refactor`, required `BEFORE`/`AFTER` snippets + closing summary verdict in `qa-review`, added per-tag thresholds/`abortOnFail` and `k6/ws` & `k6/browser` cleanup rules to `qa-perf-k6`, added Page Object vs Component separation, `test.describe` tagging, MCP DOM inspection, and Faker variable stability to `qa-web-e2e`, and added `Content-Type`, pagination/filtering/sorting, sensitive-field checks, and base+override factory rules to `qa-api-testing`.
+
 ## [0.8.1] — 2026-12-11
 
 ### Fixed

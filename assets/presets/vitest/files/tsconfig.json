@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["vitest.config.ts", "src/**/*.ts", "tests/**/*.ts"]
+  "include": ["vitest.config.ts", "config/**/*.ts", "src/**/*.ts", "tests/**/*.ts"]
 }
