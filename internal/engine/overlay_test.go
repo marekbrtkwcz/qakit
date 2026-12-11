@@ -186,6 +186,14 @@ func countOverlayTempDirs(t *testing.T) int {
 
 func TestResolveOverlayDirClonesGitRepo(t *testing.T) {
 	useTempOverlayCache(t)
+	// Point the process temp dir at a private one: `go test ./...` runs package
+	// binaries in parallel and they all share os.TempDir(), so another test's
+	// qakit-overlay-* clone could otherwise leak into this count (Windows CI
+	// flake). Resolve the private dir BEFORE overriding the env vars.
+	privateTemp := t.TempDir()
+	t.Setenv("TMP", privateTemp)
+	t.Setenv("TEMP", privateTemp)
+	t.Setenv("TMPDIR", privateTemp)
 	_, repoURL := initGitOverlayRepo(t, map[string]string{
 		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
 	})

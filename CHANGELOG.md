@@ -11,6 +11,7 @@ to semantic versioning.
 
 ### Added
 - **perf-k6: kill switch enforced per scenario:** `tests/scenarios-killswitch.test.ts` fails if any file in `k6/scenarios/` does not call `assertAgentLoadLimits(exec.test.options, __ENV)` in `setup()` — the shell hook stays a helper, the in-script limit is mandatory for every new scenario.
+- **Windows CI flake fixed in `TestResolveOverlayDirClonesGitRepo`:** the test now points `TMP`/`TEMP`/`TMPDIR` at a private dir before counting `qakit-overlay-*` leftovers, so parallel `go test ./...` package binaries sharing `os.TempDir()` can no longer leak a clone into the count.
 
 ## [0.7.0] — 2026-12-11
 
