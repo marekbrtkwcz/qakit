@@ -7,7 +7,8 @@ description: Enforce Playwright E2E standards — 3-layer API architecture, Page
 
 ## Architecture
 - **3-Layer API Separation:** Keep HTTP transport (`src/api/httpClient.ts`), domain API calls, and Zod response contracts (`src/schemas/`) decoupled from `tests/`.
-- **Page Objects (`src/pages/`):** Encapsulate locators and user flows; never put `expect()` assertions on business rules inside low-level locator getters.
+- **Page Objects (`src/pages/`) vs Components (`src/components/`):** Model full pages or views as Page Objects and reusable cross-page UI fragments (modals, navbars, toasts, tables) as Components; wire them via Playwright fixtures (`mergeTests`) and never put `expect()` assertions on business rules inside low-level locator getters.
+- **Tagging & DOM Inspection:** Tag `test.describe` blocks (e.g., `{ tag: ["@e2e", "@<feature>"] }`) for selective test execution, and when Playwright MCP (`browser_snapshot`) is available, inspect the live DOM before writing locators rather than guessing selectors.
 - **Auth State Reuse (`storageState`):** Authenticate once via API in `tests/auth.setup.ts` and reuse `.auth/user.json` across specs — never repeat UI login in every test (reserve UI login strictly for dedicated login tests).
 - **Zero Console & 5xx Background Noise:** Import `test` from `src/fixtures/test.ts` so uncaught `pageerror` exceptions and unexpected HTTP `5xx` responses fail the test automatically.
 - **UI + API Verification:** For state-mutating flows (create/update/delete), assert both the visible UI outcome and the persisted API state.
@@ -19,4 +20,4 @@ description: Enforce Playwright E2E standards — 3-layer API architecture, Page
 - **No Unstubbed 3rd-Party Calls:** Never let tests call external 3rd-party APIs (payments, analytics, maps, email) live — intercept them deterministically with `page.route(...)` or recorded HARs.
 - **Lifecycle Cleanup Only:** Use Playwright fixtures or `test.afterEach` for teardown — never ad-hoc `try/finally` inside test bodies.
 - **Resilient Locators:** Prefer `getByRole`, `getByLabel`, `getByTestId`; forbid brittle CSS chains and XPath.
-- **Test Isolation:** Every test must create its own data and pass in any execution order, including `--repeat-each=2 --fail-on-flaky-tests`.
+- **Test Isolation & Deterministic Data:** Every test must create its own data and pass in any execution order, including `--repeat-each=2 --fail-on-flaky-tests`. Store `@faker-js/faker` values in variables before invoking actions or `expect(...)` (never regenerate inline), forbid branching/loops (`if`/`switch`/`while`) inside a single `test(...)` body (use data arrays for parameterized cases), and avoid vague `toBeTruthy()` matchers.

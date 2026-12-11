@@ -1,8 +1,9 @@
 import path from "node:path";
 import { Verifier } from "@pact-foundation/pact";
 import { describe, test } from "vitest";
+import { getConfig } from "../../config/env.js";
 
-const providerBaseUrl = process.env.PROVIDER_BASE_URL || "";
+const { providerBaseUrl } = getConfig();
 
 describe("Provider contract verification", () => {
   test.skipIf(!providerBaseUrl)("verifies generated consumer contracts against PROVIDER_BASE_URL", async () => {

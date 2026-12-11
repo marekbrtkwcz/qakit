@@ -1,22 +1,22 @@
 import fs from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { getConfig } from "./config/env.js";
 
+const config = getConfig();
 const authFile = ".auth/user.json";
-const willCreateAuthState = Boolean(
-  process.env.AUTH_API_URL && process.env.AUTH_USER_EMAIL && process.env.AUTH_USER_PASSWORD,
-);
+const willCreateAuthState = Boolean(config.authApiUrl && config.authUserEmail && config.authUserPassword);
 const useAuthState = fs.existsSync(authFile) || willCreateAuthState;
 
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
-  forbidOnly: !!process.env.CI,
+  forbidOnly: config.ci,
   // Zero retries everywhere: a flaky test must fail the gate, never pass on a
   // retry (the "green twice" rule is --repeat-each=2, not retries).
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: process.env.BASE_URL ?? "http://localhost:3000",
+    baseURL: config.baseUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

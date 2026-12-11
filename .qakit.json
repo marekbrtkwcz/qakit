@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.8.1",
+  "qakitVersion": "0.9.0",
   "preset": "ai-overlay",
   "adapters": [
     "agy",
@@ -41,11 +41,11 @@
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
-      "sha256": "3db8a3ab890337870bda4ee503e4ea33f49e806b4a1cbd8ba109c6fda7ece151",
+      "sha256": "41cc2138644766f8f3069492cfa0668a882d1123991c92a11d1b3f53d9a20658",
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "2947297c51782a767d32ab8d61577b8206eb098c208f9a044e193c311ec8946c",
+      "sha256": "7c9e478727774e768a1c43707191c276fda9b065d5f31984ff2fa25bbfee8d0b",
       "managed": true
     },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
@@ -61,11 +61,11 @@
       "managed": true
     },
     ".claude/agents/qa-refactor.md": {
-      "sha256": "31cf1529d0b3a5a82e542ed97e025f4050d4c071330ad62e647070ae0e794531",
+      "sha256": "b49e5edddd6e2f577946ee106eb9e3d251b5a5c50f4b28b2e342d436f484d6d1",
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "8c6956b44e0db06aed68f4530b4e6762551c0acb189d152c97f3359f740543ab",
+      "sha256": "a7d586e0093217cb1574a50f857660741a44f3bcc2d9b238365c9693012aaf18",
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
@@ -85,11 +85,11 @@
       "managed": true
     },
     ".github/agents/qa-refactor.agent.md": {
-      "sha256": "553c30863fe3594e5cf3dffb7477c9961f2c5bfae270965a4a3ae736588ba306",
+      "sha256": "13c9869e65cc7f55f2b31513b3e2f2bdfba2315fa23139390eeba7138143bc34",
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "c18ab153847597e670bed97f2db3177627a2b5b7e89f188fb42d57fc9aee4bcb",
+      "sha256": "65d6ab937f17cf8131da48e4245d926e124ca050e27d211689b0a07f377125df",
       "managed": true
     },
     ".github/agents/qa-writer.agent.md": {
@@ -121,11 +121,11 @@
       "managed": true
     },
     ".vibe/prompts/qa-refactor.md": {
-      "sha256": "67e7784f87b0309d8ef42511824cdb4ac5596d297191fc0c2e6eed3b2282e9d7",
+      "sha256": "cddae17e22a0ce02bf0d5e86ed4b1700a4f42eef59ba54459590c910c196a9c3",
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "ba98e80afbaea3f853a890534419b3b9176ee175ef7a70a1d983322c6762dca7",
+      "sha256": "fb67f44e044de01c23ac653812a2ee9ef512dee6f63892b5b45c3d33e10f1d1d",
       "managed": true
     },
     ".vibe/prompts/qa-writer.md": {

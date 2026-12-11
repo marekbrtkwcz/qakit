@@ -2,3 +2,4 @@ node_modules/
 k6-summary.json
 .env
 .env.*
+!.env.example
