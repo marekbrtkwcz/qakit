@@ -33,7 +33,7 @@
   },
   "files": {
     ".agents/skills/qa-planner/SKILL.md": {
-      "sha256": "4356dd233efa6836a6f582bdb96d30027106452c896ea19e8f9065144d40b648",
+      "sha256": "a4b8c89641e32bb62b78eb611041855826e8102558c6390fd50ba596019fb835",
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
@@ -45,19 +45,19 @@
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "3f1ecc31fe979abc5f44b4e799d16e855492ec5eb719f64e9306e640764a2b9c",
+      "sha256": "2947297c51782a767d32ab8d61577b8206eb098c208f9a044e193c311ec8946c",
       "managed": true
     },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
+      "sha256": "8c2a8f730eb2ee6eaeb36c24cbb6480e6651c9b2863fcb1e03d9e51f0e4bf84e",
       "managed": true
     },
     ".agents/skills/qa-writer/SKILL.md": {
-      "sha256": "bbf3cca6aeb3f9ea0b357adf87fd7cc84d748d4f5b288e8c75c016546c5f0ceb",
+      "sha256": "8f73f921f2ee59eaed4b371902f743a6267a60151be3c6a65c3d4acec163352c",
       "managed": true
     },
     ".claude/agents/qa-planner.md": {
-      "sha256": "58b6995cd4a326fce6ff7d2672679a653281f04d295a5ffc94f19a75377cf7f6",
+      "sha256": "a7b0b74e7aa1274fd09ca2173f8020d606a5eebb2913d8a219260da9e55769dc",
       "managed": true
     },
     ".claude/agents/qa-refactor.md": {
@@ -65,11 +65,11 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "724cc0bc373c3aa040c73d0a2a44d4fd8475822dc2ddad53cb189c563586b76c",
+      "sha256": "8c6956b44e0db06aed68f4530b4e6762551c0acb189d152c97f3359f740543ab",
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
-      "sha256": "c30b4c3865b6f9f319dc1827d50dcfc5f2ae26b0b6ecd24a9258fccf331e712a",
+      "sha256": "4a0cd387deba7a6e9a6eb4a967921de6c121c4a08ec7a37128f11cf605d92b9f",
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
@@ -77,11 +77,11 @@
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "463dfcac69fe728edcb13ce912319ffc3114d69739c86f1d5d05789a13ebd1ac",
+      "sha256": "8c2a8f730eb2ee6eaeb36c24cbb6480e6651c9b2863fcb1e03d9e51f0e4bf84e",
       "managed": true
     },
     ".github/agents/qa-planner.agent.md": {
-      "sha256": "7d23a40e72e667855e605d0a97f81ea356361e595b508a68f89e6c8ea6cf9dee",
+      "sha256": "01622765b7a5a8695234b8805dc3f66c40f0208a382429d33bc8501ee3656b4b",
       "managed": true
     },
     ".github/agents/qa-refactor.agent.md": {
@@ -89,11 +89,11 @@
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "528ee50904f2dd7509c45a41ae379917852d4ac8a794b8a29fe9b187c2423fe0",
+      "sha256": "c18ab153847597e670bed97f2db3177627a2b5b7e89f188fb42d57fc9aee4bcb",
       "managed": true
     },
     ".github/agents/qa-writer.agent.md": {
-      "sha256": "1898367e942fab99ee4a03f73bef49e50b9c4bbc3669acef372037c811a5a7eb",
+      "sha256": "cdcd5fc61976dadfd58589038b6bc18dba8c348627dd01a787160a6ab6e5af49",
       "managed": true
     },
     ".github/copilot-instructions.md": {
@@ -117,7 +117,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-planner.md": {
-      "sha256": "71be0be810f979715234228e61bebbef2ac69cea67667182fd865f83e822aca3",
+      "sha256": "63fdce58cd4926989d5de97dcad12181bdfa566fc04fca33b63072b4b7092698",
       "managed": true
     },
     ".vibe/prompts/qa-refactor.md": {
@@ -125,15 +125,15 @@
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "c213e3e6578f2c084606bc857129dc612d818f97438392c758e9cee839966797",
+      "sha256": "ba98e80afbaea3f853a890534419b3b9176ee175ef7a70a1d983322c6762dca7",
       "managed": true
     },
     ".vibe/prompts/qa-writer.md": {
-      "sha256": "beed141069abe33614c148d476ccce3a980d1a9ae3504c1e57ec22566371084f",
+      "sha256": "6b018085e4b29c4691ae410524534f84f894dc3e08256cfaef43fd124bbd1962",
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "33c373e9e45503becc553ec2352affe26726d51fc7ef072545f867d108f30ac2",
+      "sha256": "acbcc32de1b6c7b751616d11b388f09db7556ec7f30b1cca230780c0d9587974",
       "managed": false
     },
     "CLAUDE.md": {
@@ -142,6 +142,10 @@
     },
     "GEMINI.md": {
       "sha256": "42fbbc9d55ee0d149c90e4bf93abe8b7278a5482b232be6f5bfc59cc0465e694",
+      "managed": false
+    },
+    "docs/test-plans/TEMPLATE.md": {
+      "sha256": "ed91f5191209c5acb502fa1ba8aeb6c2ccfb9ec4eb9c60dd051a70b15291c6d8",
       "managed": false
     }
   }

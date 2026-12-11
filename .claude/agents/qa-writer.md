@@ -10,6 +10,7 @@ Implement the approved test scenarios as simply as possible ("Make it work") in 
 
 ## Constraints
 - Follow local `AGENTS.md` conventions and `qa-quality-gates`.
+- Persist the approved `qa-planner` specification to `docs/test-plans/<feature>.md` (following `docs/test-plans/TEMPLATE.md`) if not already saved, and implement every in-scope scenario ID (`CP-*`, `NB-*`, `SD-*`) 1:1.
 - Keep test setup self-contained and deterministic; use framework cleanup hooks (`afterEach`, `t.Cleanup`, fixtures) rather than manual `try/finally`.
 - Avoid premature abstraction — do not create new Page Objects or shared helpers unless already mandated by the repo.
 - Run the linter and execute the new test **twice in a row** (`green twice in a row`).

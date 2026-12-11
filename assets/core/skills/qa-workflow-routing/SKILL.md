@@ -18,5 +18,6 @@ Use `qa-writer` -> `qa-quality-gates` directly when:
 - Updating test data without changing architecture or shared helpers.
 
 ## Handoff Rules
+- **Versioned Markdown Test Plans:** In full-pipeline runs, format the `qa-planner` specification using `docs/test-plans/TEMPLATE.md` and persist it at `docs/test-plans/<feature>.md` in Git before authoring code; `qa-writer` implements it 1:1 and `qa-review` audits traceability against it.
 - **Make it work -> Make it right:** Never combine initial test authoring and architectural refactoring in the same pass when using the full pipeline.
 - **Independent Review:** Run `qa-review` with a fresh context (ideally a different model) and enforce the Approval Gate before applying suggested changes.

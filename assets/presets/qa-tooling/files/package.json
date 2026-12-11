@@ -14,15 +14,21 @@
     "prepare": "npm run build",
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deps:check": "npx --yes npm-check-updates",
+    "deps:update": "npx --yes npm-check-updates -u --target minor && npm install",
+    "deps:update:major": "npx --yes npm-check-updates -u && npm install"
   },
   "dependencies": {
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@types/node": "^22.10.0",
-    "typescript": "^5.8.0",
-    "vitest": "^3.1.0"
+    "@clack/prompts": "^1.9.0",
+    "@faker-js/faker": "^10.6.0",
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -6,7 +6,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 
 | Preset | Description |
 | :--- | :--- |
-| `ai-overlay` | Portable QA skills (`qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and local `AGENTS.md` overlay. |
+| `ai-overlay` | Portable QA skills (`qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), `docs/test-plans/TEMPLATE.md`, and local `AGENTS.md` overlay. |
 | `web-e2e` | Playwright + TypeScript + Zod + Biome scaffold (3-layer API client, Page Objects, API `storageState` setup, `pageerror`/5xx fixture, `qa-web-e2e` skill). |
 | `perf-k6` | Grafana k6 + TypeScript + Biome scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, `setup`/`teardown`, `handleSummary` baseline check, and `qa-perf-k6` skill. |
 | `api-only` | Lightweight Node.js + TypeScript + Zod + Biome API & contract testing scaffold (RFC 7807 errors, OpenAPI drift check, `qa-api-testing` skill). |

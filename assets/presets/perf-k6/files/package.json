@@ -8,12 +8,18 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "smoke": "k6 run -e PROFILE=smoke k6/scenarios/checkout.ts",
-    "baseline:check": "node scripts/check-baseline.mjs"
+    "baseline:check": "node scripts/check-baseline.mjs",
+    "deps:check": "npx --yes npm-check-updates",
+    "deps:update": "npx --yes npm-check-updates -u --target minor && npm install",
+    "deps:update:major": "npx --yes npm-check-updates -u && npm install"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@types/k6": "^1.0.0",
-    "@types/node": "^22.10.0",
+    "@clack/prompts": "^1.9.0",
+    "@faker-js/faker": "^10.6.0",
+    "@types/k6": "^2.4.1",
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
     "typescript": "^7.0.2"
   }
 }
