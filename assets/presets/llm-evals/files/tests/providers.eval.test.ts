@@ -256,6 +256,35 @@ describe("Anthropic adapter", () => {
     });
   });
 
+  test("omits temperature unless explicitly configured (400 on current Claude models)", async () => {
+    const server = await startServer((_call, _index, res) =>
+      json(res, 200, { model: "claude", content: [{ type: "text", text: "ok" }] }),
+    );
+
+    const without = createAnthropicProvider({
+      model: "claude",
+      baseUrl: server.url,
+      apiKey: "k",
+      maxTokens: 64,
+      timeoutMs: 2000,
+      maxRetries: 0,
+    });
+    await without.generate({ messages: [{ role: "user", content: "hi" }] });
+    expect(server.calls[0]?.body).not.toHaveProperty("temperature");
+
+    const withTemp = createAnthropicProvider({
+      model: "claude",
+      baseUrl: server.url,
+      apiKey: "k",
+      temperature: 0.7,
+      maxTokens: 64,
+      timeoutMs: 2000,
+      maxRetries: 0,
+    });
+    await withTemp.generate({ messages: [{ role: "user", content: "hi" }] });
+    expect(server.calls[1]?.body).toMatchObject({ temperature: 0.7 });
+  });
+
   test("rejects a body without typed content blocks", async () => {
     const server = await startServer((_call, _index, res) => json(res, 200, { completion: "oops" }));
 

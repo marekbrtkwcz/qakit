@@ -108,8 +108,10 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			GoModule string   `json:"go_module"`
 			DryRun   bool     `json:"dry_run"`
 			Force    bool     `json:"force"`
-			// Detect defaults to true: a fresh repository without an explicit
-			// preset gets the one its stack files point at.
+			// Detect defaults to true: on a fresh repository without an explicit
+			// preset, stack detection SUGGESTS a preset in the result's
+			// detection field (never installs it implicitly; pass preset to
+			// install the suggested one).
 			Detect *bool `json:"detect"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {

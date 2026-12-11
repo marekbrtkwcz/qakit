@@ -39,6 +39,7 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 
 	toRemove := map[string]bool{}
 	for _, raw := range opts.Modules {
