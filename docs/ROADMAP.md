@@ -234,3 +234,9 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Lockfile overlaya (`.qakit.overlay.lock`):** przypięcie zdalnego overlaya do SHA commita, offline cache po `(source, commit)`, pruning starych klonów, zgoda sieciowa (`--yes` w CI, brak sieciowego klonowania w MCP) oraz `qakit overlay update`.
 * [x] **Ergonomia `qakit verify` i `qakit init`:** strumieniowe logi na `stderr`, `--fail-fast`, `--gate <name>`, raporty `--junit` i `--sarif`, obsługa Ctrl-C (kod `130`), sugestia presetu przy `init` (suggest-only) oraz per-directory mutex w silniku.
 * [x] **Autorytatywny kill switch w `perf-k6`:** egzekwowany w skrypcie k6 przez `assertAgentLoadLimits(exec.test.options, __ENV)` (VU, stage'e, łączny czas, iteracje) + testy fuzz (`testing.F`) i matryca CI `preset-matrix` dla wszystkich 9 presetów.
+
+---
+
+### Wydanie `v0.8.0` — Dystrybucja bez Go (Homebrew, Scoop, Winget) ✅ *(zrealizowane)*
+* [x] **Generator manifestów w czystym Go (`internal/packaging/`):** generuje `qakit.rb` (Homebrew macOS/Linux amd64/arm64), `qakit.json` (Scoop z `checkver`/`autoupdate`) oraz pakiet `qakit-winget-manifests.zip` (Winget Schema `1.10.0` portable `qakit.exe`) bezpośrednio z `checksums.txt`.
+* [x] **Integracja w `.github/workflows/release.yml`:** automatyczne dołączanie manifestów do każdego GitHub Release oraz opcjonalny push do repozytoriów tap/bucket (`HOMEBREW_TAP_REPO`, `SCOOP_BUCKET_REPO`).

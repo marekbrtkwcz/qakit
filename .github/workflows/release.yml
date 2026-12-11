@@ -79,6 +79,15 @@ jobs:
           (cd dist && sha256sum *.zip *.tar.gz > checksums.txt)
           ls -la dist
 
+      - name: Generate Homebrew, Scoop, and Winget manifests
+        run: |
+          go run ./internal/packaging/cmd/gen-manifests \
+            -tag "${{ github.ref_name }}" \
+            -repo "${{ github.repository }}" \
+            -checksums dist/checksums.txt \
+            -out dist/packaging
+          ls -la dist/packaging dist/packaging/winget
+
       - name: Sign checksums with Sigstore (keyless cosign)
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -100,3 +109,48 @@ jobs:
             dist/checksums.txt
             dist/checksums.txt.sig
             dist/checksums.txt.pem
+            dist/packaging/qakit.rb
+            dist/packaging/qakit.json
+            dist/packaging/qakit-winget-manifests.zip
+
+      - name: Update Homebrew tap (optional when configured)
+        if: ${{ vars.HOMEBREW_TAP_REPO != '' && secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TMP_TAP="$(mktemp -d)"
+          trap 'rm -rf "$TMP_TAP"' EXIT
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" "$TMP_TAP"
+          mkdir -p "$TMP_TAP/Formula"
+          cp dist/packaging/qakit.rb "$TMP_TAP/Formula/qakit.rb"
+          cd "$TMP_TAP"
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Formula/qakit.rb
+            git commit -m "chore(homebrew): update qakit to ${TAG}"
+            git push origin HEAD
+          fi
+
+      - name: Update Scoop bucket (optional when configured)
+        if: ${{ vars.SCOOP_BUCKET_REPO != '' && secrets.SCOOP_BUCKET_TOKEN != '' }}
+        env:
+          BUCKET_REPO: ${{ vars.SCOOP_BUCKET_REPO }}
+          BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TMP_BUCKET="$(mktemp -d)"
+          trap 'rm -rf "$TMP_BUCKET"' EXIT
+          git clone --depth 1 "https://x-access-token:${BUCKET_TOKEN}@github.com/${BUCKET_REPO}.git" "$TMP_BUCKET"
+          mkdir -p "$TMP_BUCKET/bucket"
+          cp dist/packaging/qakit.json "$TMP_BUCKET/bucket/qakit.json"
+          cd "$TMP_BUCKET"
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add bucket/qakit.json
+            git commit -m "chore(scoop): update qakit to ${TAG}"
+            git push origin HEAD
+          fi
