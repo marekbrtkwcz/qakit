@@ -20,7 +20,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.4.12",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^22.10.0",
     "typescript": "^5.8.0",
     "vitest": "^3.1.0"

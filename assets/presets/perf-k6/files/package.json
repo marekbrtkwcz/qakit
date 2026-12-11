@@ -11,7 +11,7 @@
     "baseline:check": "node scripts/check-baseline.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.4.12",
+    "@biomejs/biome": "^2.6.10",
     "@types/k6": "^1.0.0",
     "@types/node": "^22.10.0",
     "typescript": "^7.0.2"
