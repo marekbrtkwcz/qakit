@@ -22,6 +22,8 @@
 - Validate API responses with Zod schemas in `src/schemas/`.
 - Use Playwright fixtures or `test.afterEach` for cleanup — never ad-hoc `try/finally`.
 - Never use `page.waitForTimeout(...)`; rely on Playwright web-first assertions.
+- **CLI & menus:** Build project menus and helper CLIs with `@clack/prompts` in `scripts/`. Every prompt needs a flag equivalent; without a TTY (CI, AI agents) never wait for input.
+- **Random data:** Generate it only with `@faker-js/faker` (no `Math.random()` helpers). Set the seed explicitly and print it on failure so a red run can be reproduced.
 
 ## 5. Known Legacy Exceptions
 - *(Document intentional exceptions here so agents do not fight legacy constraints.)*

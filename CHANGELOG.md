@@ -6,6 +6,13 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **`llm-evals`: `.env` is no longer ignored:** `npm run eval:live` loads it (real environment variables win), while `npm test` stays offline; `.env.example` now shows the actual `EVAL_MIN_PASS_RATE` default (`0.90`).
+- **`perf-k6`: `.env` works within k6 constraints:** `npm run smoke` forwards only `BASE_URL` from `.env`, so `QAKIT_HEAVY_OK`, `PROFILE`, and `K6_*` in that file can never bypass the kill switch; `baseline:check` reads `K6_MAX_REGRESSION_RATIO` from it.
+
+### Changed
+- **JS/TS preset `AGENTS.md`:** `@clack/prompts` is the standard for menus and CLIs, `@faker-js/faker` for random data; `perf-k6` documents that neither runs inside k6.
+
 ## [0.9.1] — 2026-12-11
 
 ### Security

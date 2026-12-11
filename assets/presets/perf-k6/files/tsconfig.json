@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["k6", "node"]
   },
-  "include": ["config/**/*.ts", "k6/**/*.ts", "tests/**/*.ts"]
+  "include": ["config/**/*.ts", "k6/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

@@ -26,7 +26,7 @@
 - `EVAL_TIMEOUT_MS` (default 30000), `EVAL_MAX_RETRIES` (default 2, only 429/5xx/408/425 are retried), `EVAL_TEMPERATURE` (unset by default — Anthropic 400s on an explicit temperature; sent only when set), `EVAL_MAX_TOKENS` (default 4096, counts thinking tokens on Anthropic), `EVAL_SYSTEM_PROMPT`.
 - Thresholds: `EVAL_MIN_PASS_RATE` (default 0.9), `EVAL_MIN_MEAN_SCORE` (default 0.8), `EVAL_MAX_P95_LATENCY_MS` (default 0 = disabled).
 - Report: `EVAL_REPORT_PATH` (default `eval-report.json`), `EVAL_REPORT_MARKDOWN_PATH` (default `eval-report.md`). Both are gitignored.
-- Keep keys in `.env` (gitignored) or CI secrets. The report never contains a credential.
+- Keep keys in `.env` (gitignored) or CI secrets. Only `npm run eval:live` loads `.env`; real environment variables win over it. The report never contains a credential.
 
 ## 4. Architecture Conventions
 - Always add a Tier-1 deterministic check before introducing a Tier-2 LLM judge.
@@ -34,6 +34,8 @@
 - A configuration error (unknown provider, missing key/model, bad number) must fail before the first paid request.
 - Cases run sequentially so a latency budget means something; never measure latency under self-inflicted concurrency.
 - Treat a threshold miss as a build failure: the run exits non-zero and the report names the shortfall with both numbers.
+- **CLI & menus:** Build project menus and helper CLIs with `@clack/prompts` in `scripts/`. Every prompt needs a flag equivalent; without a TTY (CI, AI agents) never wait for input.
+- **Random data:** Generate it only with `@faker-js/faker` (no `Math.random()` helpers). Set the seed explicitly and print it on failure so a red run can be reproduced.
 
 ## 5. Known Legacy Exceptions
 - *(Document intentional exceptions here.)*

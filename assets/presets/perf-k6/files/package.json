@@ -7,8 +7,8 @@
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "smoke": "k6 run -e PROFILE=smoke k6/scenarios/checkout.ts",
-    "baseline:check": "node scripts/check-baseline.mjs",
+    "smoke": "node --experimental-strip-types scripts/smoke.ts",
+    "baseline:check": "node --env-file-if-exists=.env scripts/check-baseline.mjs",
     "deps:check": "npx --yes npm-check-updates",
     "deps:update": "npx --yes npm-check-updates -u --target minor && npm install",
     "deps:update:major": "npx --yes npm-check-updates -u && npm install"

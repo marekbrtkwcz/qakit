@@ -3,6 +3,7 @@ import { SharedArray } from "k6/data";
 import exec from "k6/execution";
 import http from "k6/http";
 import type { Options } from "k6/options";
+import { loadConfig } from "../../config/env.ts";
 import { assertAgentLoadLimits, selectProfile } from "../profiles.ts";
 
 interface TestUser {
@@ -24,7 +25,8 @@ interface SummaryData {
 
 const users = new SharedArray<TestUser>("users", () => JSON.parse(open("../data/users.json")) as TestUser[]);
 
-const profileName = __ENV.PROFILE || "smoke";
+const config = loadConfig(__ENV);
+const profileName = config.profile;
 const profile = selectProfile(profileName);
 
 export const options: Options = {
@@ -45,7 +47,7 @@ export function setup(): SetupData {
   // like --vus/--stage included), so no shell encoding can bypass it.
   assertAgentLoadLimits(exec.test.options, __ENV);
   return {
-    baseUrl: __ENV.BASE_URL || "http://localhost:3000",
+    baseUrl: config.baseUrl,
   };
 }
 

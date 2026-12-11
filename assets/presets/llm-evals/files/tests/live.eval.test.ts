@@ -1,5 +1,6 @@
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { loadConfig } from "../config/env.js";
 import { resolveProvider } from "../src/providers/index.js";
 import { runEvalSuite } from "../src/run.js";
 import { thresholdsFromEnv } from "../src/scoring/thresholds.js";
@@ -8,9 +9,10 @@ import { thresholdsFromEnv } from "../src/scoring/thresholds.js";
 // `npm test` stays offline and free. A real run needs EVAL_PROVIDER (+ EVAL_MODEL,
 // EVAL_API_KEY) or EVAL_TARGET_URL; misconfiguration fails loudly instead of
 // grading canned answers.
-const live = (process.env.EVAL_LIVE || "") === "1";
+// scripts/eval-live.mjs has already loaded .env, so loadConfig() (no dotenv) is enough.
+const config = loadConfig();
 
-describe.skipIf(!live)("live LLM evaluation (real provider calls)", () => {
+describe.skipIf(!config.live)("live LLM evaluation (real provider calls)", () => {
   test(
     "the configured provider clears the dataset thresholds and writes the report",
     async () => {
@@ -18,10 +20,10 @@ describe.skipIf(!live)("live LLM evaluation (real provider calls)", () => {
         datasetPath: path.resolve("datasets", "smoke.jsonl"),
         provider: resolveProvider(),
         thresholds: thresholdsFromEnv(),
-        systemPrompt: process.env.EVAL_SYSTEM_PROMPT?.trim() || undefined,
+        systemPrompt: config.systemPrompt || undefined,
         reportPaths: {
-          json: process.env.EVAL_REPORT_PATH?.trim() || "eval-report.json",
-          markdown: process.env.EVAL_REPORT_MARKDOWN_PATH?.trim() || "eval-report.md",
+          json: config.reportPath,
+          markdown: config.reportMarkdownPath,
         },
       });
 
