@@ -736,4 +736,15 @@ jobs:
             echo "$OUT"
             exit 1
           fi
+          # The in-script limit must also reject a smuggled --vus (resolved into
+          # options.scenarios, not visible as K6_VUS).
+          set +e
+          OUT="$(cd "$TMPDIR" && k6 run --vus 3 -e PROFILE=smoke -e BASE_URL=http://127.0.0.1:39886 k6/scenarios/checkout.ts 2>&1)"
+          CODE=$?
+          set -e
+          if [ "$CODE" -eq 0 ] || ! echo "$OUT" | grep -q "KILL SWITCH"; then
+            echo "Expected the in-script kill switch to block --vus 3, got:"
+            echo "$OUT"
+            exit 1
+          fi
           kill "$SRV_PID" || true

@@ -130,6 +130,11 @@ func Init(opts InitOptions) (InitResult, error) {
 		overlay = prev.Overlay
 	}
 
+	pinned, perr := pinnedOverlayCommit(opts.Dir, prev)
+	if perr != nil {
+		return InitResult{}, perr
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       preset,
@@ -143,7 +148,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		Prev:         prev,
 
 		OverlayApprover: opts.OverlayApprover,
-		OverlayCommit:   pinnedOverlayCommit(opts.Dir, prev),
+		OverlayCommit:   pinned,
 	})
 	if err != nil {
 		return InitResult{}, err

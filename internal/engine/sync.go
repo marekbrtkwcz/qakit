@@ -48,6 +48,11 @@ func syncLocked(opts SyncOptions) (SyncResult, error) {
 
 	// The downgrade guard runs inside reconcile, which every command shares.
 
+	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
+	if perr != nil {
+		return SyncResult{}, perr
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
@@ -60,7 +65,7 @@ func syncLocked(opts SyncOptions) (SyncResult, error) {
 		Prev:         &prev,
 
 		OverlayApprover:   opts.OverlayApprover,
-		OverlayCommit:     pinnedOverlayCommit(opts.Dir, &prev),
+		OverlayCommit:     pinned,
 		QuietStarterDrift: true, // sync must not re-warn about ordinary edits to starter files
 	})
 	if err != nil {

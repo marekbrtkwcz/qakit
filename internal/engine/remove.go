@@ -78,6 +78,11 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 		}
 	}
 
+	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
+	if perr != nil {
+		return RemoveResult{}, perr
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
@@ -90,7 +95,7 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 		Prev:         &prev,
 
 		OverlayApprover:   opts.OverlayApprover,
-		OverlayCommit:     pinnedOverlayCommit(opts.Dir, &prev),
+		OverlayCommit:     pinned,
 		QuietStarterDrift: true, // maintenance operation: do not re-warn about starter-file edits
 	})
 	if err != nil {

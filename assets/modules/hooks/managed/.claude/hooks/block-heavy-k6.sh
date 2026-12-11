@@ -280,14 +280,18 @@ for my $seg (@segments) {
   }
 
   if ($is_npm || $is_yarnpnpm) {
-    if (($args[0] // "") eq "run" || ($args[0] // "") eq "run-script") {
-      shift @args; # drop run/run-script
-    }
-    # Flags before the script name belong to the package manager itself
-    # (npm run --silent smoke ...); they are skipped here but anything AFTER
-    # the script name is passed through to k6 and must stay empty.
+    # Flags belong to the package manager itself, wherever they appear before
+    # the script name (npm -s run smoke, npm run --silent smoke, yarn -s smoke).
     while (@args && $args[0] =~ /^--?[A-Za-z]/) {
       shift @args;
+    }
+    if (($args[0] // "") eq "run" || ($args[0] // "") eq "run-script") {
+      shift @args; # drop run/run-script
+      # Anything AFTER the script name is passed through to k6 and must stay
+      # empty; flags between run and the script name are manager flags.
+      while (@args && $args[0] =~ /^--?[A-Za-z]/) {
+        shift @args;
+      }
     }
     my $sub = $args[0] // "";
     # Only k6-related scripts are restricted: `CI=1 npm test` or

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marekbrtkwcz/qakit/internal/lockfile"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -605,8 +606,31 @@ func TestPinnedOverlayCommitRejectsOptionInjection(t *testing.T) {
 	if err := manifest.Save(dir, m); err != nil {
 		t.Fatalf("save manifest: %v", err)
 	}
-	if got := pinnedOverlayCommit(dir, &m); got != "" {
-		t.Fatalf("invalid overlay_commit must yield no pin, got %q", got)
+	if got, err := pinnedOverlayCommit(dir, &m); err != nil || got != "" {
+		t.Fatalf("invalid overlay_commit must yield no pin and no error, got %q, %v", got, err)
+	}
+}
+
+// A lockfile that exists but is broken (invalid SHA) must surface an error —
+// silently skipping it would use the latest overlay version without a trace.
+func TestPinnedOverlayCommitBrokenLockfileIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	m := manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.6.2",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Overlay:       "file:///tmp/overlay.git",
+		Files:         map[string]manifest.FileEntry{},
+	}
+	if err := manifest.Save(dir, m); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	if err := os.WriteFile(lockfile.Path(dir), []byte(`{"schemaVersion":1,"overlay":{"source":"file:///tmp/overlay.git","commit":"not-a-sha"}}`), 0o644); err != nil {
+		t.Fatalf("write broken lockfile: %v", err)
+	}
+	if _, err := pinnedOverlayCommit(dir, &m); err == nil {
+		t.Fatalf("expected an error for a broken lockfile, got nil")
 	}
 }
 
