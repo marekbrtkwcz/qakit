@@ -1,4 +1,4 @@
-package engine
+package verify
 
 import (
 	"bytes"
@@ -11,8 +11,8 @@ import (
 // verifyReportSample builds a two-round result with one failing gate run whose
 // output carries ANSI color codes and a raw control character (both must not
 // corrupt the XML report).
-func verifyReportSample() VerifyResult {
-	return VerifyResult{
+func verifyReportSample() Result {
+	return Result{
 		Dir:             ".",
 		Preset:          "api-only",
 		Modules:         []string{"hooks"},
