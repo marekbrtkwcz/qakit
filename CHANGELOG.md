@@ -6,12 +6,18 @@ to semantic versioning.
 
 ## [Unreleased]
 
-### Fixed
-- **Preset Biome configs migrated to 2.6.10:** `biome migrate --write` bumped the `$schema` (and `rules.recommended` → `rules.preset`) in all seven preset `biome.json` files, and `@biomejs/biome` in their `package.json` went from `^2.4.12` to `^2.6.10`, so a fresh install no longer lints against a mismatched schema.
+## [0.7.1] — 2026-12-11
 
 ### Added
 - **perf-k6: kill switch enforced per scenario:** `tests/scenarios-killswitch.test.ts` fails if any file in `k6/scenarios/` does not call `assertAgentLoadLimits(exec.test.options, __ENV)` in `setup()` — the shell hook stays a helper, the in-script limit is mandatory for every new scenario.
+
+### Fixed
+- **Preset Biome configs migrated to 2.6.10:** `biome migrate --write` bumped the `$schema` (and `rules.recommended` → `rules.preset`) in all seven preset `biome.json` files, and `@biomejs/biome` in their `package.json` went from `^2.4.12` to `^2.6.10`, so a fresh install no longer lints against a mismatched schema.
 - **Windows CI flake fixed in `TestResolveOverlayDirClonesGitRepo`:** the test now points `TMP`/`TEMP`/`TMPDIR` at a private dir before counting `qakit-overlay-*` leftovers, so parallel `go test ./...` package binaries sharing `os.TempDir()` can no longer leak a clone into the count.
+
+### Changed
+- **Release CI:** bumped `sigstore/cosign-installer` (`#1`).
+- **Docs & testability:** aligned `AGENTS.md`, `README.md`, and `docs/ROADMAP.md` with `v0.7.0`, and replaced the last package-level test `var`s in `internal/engine/verify.go` (`presetGates`, `lookPath`) with injectable fields on `VerifyOptions`.
 
 ## [0.7.0] — 2026-12-11
 
