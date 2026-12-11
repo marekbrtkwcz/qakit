@@ -1,6 +1,6 @@
 module github.com/marekbrtkwcz/qakit
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/charmbracelet/huh v1.0.1

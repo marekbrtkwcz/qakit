@@ -80,8 +80,9 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 		return res, nil
 	}
 
-	// refresh=true bypasses the cache: this is the explicit "check upstream" op.
-	_, commit, cleanup, err := resolveOverlayDirPinned(opts.Dir, overlay, "", true, timeout)
+	// refresh=true bypasses the cache: this is the explicit "check upstream" op
+	// (nil approver = consent, the user asked for the update themselves).
+	_, commit, cleanup, err := resolveOverlayDirPinned(opts.Dir, overlay, "", true, timeout, nil)
 	if err != nil {
 		return OverlayUpdateResult{}, err
 	}

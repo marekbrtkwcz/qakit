@@ -35,6 +35,10 @@ to semantic versioning.
 - **perf-k6 kill switch moved in-script (authoritative):** `k6/profiles.ts` gains `assertAgentLoadLimits` — k6 exposes `--vus` as `K6_VUS`, so `k6 run --vus 500 x.ts`, `npm run smoke -- --vus 500`, `yarn smoke --vus 500` and `$env:K6_VUS=500; npm run smoke` are all refused inside the k6 process without `QAKIT_HEAVY_OK=1`; `checkout.ts` calls it and the new `npm test` gate (`tests/profiles.test.ts`, node:test) covers it.
 
 ### Fixed
+- **Overlay pin is authoritative again:** on a cache miss `resolveOverlayDirPinned` now fetches and checks out the lockfile-pinned SHA instead of silently using the branch HEAD — a plain `qakit sync`/`status` can no longer move `.qakit.overlay.lock`; an unreachable pinned commit is an error, not an upgrade.
+- **Overlay cache is actually created:** the parent cache directories are `MkdirAll`-ed before the atomic rename, so the first clone is persisted instead of every command falling back to a temp clone.
+- **Remote overlays work in CI/hooks:** approval is now enforced only when a network fetch is actually needed — a warm cache at the pinned commit resolves offline with no prompt; non-interactive fetches without consent are refused with the message on stderr (so `--json` stdout stays clean), and a new `--yes` flag approves fetches in CI/hooks. MCP tool calls remain explicit consent.
+- `go.mod` bumped to Go 1.27.5 (govulncheck GO-2026-7038 in 1.27.4).
 - `block-heavy-k6.sh` is now a head-based helper instead of a token scanner: only segments headed by a k6 executor (k6/npm/yarn/pnpm or a wrapper) are inspected, so `cd k6`, `git add k6`, `grep -rn k6 docs` and `git commit -m "fix k6 thresholds"` no longer false-positive, while `npm run --silent smoke -- --vus 500`, `yarn smoke --vus 500`, `$env:K6_VUS=500; npm run smoke` and `export PROFILE=load && npm run smoke` are blocked (the real limit is enforced in the k6 script itself).
 - `block-heavy-k6.sh`: leading env assignments before `npm run smoke` (`K6_VUS=500 npm run smoke`, `PROFILE=load npm run smoke`) no longer bypass the smoke-only allowlist; container image references like `grafana/k6` no longer false-positive the kill switch.
 

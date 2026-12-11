@@ -425,7 +425,7 @@ func TestResolveOverlayDirCachesAndPinsCommit(t *testing.T) {
 		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
 	})
 
-	dir1, commit, cleanup1, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "", false, defaultOverlayGitTimeout)
+	dir1, commit, cleanup1, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "", false, defaultOverlayGitTimeout, nil)
 	if err != nil {
 		t.Fatalf("first resolve failed: %v", err)
 	}
@@ -435,7 +435,7 @@ func TestResolveOverlayDirCachesAndPinsCommit(t *testing.T) {
 	}
 
 	// Second call with the pinned commit must reuse the cache (same dir, no clone).
-	dir2, commit2, cleanup2, err := resolveOverlayDirPinned(t.TempDir(), repoURL, commit, false, defaultOverlayGitTimeout)
+	dir2, commit2, cleanup2, err := resolveOverlayDirPinned(t.TempDir(), repoURL, commit, false, defaultOverlayGitTimeout, nil)
 	if err != nil {
 		t.Fatalf("pinned resolve failed: %v", err)
 	}
@@ -444,14 +444,97 @@ func TestResolveOverlayDirCachesAndPinsCommit(t *testing.T) {
 		t.Fatalf("expected cache reuse: dir %q/%q commit %q/%q", dir1, dir2, commit, commit2)
 	}
 
-	// A stale pin forces a fresh clone.
-	dir3, _, cleanup3, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "0000000000000000000000000000000000000000", false, defaultOverlayGitTimeout)
-	if err != nil {
-		t.Fatalf("stale-pin resolve failed: %v", err)
+	// A pin that cannot be resolved must be an error, never a silent upgrade
+	// to the branch HEAD (that is what used to move the lockfile on plain sync).
+	_, _, cleanup3, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "0000000000000000000000000000000000000000", false, defaultOverlayGitTimeout, nil)
+	if err == nil {
+		t.Fatalf("expected an error for an unreachable pinned commit, got nil")
 	}
-	defer cleanup3()
-	if dir3 != dir1 {
-		t.Fatalf("expected re-clone into the same cache dir, got %q vs %q", dir3, dir1)
+	if !strings.Contains(err.Error(), "pinned commit") {
+		t.Fatalf("expected a pinned-commit error, got: %v", err)
+	}
+	cleanup3()
+}
+
+// On a cache miss the pinned SHA must be fetched and checked out even when the
+// branch HEAD has moved on — a plain sync/status must not move the pin.
+func TestResolveOverlayDirPinnedFetchesPinnedCommitNotHEAD(t *testing.T) {
+	useTempOverlayCache(t)
+	repoDir, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: v1.\n---\n\n# v1\n",
+	})
+	gitRevParse := func(rev string) string {
+		t.Helper()
+		cmd := exec.Command("git", "-C", repoDir, "rev-parse", rev)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git rev-parse %s: %v", rev, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	first := gitRevParse("HEAD")
+	// Allow fetching arbitrary SHAs over file:// in the test remote.
+	cfg := exec.Command("git", "-C", repoDir, "config", "uploadpack.allowAnySHA1InWant", "true")
+	if out, err := cfg.CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v\n%s", err, out)
+	}
+	// Move the branch HEAD forward.
+	if err := os.WriteFile(filepath.Join(repoDir, "skills/team-git/SKILL.md"), []byte("---\nname: team-git\ndescription: v2.\n---\n\n# v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "v2"}} {
+		cmd := exec.Command("git", append([]string{"-C", repoDir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	dir, commit, cleanup, err := resolveOverlayDirPinned(t.TempDir(), repoURL, first, false, defaultOverlayGitTimeout, nil)
+	if err != nil {
+		t.Fatalf("pinned resolve failed: %v", err)
+	}
+	defer cleanup()
+	if commit != first {
+		t.Fatalf("expected pinned commit %s, got %s (HEAD moved and leaked through)", first, commit)
+	}
+	content, err := os.ReadFile(filepath.Join(dir, "skills", "team-git", "SKILL.md"))
+	if err != nil {
+		t.Fatalf("read pinned skill: %v", err)
+	}
+	if !strings.Contains(string(content), "v1") {
+		t.Fatalf("expected content from the pinned commit (v1), got:\n%s", content)
+	}
+}
+
+// The cache root may not exist on a fresh machine: resolving must create the
+// parent directories instead of silently falling back to a temp clone on
+// every command.
+func TestResolveOverlayDirCreatesCacheParentDir(t *testing.T) {
+	old := overlayCacheBase
+	overlayCacheBase = filepath.Join(t.TempDir(), "does", "not", "exist")
+	t.Cleanup(func() { overlayCacheBase = old })
+
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
+	})
+	_, commit, cleanup, err := resolveOverlayDirPinned(t.TempDir(), repoURL, "", false, defaultOverlayGitTimeout, nil)
+	if err != nil {
+		t.Fatalf("resolve failed: %v", err)
+	}
+	defer cleanup()
+
+	cacheDir := overlayCacheDir(repoURL, commit)
+	info, err := os.Stat(cacheDir)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("expected cache dir %s to be created, stat err: %v", cacheDir, err)
+	}
+	marker, err := os.ReadFile(filepath.Join(cacheDir, overlayCacheMarker))
+	if err != nil {
+		t.Fatalf("cache marker missing: %v", err)
+	}
+	if !strings.Contains(string(marker), commit) {
+		t.Fatalf("cache marker does not record the commit: %q", marker)
 	}
 }
 
@@ -478,5 +561,30 @@ func TestInitWithGitOverlayPinsCommit(t *testing.T) {
 	}
 	if len(m.OverlayCommit) != 40 {
 		t.Fatalf("expected 40-char overlay_commit in .qakit.json, got %q", m.OverlayCommit)
+	}
+}
+
+// A warm cache at the pinned commit must resolve offline without asking the
+// approver at all — that is what makes `qakit status` work in CI and git hooks
+// with no terminal and no network.
+func TestStatusOverlayCacheHitSkipsApprover(t *testing.T) {
+	useTempOverlayCache(t)
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-git/SKILL.md": "---\nname: team-git\ndescription: From git.\n---\n\n# Git skill\n",
+	})
+	repoDir := t.TempDir()
+	if _, err := Init(InitOptions{
+		Dir: repoDir, Preset: "ai-overlay", Overlay: repoURL, Adapters: []string{"agy"}, QakitVersion: "0.6.2",
+	}); err != nil {
+		t.Fatalf("init with overlay: %v", err)
+	}
+
+	called := false
+	deny := func(source string) bool { called = true; return false }
+	if _, err := Status(StatusOptions{Dir: repoDir, QakitVersion: "0.6.2", OverlayApprover: deny}); err != nil {
+		t.Fatalf("status with warm pinned cache must not need approval, got: %v", err)
+	}
+	if called {
+		t.Fatalf("approver must not be consulted on a cache hit at the pinned commit")
 	}
 }
