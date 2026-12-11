@@ -30,10 +30,26 @@ var k6HeavyPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bk6\b[^;|&]*--(vus|stage|duration|iterations|paused)\b`),
 	regexp.MustCompile(`(?i)\b(sudo|time|nice|pnpm|npx|env)\b[^;|&]*\bk6\b`),
 	regexp.MustCompile(`(?i)\b(?:bash|sh|dash|zsh)\s+-[A-Za-z]*c\s+["'` + "`" + `][^"'` + "`" + `]*\bk6\b`),
-	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run(?:-script)?\s+smoke\s+\S`), // extra args after smoke
-	regexp.MustCompile(`(?i)\$\([^)]*\bk6\b`),                                // $(... k6 ...)
-	regexp.MustCompile("(?i)`[^`]*\\bk6\\b`"),                                // `... k6 ...`
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run(?:-script)?\s+smoke\s+\S`),          // extra args after smoke
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run\s+(?:--\S+\s+)+smoke\b`),            // npm flags before the script name
+	regexp.MustCompile(`(?i)\b(?:yarn|pnpm)\s+(?:run\s+)?smoke\s+\S`),                 // yarn/pnpm smoke with extra args
+	regexp.MustCompile(`(?i)\$env:\s*(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`), // PowerShell env assignment
+	regexp.MustCompile(`(?i)\bexport\s+(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`), // exported run-tuning variable
+	regexp.MustCompile(`(?i)\$\([^)]*\bk6\b`),                                         // $(... k6 ...)
+	regexp.MustCompile("(?i)`[^`]*\\bk6\\b`"),                                         // `... k6 ...`
 	regexp.MustCompile(`(?i)\bk6\s+(?:archive|cloud|version|inspect|status|pause|resume|scale|stats|metrics)\b`),
+}
+
+// k6BenignCommands mention k6 but are not k6 runs — the hook (a helper; the
+// authoritative kill switch runs inside the k6 script) must allow them.
+var k6BenignCommands = []string{
+	"cd k6",
+	"git add k6",
+	"grep -rn k6 docs",
+	`git commit -m "fix k6 thresholds"`,
+	"ls k6/scenarios",
+	"npm test",
+	"npm run lint",
 }
 
 // k6SegmentStart matches a segment-initial k6 binary invocation
@@ -178,6 +194,11 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 		"FOO=bar ls",
 		"docker run -u 1000 grafana/k6 run x.js",
 		"k6 run --vus 500 x.ts",
+		"npm run --silent smoke -- --vus 500",
+		"yarn smoke --vus 500",
+		"pnpm smoke --vus 500",
+		"$env:K6_VUS=500; npm run smoke",
+		"export PROFILE=load && npm run smoke",
 		"k6 run -e PROFILE=load x.ts",
 		"k6 run -e PROFILE=\"load\" x.ts",
 		"sudo k6 run x.ts",
@@ -206,6 +227,9 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 		"k6",
 		"",
 	}
+	for _, s := range k6BenignCommands {
+		seeds = append(seeds, s)
+	}
 	for _, s := range seeds {
 		f.Add(s)
 	}
@@ -220,7 +244,49 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 		if code == 0 && mustBeBlocked(command) {
 			t.Fatalf("hook ALLOWED a command outside the allowlist: %q", command)
 		}
+		for _, b := range k6BenignCommands {
+			if command == b && code != 0 {
+				t.Fatalf("hook BLOCKED benign command %q (stderr %q); only k6-executor-headed segments may be inspected", command, stderr)
+			}
+		}
 	})
+}
+
+// TestBlockHeavyK6HookReportedCases pins the exact bypasses and false alarms
+// from the field report: the hook is a helper, but it must still fast-block
+// the obvious heavy encodings and never block benign k6 mentions.
+func TestBlockHeavyK6HookReportedCases(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	if _, err := exec.LookPath("perl"); err != nil {
+		t.Skip("perl not available")
+	}
+	blocked := []string{
+		"k6 run --vus 500 x.ts",
+		"export PROFILE=load && npm run smoke",
+		"npm run --silent smoke -- --vus 500",
+		"yarn smoke --vus 500",
+		"$env:K6_VUS=500; npm run smoke",
+	}
+	allowed := []string{
+		"cd k6",
+		"git add k6",
+		"grep -rn k6 docs",
+		`git commit -m "fix k6 thresholds"`,
+		"npm run smoke",
+		"k6 run -e PROFILE=smoke k6/scenarios/checkout.ts",
+	}
+	for _, cmd := range blocked {
+		if code, stderr := runK6Hook(t, hookPayload(t, cmd)); code != 2 {
+			t.Errorf("hook must block %q, got exit %d (stderr %q)", cmd, code, stderr)
+		}
+	}
+	for _, cmd := range allowed {
+		if code, stderr := runK6Hook(t, hookPayload(t, cmd)); code != 0 {
+			t.Errorf("hook must allow %q, got exit %d (stderr %q)", cmd, code, stderr)
+		}
+	}
 }
 
 // FuzzBlockHeavyK6RawJSON fuzzes the raw hook stdin: whatever the bytes are,

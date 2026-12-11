@@ -60,6 +60,9 @@ func defaultPresetGates(preset string) []GateCommand {
 		return []GateCommand{
 			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
+			// Unit tests cover the in-script kill switch (K6_VUS cap in
+			// k6/profiles.ts) — the authoritative limit, no k6 binary needed.
+			{Name: "tests", Command: []string{"npm", "test"}},
 			{Name: "smoke", Command: []string{"npm", "run", "smoke"}},
 		}
 	case "go-api":

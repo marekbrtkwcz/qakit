@@ -2,16 +2,23 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
+
+// notifyContext wires OS cancellation signals (Ctrl-C/SIGTERM) into a context;
+// a package-level variable so tests can substitute a manual cancel.
+var notifyContext = signal.NotifyContext
 
 func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	var (
@@ -55,10 +62,17 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				}
 			}
 
+			// Ctrl-C/SIGTERM cancels the run through the engine's Context: the
+			// running gate's process tree is killed and the result reports
+			// cancelled instead of a stale pass.
+			ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
 			res, err := engine.Verify(engine.VerifyOptions{
 				Dir:      dir,
 				Gates:    gates,
 				FailFast: failFast,
+				Context:  ctx,
 				Hooks:    hooks,
 			})
 			if err != nil {
@@ -70,6 +84,18 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			// code scanning).
 			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
+			}
+
+			if res.Cancelled {
+				out := cmd.OutOrStdout()
+				if opts.json {
+					if err := writeJSON(out, res); err != nil {
+						return err
+					}
+				} else {
+					fmt.Fprintf(out, "%s%s\n", headerPrefix("🛑", plain), res.Note)
+				}
+				return exitError(ExitCodeVerifyCancelled, fmt.Errorf("verify cancelled (exit code %d)", ExitCodeVerifyCancelled))
 			}
 
 			out := cmd.OutOrStdout()

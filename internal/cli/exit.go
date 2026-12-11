@@ -13,6 +13,10 @@ const ExitCodeConflicts = 3
 // ExitCodeVerifyFailed is returned when `qakit verify` reports a failing gate.
 const ExitCodeVerifyFailed = 4
 
+// ExitCodeVerifyCancelled is returned when `qakit verify` is cancelled via
+// Ctrl-C/SIGTERM (128 + SIGINT by convention), distinct from a failing gate.
+const ExitCodeVerifyCancelled = 130
+
 // ExitError wraps an error with a dedicated process exit code so CI scripts
 // can distinguish drift (2) and conflicts (3) from runtime errors (1).
 type ExitError struct {
@@ -28,7 +32,8 @@ func exitError(code int, err error) error {
 }
 
 // ExitCodeOf returns the process exit code for a command error:
-// 2 for drift, 3 for conflicts, 1 for any other error.
+// 2 for drift, 3 for conflicts, 4 for a failing verify, 130 for a cancelled
+// verify, 1 for any other error.
 func ExitCodeOf(err error) int {
 	var ec *ExitError
 	if errors.As(err, &ec) {

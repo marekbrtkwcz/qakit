@@ -2,7 +2,7 @@ import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
 import http from "k6/http";
 import type { Options } from "k6/options";
-import { selectProfile } from "../profiles.ts";
+import { assertAgentLoadLimits, selectProfile } from "../profiles.ts";
 
 interface TestUser {
   id: string;
@@ -25,6 +25,10 @@ const users = new SharedArray<TestUser>("users", () => JSON.parse(open("../data/
 
 const profileName = __ENV.PROFILE || "smoke";
 const profile = selectProfile(profileName);
+// Authoritative kill switch: runs in the k6 process itself, so no shell
+// encoding of the command line can bypass it (--vus 500, extra npm/yarn
+// args, $env:K6_VUS=500, ... all surface here as K6_VUS).
+assertAgentLoadLimits(__ENV);
 
 export const options: Options = {
   ...profile,

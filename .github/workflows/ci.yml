@@ -113,6 +113,10 @@ jobs:
             '{"tool_input":{"command":"npx k6 run --vus 500 k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"bash -c \"k6 run --vus 500 k6/scenarios/checkout.ts\""}}' \
             '{"tool_input":{"command":"npm run smoke -- --vus 500"}}' \
+            '{"tool_input":{"command":"npm run --silent smoke -- --vus 500"}}' \
+            '{"tool_input":{"command":"yarn smoke --vus 500"}}' \
+            '{"tool_input":{"command":"$env:K6_VUS=500; npm run smoke"}}' \
+            '{"tool_input":{"command":"export PROFILE=load && npm run smoke"}}' \
             '{"tool_name":"mcp__k6__run-test","tool_input":{"profile":"load"}}' \
             '{"tool_name":"mcp__k6__run-test","tool_input":{"options":{"vus":500}}}'; do
             if printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null 2>&1; then
@@ -127,6 +131,10 @@ jobs:
             '{"tool_input":{"command":"k6 run -e \"PROFILE=smoke\" k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"k6 run k6/scenarios/checkout.ts"}}' \
             '{"tool_input":{"command":"npm test"}}' \
+            '{"tool_input":{"command":"cd k6"}}' \
+            '{"tool_input":{"command":"git add k6"}}' \
+            '{"tool_input":{"command":"grep -rn k6 docs"}}' \
+            '{"tool_input":{"command":"git commit -m \"fix k6 thresholds\""}}' \
             '{"tool_input":{"command":"docker run -u 1000 grafana/k6 run x.js"},"cwd":"/repo/k6-lab"}'; do
             printf '%s' "$PAYLOAD" | bash "$TMPDIR/.claude/hooks/block-heavy-k6.sh" > /dev/null || { echo "kill switch false alarm: $PAYLOAD"; exit 1; }
           done
@@ -370,11 +378,12 @@ jobs:
           ./qakit init --preset qa-tooling --adapters all --dir "$TMPDIR" --plain
           ./qakit add ci-pipeline --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
-          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
-          # The CLI must have a runnable entry point (package.json bin -> src/bin.ts).
-          node -e "const p=require('$TMPDIR/package.json'); if (!p.bin || !Object.values(p.bin).includes('src/bin.ts')) { console.error('package.json bin missing src/bin.ts'); process.exit(1) }"
-          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/src/bin.ts" | grep -q "total=1 passed=1"
-          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/src/bin.ts" --json | grep -q '"ok":true'
+          (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm run build && npm test)
+          # The CLI must ship a runnable JS bin (package.json bin -> dist/bin.js,
+          # compiled from src/bin.ts by `npm run build`; Node cannot run .ts from node_modules).
+          node -e "const p=require('$TMPDIR/package.json'); if (!p.bin || !Object.values(p.bin).includes('dist/bin.js')) { console.error('package.json bin missing dist/bin.js'); process.exit(1) }"
+          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/dist/bin.js" | grep -q "total=1 passed=1"
+          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/dist/bin.js" --json | grep -q '"ok":true'
 
       - name: Verify go-api + security-reg + ci-pipeline
         run: |

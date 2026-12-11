@@ -27,6 +27,8 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Unit tests (in-script kill switch)
+        run: npm test
       # Configure BASE_URL in repository variables (or start your SUT above) to run k6 smoke gates in CI.
       # Smoke profile only; heavier profiles must be triggered deliberately by humans.
       - name: Warn if BASE_URL is not configured

@@ -27,5 +27,9 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Build (tsc -> dist, the published bin)
+        run: npm run build
+      - name: Smoke-test the compiled bin
+        run: echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node dist/bin.js | grep -q "total=1 passed=1"
       - name: CLI & core unit tests (green twice in a row)
         run: npm test && npm test
