@@ -6,7 +6,9 @@ to semantic versioning.
 
 ## [Unreleased]
 
-> Includes the batch previously labeled `[0.6.1]` below — that version was never tagged or released, so its entries live here until a real release.
+## [0.7.0] — 2026-12-11
+
+> Includes the batch previously labeled `[0.6.1]` below — that version was never tagged or released, so its entries ship here.
 
 ### Added
 - **MCP protocol revision `2026-07-28`:** the stdio server now answers both protocol eras. Newest revision (stateless): `server/discover` advertises `supportedVersions` (newest first), `capabilities`, `instructions` and caching hints; every request carries `_meta["io.modelcontextprotocol/protocolVersion"]` plus `clientCapabilities`; every result carries `resultType`, catalog/resource results carry `ttlMs` + `cacheScope`, and results repeat `_meta["io.modelcontextprotocol/serverInfo"]`. Unknown revisions return `-32022` with the supported list, a stateless request without `clientCapabilities` returns `-32602`, and `ping` (removed by the revision) is only answered for legacy clients. `2025-11-25`, `2025-06-18` and `2025-03-26` clients keep the `initialize` handshake and the plain envelope.
