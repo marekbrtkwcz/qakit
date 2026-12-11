@@ -71,9 +71,6 @@ func verifyTestManifest(t *testing.T, dir, preset string) {
 }
 
 func TestVerifyRunsGatesTwiceAndReportsFailures(t *testing.T) {
-	origGates := presetGates
-	t.Cleanup(func() { presetGates = origGates })
-
 	helperGate := func(name, behavior string) GateCommand {
 		return GateCommand{
 			Name:    name,
@@ -86,10 +83,10 @@ func TestVerifyRunsGatesTwiceAndReportsFailures(t *testing.T) {
 	verifyTestManifest(t, dir, "api-only")
 
 	// 1. Both gates pass in both rounds.
-	presetGates = func(string) []GateCommand {
-		return []GateCommand{helperGate("gate-a", "pass"), helperGate("gate-b", "pass")}
-	}
-	res, err := Verify(VerifyOptions{Dir: dir})
+	res, err := Verify(VerifyOptions{
+		Dir:           dir,
+		presetGatesFn: staticGates(helperGate("gate-a", "pass"), helperGate("gate-b", "pass")),
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -98,10 +95,10 @@ func TestVerifyRunsGatesTwiceAndReportsFailures(t *testing.T) {
 	}
 
 	// 2. A failing gate is reported with its round and exit code.
-	presetGates = func(string) []GateCommand {
-		return []GateCommand{helperGate("gate-a", "pass"), helperGate("gate-b", "fail")}
-	}
-	res, err = Verify(VerifyOptions{Dir: dir})
+	res, err = Verify(VerifyOptions{
+		Dir:           dir,
+		presetGatesFn: staticGates(helperGate("gate-a", "pass"), helperGate("gate-b", "fail")),
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -122,10 +119,10 @@ func TestVerifyRunsGatesTwiceAndReportsFailures(t *testing.T) {
 	}
 
 	// 3. A command that cannot start is a failed run, not a Verify error.
-	presetGates = func(string) []GateCommand {
-		return []GateCommand{{Name: "broken", Command: []string{"qakit-definitely-missing-binary-xyz"}}}
-	}
-	res, err = Verify(VerifyOptions{Dir: dir})
+	res, err = Verify(VerifyOptions{
+		Dir:           dir,
+		presetGatesFn: staticGates(GateCommand{Name: "broken", Command: []string{"qakit-definitely-missing-binary-xyz"}}),
+	})
 	if err != nil {
 		t.Fatalf("Verify must not error on a missing binary: %v", err)
 	}
@@ -148,8 +145,6 @@ func TestVerifyWithoutGatesReportsNote(t *testing.T) {
 }
 
 func TestVerifyGateTimesOut(t *testing.T) {
-	origGates := presetGates
-	t.Cleanup(func() { presetGates = origGates })
 	t.Setenv("QAKIT_VERIFY_TIMEOUT", "1s")
 
 	hangGate := GateCommand{
@@ -167,10 +162,8 @@ func TestVerifyGateTimesOut(t *testing.T) {
 	verifyTestManifest(t, dir, "api-only")
 
 	for _, gate := range []GateCommand{hangGate, hangTreeGate} {
-		presetGates = func(string) []GateCommand { return []GateCommand{gate} }
-
 		start := time.Now()
-		res, err := Verify(VerifyOptions{Dir: dir})
+		res, err := Verify(VerifyOptions{Dir: dir, presetGatesFn: staticGates(gate)})
 		elapsed := time.Since(start)
 		if err != nil {
 			t.Fatalf("Verify failed: %v", err)
@@ -230,14 +223,11 @@ func TestDefaultPresetGates(t *testing.T) {
 }
 
 func TestResolvePresetGatesIncludesGolangCILintWhenConfigured(t *testing.T) {
-	origLookPath := lookPath
-	t.Cleanup(func() { lookPath = origLookPath })
-
 	dir := t.TempDir()
-	lookPath = func(file string) (string, error) { return "/usr/bin/" + file, nil }
+	fakeLookPath := func(file string) (string, error) { return "/usr/bin/" + file, nil }
 
 	// Without .golangci.yml, golangci-lint is not added.
-	if gates := resolvePresetGates("go-api", dir); len(gates) != 2 {
+	if gates := resolvePresetGates("go-api", dir, nil, fakeLookPath); len(gates) != 2 {
 		t.Fatalf("expected 2 gates without .golangci.yml, got %+v", gates)
 	}
 
@@ -245,7 +235,7 @@ func TestResolvePresetGatesIncludesGolangCILintWhenConfigured(t *testing.T) {
 	if err := os.WriteFile(dir+"/.golangci.yml", []byte("version: \"2\"\n"), 0o644); err != nil {
 		t.Fatalf("write .golangci.yml: %v", err)
 	}
-	gates := resolvePresetGates("go-api", dir)
+	gates := resolvePresetGates("go-api", dir, nil, fakeLookPath)
 	if len(gates) != 3 || gates[2].Name != "lint" {
 		t.Fatalf("expected 3 gates with golangci-lint appended, got %+v", gates)
 	}
@@ -286,21 +276,17 @@ func TestVerifyUsesManifestCustomGatesOnAIOverlay(t *testing.T) {
 // output pipes must still report exit code 0 — the WaitDelay error from
 // cmd.Wait must not turn a successful gate into -1.
 func TestVerifyGateBackgroundChildKeepsExitCodeZero(t *testing.T) {
-	origGates := presetGates
-	t.Cleanup(func() { presetGates = origGates })
-
 	gate := GateCommand{
 		Name:    "bg-child",
 		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
 		Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=bg-child"},
 	}
-	presetGates = func(string) []GateCommand { return []GateCommand{gate} }
 
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
 	start := time.Now()
-	res, err := Verify(VerifyOptions{Dir: dir})
+	res, err := Verify(VerifyOptions{Dir: dir, presetGatesFn: staticGates(gate)})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -320,12 +306,9 @@ func TestVerifyGateBackgroundChildKeepsExitCodeZero(t *testing.T) {
 	}
 }
 
-// withGates swaps the preset gate table for the duration of a test.
-func withGates(t *testing.T, gates ...GateCommand) {
-	t.Helper()
-	orig := presetGates
-	t.Cleanup(func() { presetGates = orig })
-	presetGates = func(string) []GateCommand { return gates }
+// staticGates returns a preset-gate resolver that always returns gates.
+func staticGates(gates ...GateCommand) func(string) []GateCommand {
+	return func(string) []GateCommand { return gates }
 }
 
 func verifyHelperGate(t *testing.T, name, behavior string) GateCommand {
@@ -343,12 +326,12 @@ func verifyHelperGate(t *testing.T, name, behavior string) GateCommand {
 func TestVerifyFailFastStopsAfterFirstFailure(t *testing.T) {
 	failing := verifyHelperGate(t, "failing", "fail")
 	passing := verifyHelperGate(t, "passing", "pass")
-	withGates(t, failing, passing)
+	gatesFn := staticGates(failing, passing)
 
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
-	res, err := Verify(VerifyOptions{Dir: dir, FailFast: true})
+	res, err := Verify(VerifyOptions{Dir: dir, FailFast: true, presetGatesFn: gatesFn})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -363,7 +346,7 @@ func TestVerifyFailFastStopsAfterFirstFailure(t *testing.T) {
 	}
 
 	// Without --fail-fast the same gates keep running to the end.
-	res, err = Verify(VerifyOptions{Dir: dir})
+	res, err = Verify(VerifyOptions{Dir: dir, presetGatesFn: gatesFn})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -375,14 +358,14 @@ func TestVerifyFailFastStopsAfterFirstFailure(t *testing.T) {
 // --gate narrows the run to the named gates and rejects typos with the
 // available names instead of silently running everything.
 func TestVerifyGateSelection(t *testing.T) {
-	withGates(t,
+	gatesFn := staticGates(
 		verifyHelperGate(t, "lint", "pass"),
 		verifyHelperGate(t, "tests", "pass"),
 	)
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
-	res, err := Verify(VerifyOptions{Dir: dir, Gates: []string{" tests ", ""}})
+	res, err := Verify(VerifyOptions{Dir: dir, Gates: []string{" tests ", ""}, presetGatesFn: gatesFn})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -398,14 +381,13 @@ func TestVerifyGateSelection(t *testing.T) {
 		t.Fatalf("expected a green two-round run for the selected gate, got %+v", res)
 	}
 
-	_, err = Verify(VerifyOptions{Dir: dir, Gates: []string{"tset"}})
+	_, err = Verify(VerifyOptions{Dir: dir, Gates: []string{"tset"}, presetGatesFn: gatesFn})
 	if err == nil || !strings.Contains(err.Error(), "unknown gate \"tset\"") || !strings.Contains(err.Error(), "lint, tests") {
 		t.Fatalf("expected an unknown-gate error listing the available gates, got %v", err)
 	}
 
 	// A preset without gates cannot match anything: the error must say that
 	// instead of reporting a silent no-op.
-	presetGates = func(string) []GateCommand { return nil }
 	empty := t.TempDir()
 	verifyTestManifest(t, empty, "ai-overlay")
 	if _, err := Verify(VerifyOptions{Dir: empty, Gates: []string{"lint"}}); err == nil || !strings.Contains(err.Error(), "no gates are configured") {
@@ -416,7 +398,6 @@ func TestVerifyGateSelection(t *testing.T) {
 // Live progress: hooks fire around each run and stream output lines while the
 // gate is still running.
 func TestVerifyHooksStreamProgress(t *testing.T) {
-	withGates(t, verifyHelperGate(t, "failing", "fail"))
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
@@ -433,7 +414,12 @@ func TestVerifyHooksStreamProgress(t *testing.T) {
 		},
 	}
 
-	res, err := Verify(VerifyOptions{Dir: dir, Hooks: hooks, FailFast: true})
+	res, err := Verify(VerifyOptions{
+		Dir:           dir,
+		Hooks:         hooks,
+		FailFast:      true,
+		presetGatesFn: staticGates(verifyHelperGate(t, "failing", "fail")),
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -460,8 +446,6 @@ func TestVerifyHooksStreamProgress(t *testing.T) {
 // A cancelled context (MCP notifications/cancelled, Ctrl-C) must kill the
 // running gate and stop the run instead of reporting a bogus verdict.
 func TestVerifyCancelledContextStopsRun(t *testing.T) {
-	withGates(t, verifyHelperGate(t, "hang", "hang"), verifyHelperGate(t, "later", "pass"))
-
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
@@ -473,7 +457,11 @@ func TestVerifyCancelledContextStopsRun(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	res, err := Verify(VerifyOptions{Dir: dir, Context: ctx})
+	res, err := Verify(VerifyOptions{
+		Dir:           dir,
+		Context:       ctx,
+		presetGatesFn: staticGates(verifyHelperGate(t, "hang", "hang"), verifyHelperGate(t, "later", "pass")),
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -500,15 +488,18 @@ func TestVerifyCancelledContextStopsRun(t *testing.T) {
 // A cancellation that arrives between two gates must stop the run before the
 // next gate is started.
 func TestVerifyCancelledBetweenGatesStartsNothingNew(t *testing.T) {
-	withGates(t, verifyHelperGate(t, "first", "pass"))
-
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	res, err := Verify(VerifyOptions{Dir: dir, Context: ctx, Hooks: VerifyHooks{
-		OnFinish: func(GateRun) { cancel() },
-	}})
+	res, err := Verify(VerifyOptions{
+		Dir:           dir,
+		Context:       ctx,
+		presetGatesFn: staticGates(verifyHelperGate(t, "first", "pass")),
+		Hooks: VerifyHooks{
+			OnFinish: func(GateRun) { cancel() },
+		},
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
@@ -526,23 +517,25 @@ func TestVerifyCancelledBetweenGatesStartsNothingNew(t *testing.T) {
 // OnPlan fires once with the resolved gate list, so callers can publish a
 // progress total before the first gate starts.
 func TestVerifyOnPlanReportsResolvedGates(t *testing.T) {
-	withGates(t, verifyHelperGate(t, "one", "pass"), verifyHelperGate(t, "two", "pass"))
-
 	dir := t.TempDir()
 	verifyTestManifest(t, dir, "api-only")
 
 	var planGates []string
 	rounds := 0
 	planCalls := 0
-	res, err := Verify(VerifyOptions{Dir: dir, Hooks: VerifyHooks{
-		OnPlan: func(gates []GateCommand, r int) {
-			planCalls++
-			rounds = r
-			for _, g := range gates {
-				planGates = append(planGates, g.Name)
-			}
+	res, err := Verify(VerifyOptions{
+		Dir:           dir,
+		presetGatesFn: staticGates(verifyHelperGate(t, "one", "pass"), verifyHelperGate(t, "two", "pass")),
+		Hooks: VerifyHooks{
+			OnPlan: func(gates []GateCommand, r int) {
+				planCalls++
+				rounds = r
+				for _, g := range gates {
+					planGates = append(planGates, g.Name)
+				}
+			},
 		},
-	}})
+	})
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}

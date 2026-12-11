@@ -199,8 +199,9 @@ my-team-overlay/
 
 ```bash
 qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#main
-qakit sync          # re-applies the locked overlay commit safely via SHA-256 digests
-qakit overlay update  # explicitly fetch the latest upstream commit and move the pin
+qakit sync                  # re-applies the locked overlay commit safely via SHA-256 digests
+qakit overlay update        # explicitly fetch the latest upstream commit and move the pin
+qakit overlay update --yes  # approve network fetch non-interactively (CI / scripts)
 ```
 
 A remote overlay is pinned by commit SHA in `.qakit.overlay.lock` (commit it next to `.qakit.json`):
@@ -228,4 +229,4 @@ go test -race -count=2 ./...
 
 ## 🗺️ Roadmap, Architecture & License
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.5+`). Licensed under the [MIT License](LICENSE).
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.7+`). Licensed under the [MIT License](LICENSE).
