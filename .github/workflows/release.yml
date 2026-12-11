@@ -95,8 +95,7 @@ jobs:
         run: |
           cd dist
           cosign sign-blob --yes \
-            --output-signature checksums.txt.sig \
-            --output-certificate checksums.txt.pem \
+            --bundle checksums.txt.sigstore.json \
             checksums.txt
 
       - name: Create GitHub Release
@@ -107,19 +106,22 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/checksums.txt
-            dist/checksums.txt.sig
-            dist/checksums.txt.pem
+            dist/checksums.txt.sigstore.json
             dist/packaging/qakit.rb
             dist/packaging/qakit.json
             dist/packaging/qakit-winget-manifests.zip
 
       - name: Update Homebrew tap (optional when configured)
-        if: ${{ vars.HOMEBREW_TAP_REPO != '' && secrets.HOMEBREW_TAP_TOKEN != '' }}
+        if: ${{ vars.HOMEBREW_TAP_REPO != '' }}
         env:
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping Homebrew tap update."
+            exit 0
+          fi
           TMP_TAP="$(mktemp -d)"
           trap 'rm -rf "$TMP_TAP"' EXIT
           git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" "$TMP_TAP"
@@ -135,12 +137,16 @@ jobs:
           fi
 
       - name: Update Scoop bucket (optional when configured)
-        if: ${{ vars.SCOOP_BUCKET_REPO != '' && secrets.SCOOP_BUCKET_TOKEN != '' }}
+        if: ${{ vars.SCOOP_BUCKET_REPO != '' }}
         env:
           BUCKET_REPO: ${{ vars.SCOOP_BUCKET_REPO }}
           BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
+          if [ -z "$BUCKET_TOKEN" ]; then
+            echo "SCOOP_BUCKET_TOKEN not set; skipping Scoop bucket update."
+            exit 0
+          fi
           TMP_BUCKET="$(mktemp -d)"
           trap 'rm -rf "$TMP_BUCKET"' EXIT
           git clone --depth 1 "https://x-access-token:${BUCKET_TOKEN}@github.com/${BUCKET_REPO}.git" "$TMP_BUCKET"

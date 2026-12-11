@@ -166,6 +166,8 @@ func TestReleaseWorkflowGeneratesAndUploadsManifests(t *testing.T) {
 	workflow := string(data)
 	for _, want := range []string{
 		"./internal/packaging/cmd/gen-manifests",
+		"--bundle checksums.txt.sigstore.json",
+		"dist/checksums.txt.sigstore.json",
 		"dist/packaging/qakit.rb",
 		"dist/packaging/qakit.json",
 		"dist/packaging/qakit-winget-manifests.zip",
@@ -174,6 +176,14 @@ func TestReleaseWorkflowGeneratesAndUploadsManifests(t *testing.T) {
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("release.yml missing %q", want)
+		}
+	}
+
+	// GitHub Actions rejects `secrets.*` in step-level `if:` expressions at workflow parse time.
+	for _, line := range strings.Split(workflow, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "if:") && strings.Contains(trimmed, "secrets.") {
+			t.Errorf("release.yml must not reference secrets in an if expression: %q", trimmed)
 		}
 	}
 }
