@@ -144,10 +144,10 @@ func renderPlannedFilesForDir(dir, preset string, requestedModules []string, req
 	}
 	overlayCommit := ""
 	if overlay != "" {
-		if approver != nil && !approver(overlay) {
-			return nil, nil, nil, nil, "", fmt.Errorf("overlay source %q was not approved; refusing to fetch it", overlay)
-		}
-		overlayDir, commit, cleanup, err := resolveOverlayDirPinned(dir, overlay, pinnedCommit, false, defaultOverlayGitTimeout)
+		// Approval is enforced inside resolveOverlayDirPinned, and only when a
+		// network fetch is actually needed: a warm cache at the pinned commit
+		// resolves offline without any consent (CI, git hooks).
+		overlayDir, commit, cleanup, err := resolveOverlayDirPinned(dir, overlay, pinnedCommit, false, defaultOverlayGitTimeout, approver)
 		if err != nil {
 			return nil, nil, nil, nil, "", err
 		}

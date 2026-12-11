@@ -178,21 +178,25 @@ func gitHead(dir string) string {
 // resolveOverlayDir resolves a local directory path or a cached Git overlay.
 // The caller must invoke cleanup.
 func resolveOverlayDir(targetDir, source string) (string, func(), error) {
-	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, defaultOverlayGitTimeout)
+	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, defaultOverlayGitTimeout, nil)
 	return dir, cleanup, err
 }
 
 func resolveOverlayDirWithTimeout(targetDir, source string, timeout time.Duration) (string, func(), error) {
-	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, timeout)
+	dir, _, cleanup, err := resolveOverlayDirPinned(targetDir, source, "", false, timeout, nil)
 	return dir, cleanup, err
 }
 
 // resolveOverlayDirPinned resolves an overlay source and, for Git sources, also
 // returns the resolved commit SHA. pinnedCommit is the lockfile/.qakit.json SHA:
 // the cache holds clones keyed by (source, commit), so a matching pin is reused
-// without any network access (offline hooks) and a mismatch forces a fresh
-// clone. refresh bypasses the cache entirely (`qakit overlay update`).
-func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh bool, timeout time.Duration) (string, string, func(), error) {
+// without any network access (offline hooks, CI) and WITHOUT asking for
+// approval — nothing is fetched. A cache miss needs a network fetch, which is
+// gated by approver (nil means consent, e.g. MCP tool calls). On a miss the
+// pinned SHA is fetched and checked out explicitly: the branch HEAD must never
+// silently move the pin. refresh bypasses the cache entirely
+// (`qakit overlay update`).
+func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh bool, timeout time.Duration, approver OverlayApprover) (string, string, func(), error) {
 	noop := func() {}
 	source = strings.TrimSpace(source)
 	if source == "" {
@@ -213,6 +217,10 @@ func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh boo
 					}
 				}
 			}
+		}
+
+		if !refresh && approver != nil && !approver(source) {
+			return "", "", noop, fmt.Errorf("overlay source %q was not approved; refusing to fetch it (cache miss at the pinned commit)", source)
 		}
 
 		tmpDir, err := os.MkdirTemp("", "qakit-overlay-*")
@@ -241,12 +249,43 @@ func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh boo
 			return "", "", noop, fmt.Errorf("clone overlay %q: %w", source, err)
 		}
 		commit := gitHead(tmpDir)
+
+		// The pin is authoritative: on a cache miss the clone holds the branch
+		// HEAD, which may have moved since the lockfile was written. Fetch and
+		// check out the pinned SHA instead — a plain sync/status must never move
+		// the lockfile. An unreachable pinned SHA is an error, not a silent
+		// upgrade to the latest commit.
+		if !refresh && pinnedCommit != "" && commit != pinnedCommit {
+			fetch := exec.CommandContext(ctx, "git", "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", pinnedCommit)
+			if out, err := fetch.CombinedOutput(); err != nil {
+				_ = os.RemoveAll(tmpDir)
+				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s is not reachable (HEAD is %s): %w: %s",
+					source, pinnedCommit, commit, err, strings.TrimSpace(string(out)))
+			}
+			checkout := exec.CommandContext(ctx, "git", "-C", tmpDir, "checkout", "--quiet", pinnedCommit)
+			if out, err := checkout.CombinedOutput(); err != nil {
+				_ = os.RemoveAll(tmpDir)
+				return "", "", noop, fmt.Errorf("overlay %q: checkout pinned commit %s: %w: %s",
+					source, pinnedCommit, err, strings.TrimSpace(string(out)))
+			}
+			commit = gitHead(tmpDir)
+			if commit != pinnedCommit {
+				_ = os.RemoveAll(tmpDir)
+				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s resolved to %s; refusing to move the pin", source, pinnedCommit, commit)
+			}
+		}
+
 		cacheDir := overlayCacheDir(source, commit)
 		writeOverlayCacheMarker(tmpDir, source, commit)
 		// Publish the fresh clone into the persistent cache (atomic on POSIX;
-		// on Windows the old cache dir is removed first). The rename retries
+		// on Windows the old cache dir is removed first). The parent cache root
+		// may not exist yet on a fresh machine — without MkdirAll the rename
+		// fails and every command silently re-clones. The rename retries
 		// transient failures — a virus scanner holding the target open used to
 		// silently degrade every resolve to an uncached temp clone.
+		if err := os.MkdirAll(filepath.Dir(cacheDir), 0o755); err != nil {
+			return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
+		}
 		_ = os.RemoveAll(cacheDir)
 		if err := manifest.RenameWithRetry(tmpDir, cacheDir); err != nil {
 			// Cache is best-effort: fall back to the temp copy.

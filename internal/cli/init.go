@@ -75,7 +75,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				DetectPreset: !noDetect,
 				// An --overlay flag is explicit consent; an overlay inherited
 				// from an existing .qakit.json still needs approval.
-				OverlayApprover: overlayApprover(cmd, overlay != ""),
+				OverlayApprover: overlayApprover(cmd, opts, overlay != ""),
 			})
 			if err != nil {
 				return err

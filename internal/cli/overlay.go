@@ -31,7 +31,7 @@ func newOverlayUpdateCmd(opts *globalOptions) *cobra.Command {
 			res, err := engine.OverlayUpdate(engine.OverlayUpdateOptions{
 				Dir:             dir,
 				QakitVersion:    resolvedVersion(),
-				OverlayApprover: overlayApprover(cmd, false),
+				OverlayApprover: overlayApprover(cmd, opts, false),
 			})
 			if err != nil {
 				return err

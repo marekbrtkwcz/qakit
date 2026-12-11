@@ -15,6 +15,7 @@ var Version = ""
 type globalOptions struct {
 	plain bool
 	json  bool
+	yes   bool
 }
 
 // resolvedVersion returns the ldflags version, the Go module build version, or "dev".
@@ -45,6 +46,7 @@ func NewRootCmd() *cobra.Command {
 
 	root.PersistentFlags().BoolVar(&opts.plain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set)")
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "Emit machine-readable JSON output")
+	root.PersistentFlags().BoolVar(&opts.yes, "yes", false, "Approve fetching remote overlays without prompting (for CI and git hooks)")
 
 	root.AddCommand(
 		newAddCmd(opts),
