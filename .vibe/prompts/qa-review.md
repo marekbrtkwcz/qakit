@@ -5,6 +5,7 @@ Audit new or modified tests for flakiness, weak assertions, architectural drift,
 
 ## Constraints
 - **Approval Gate:** Report findings grouped by severity (`Blocker`, `Major`, `Minor`) with exact file/line references and concrete fixes. Do NOT edit files until the user approves.
+- **Test Plan Traceability:** When `docs/test-plans/<feature>.md` exists, verify that every planned scenario ID (`CP-*`, `NB-*`, `SD-*`) has a matching assertion/test; flag any silently omitted scenario as `Major`.
 - Check for hidden flakiness: arbitrary sleeps, shared mutable state, missing cleanup hooks, order-dependent assertions.
 - Verify assertions check real business outcomes (UI + API/state where applicable), not just HTTP 200 or element existence.
 - Verify no secrets, tokens, or PII are logged.

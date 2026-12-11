@@ -124,10 +124,7 @@ func LoadBundle(preset string, modules ...string) (CoreBundle, error) {
 	agentMap := map[string]Agent{}
 	fileMap := map[string]TemplateFile{}
 
-	if err := mergeSkillsFromDir("core/skills", skillMap); err != nil {
-		return CoreBundle{}, err
-	}
-	if err := mergeAgentsFromDir("core/agents", agentMap); err != nil {
+	if err := mergeLayer("core", skillMap, agentMap, fileMap); err != nil {
 		return CoreBundle{}, err
 	}
 

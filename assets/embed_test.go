@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -196,5 +197,75 @@ func TestParseFrontmatter(t *testing.T) {
 	unclosed, body3 := parseFrontmatter("---\nname: broken\nno closing fence")
 	if len(unclosed) != 0 || !strings.Contains(body3, "name: broken") {
 		t.Errorf("unexpected result for unclosed frontmatter: meta=%v body=%q", unclosed, body3)
+	}
+}
+
+func TestCoreTestPlanTemplateIncludedAcrossPresets(t *testing.T) {
+	for _, preset := range []string{"ai-overlay", "web-e2e"} {
+		bundle, err := LoadBundle(preset)
+		if err != nil {
+			t.Fatalf("LoadBundle(%s): %v", preset, err)
+		}
+		found := false
+		for _, f := range bundle.Files {
+			if f.Path == "docs/test-plans/TEMPLATE.md" {
+				found = true
+				if f.Managed {
+					t.Errorf("%s: expected docs/test-plans/TEMPLATE.md to be unmanaged (managed: false)", preset)
+				}
+				if !strings.Contains(string(f.Content), "CP-01") {
+					t.Errorf("%s: unexpected TEMPLATE.md content", preset)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: missing core docs/test-plans/TEMPLATE.md", preset)
+		}
+	}
+}
+
+func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
+	var checked int
+	for _, preset := range AvailablePresets() {
+		bundle, err := LoadBundle(preset)
+		if err != nil {
+			t.Fatalf("LoadBundle(%s): %v", preset, err)
+		}
+		hasPkg := false
+		hasScriptsDir := false
+		for _, f := range bundle.Files {
+			if strings.HasPrefix(f.Path, "scripts/") {
+				hasScriptsDir = true
+			}
+			if f.Path != "package.json" {
+				continue
+			}
+			hasPkg = true
+			checked++
+			var pkg struct {
+				Scripts         map[string]string `json:"scripts"`
+				Dependencies    map[string]string `json:"dependencies"`
+				DevDependencies map[string]string `json:"devDependencies"`
+			}
+			if err := json.Unmarshal(f.Content, &pkg); err != nil {
+				t.Fatalf("%s/package.json invalid JSON: %v", preset, err)
+			}
+			for _, script := range []string{"deps:check", "deps:update", "deps:update:major"} {
+				if !strings.Contains(pkg.Scripts[script], "npm-check-updates") {
+					t.Errorf("%s/package.json missing %q script using npm-check-updates (got %q)", preset, script, pkg.Scripts[script])
+				}
+			}
+			for _, dep := range []string{"@clack/prompts", "@faker-js/faker", "dotenv"} {
+				if pkg.Dependencies[dep] == "" && pkg.DevDependencies[dep] == "" {
+					t.Errorf("%s/package.json missing dependency %q", preset, dep)
+				}
+			}
+		}
+		if hasPkg && !hasScriptsDir {
+			t.Errorf("%s: JS/TS preset must include a root scripts/ folder", preset)
+		}
+	}
+	if checked != 7 {
+		t.Fatalf("expected 7 JS/TS presets with package.json, got %d", checked)
 	}
 }
