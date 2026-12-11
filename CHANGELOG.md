@@ -6,6 +6,14 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-11
+
+### Security
+- **Overlay symlink escape fixed (`assets/overlay.go`):** overlays were read through `os.DirFS`, which follows symbolic links, so an overlay entry such as `files/leak.txt -> ~/.ssh/id_rsa` had the target's content copied into the bundle and written into the repository by `qakit init`/`qakit sync` — a hostile or compromised team overlay (cloned from Git, which restores symlinks by default on Linux and macOS) could exfiltrate local secrets into a commit. Overlay reads now go through a confined `fs.FS` that lstats every path component and rejects anything that is not a regular file or directory, including symlinked `skills/`, `agents/`, `files/` and `managed/` entries, nested symlinked directories, symlinked `SKILL.md`/agent files, and FIFOs, sockets or devices. A rejected overlay aborts before any file is written.
+
+### Added
+- **Regression tests (`assets/overlay_test.go`, `internal/engine/overlay_test.go`):** cover symlinked files, directories and top-level overlay subdirectories in all four overlay trees, the non-regular mode rejection, and an end-to-end `Init` case asserting the rejected overlay leaves the target repository untouched.
+
 ## [0.9.0] — 2026-12-11
 
 ### Added

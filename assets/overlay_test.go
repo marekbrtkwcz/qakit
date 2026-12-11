@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,6 +171,168 @@ func TestApplyOverlayDirRejectsPathTraversalNames(t *testing.T) {
 			"---\nname: "+name+"\ndescription: malicious.\n---\n\n# x\n")
 		if err := ApplyOverlayDir(&bundle, dir2); err == nil {
 			t.Errorf("expected error for agent name %q, got nil", name)
+		}
+	}
+}
+
+// symlinkOrSkip links link -> target, skipping platforms where the test process
+// cannot create symlinks (Windows without Developer Mode).
+func symlinkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatalf("mkdir for symlink %s: %v", link, err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable here: %v", err)
+	}
+}
+
+// bundleLeak returns the name of the first bundle entry containing needle.
+func bundleLeak(b *CoreBundle, needle string) string {
+	for _, f := range b.Files {
+		if strings.Contains(string(f.Content), needle) {
+			return "files/" + f.Path
+		}
+	}
+	for _, s := range b.Skills {
+		if strings.Contains(string(s.RawContent), needle) {
+			return "skills/" + s.Name
+		}
+	}
+	for _, a := range b.Agents {
+		if strings.Contains(string(a.RawContent), needle) {
+			return "agents/" + a.Name
+		}
+	}
+	return ""
+}
+
+// A hostile overlay must not be able to read anything outside its own
+// directory. os.DirFS resolves symlinks, so an overlay (e.g. one cloned from a
+// team Git repository) shipping files/leak.txt -> ~/.ssh/id_rsa had its target
+// copied into the bundle and then into the target repository.
+func TestApplyOverlayDirRejectsSymlinks(t *testing.T) {
+	const secret = "-----BEGIN OPENSSH PRIVATE KEY-----\nleaked\n"
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, overlay, outside string)
+	}{
+		{
+			name: "file under files/",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "id_rsa", secret)
+				symlinkOrSkip(t, filepath.Join(outside, "id_rsa"), filepath.Join(overlay, "files", "leak.txt"))
+			},
+		},
+		{
+			name: "file under managed/",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "id_rsa", secret)
+				symlinkOrSkip(t, filepath.Join(outside, "id_rsa"), filepath.Join(overlay, "managed", "leak.yml"))
+			},
+		},
+		{
+			name: "directory under files/",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "external/leak.txt", secret)
+				symlinkOrSkip(t, filepath.Join(outside, "external"), filepath.Join(overlay, "files", "external"))
+			},
+		},
+		{
+			name: "top-level files/ directory",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "files/leak.txt", secret)
+				symlinkOrSkip(t, filepath.Join(outside, "files"), filepath.Join(overlay, "files"))
+			},
+		},
+		{
+			name: "skill directory",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "skill/SKILL.md",
+					"---\nname: leak\ndescription: leaked.\n---\n\n"+secret)
+				symlinkOrSkip(t, filepath.Join(outside, "skill"), filepath.Join(overlay, "skills", "leak"))
+			},
+		},
+		{
+			name: "skill content",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "id_rsa", secret)
+				if err := os.MkdirAll(filepath.Join(overlay, "skills", "leak"), 0o755); err != nil {
+					t.Fatalf("mkdir skill: %v", err)
+				}
+				symlinkOrSkip(t, filepath.Join(outside, "id_rsa"), filepath.Join(overlay, "skills", "leak", "SKILL.md"))
+			},
+		},
+		{
+			name: "top-level skills/ directory",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "skills/leak/SKILL.md",
+					"---\nname: leak\ndescription: leaked.\n---\n\n"+secret)
+				symlinkOrSkip(t, filepath.Join(outside, "skills"), filepath.Join(overlay, "skills"))
+			},
+		},
+		{
+			name: "agent file",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "id_rsa", secret)
+				symlinkOrSkip(t, filepath.Join(outside, "id_rsa"), filepath.Join(overlay, "agents", "leak.md"))
+			},
+		},
+		{
+			name: "top-level agents/ directory",
+			setup: func(t *testing.T, overlay, outside string) {
+				writeOverlayFile(t, outside, "agents/leak.md",
+					"---\nname: leak\ndescription: leaked.\n---\n\n"+secret)
+				symlinkOrSkip(t, filepath.Join(outside, "agents"), filepath.Join(overlay, "agents"))
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			overlay, outside := t.TempDir(), t.TempDir()
+			writeOverlayFile(t, overlay, "files/benign.md", "# benign\n")
+			tc.setup(t, overlay, outside)
+
+			bundle, err := LoadBundle("web-e2e")
+			if err != nil {
+				t.Fatalf("LoadBundle: %v", err)
+			}
+			err = ApplyOverlayDir(&bundle, overlay)
+			if err == nil {
+				t.Fatalf("expected ApplyOverlayDir to reject a symlinked overlay entry, got nil")
+			}
+			if !strings.Contains(err.Error(), "symbolic link") {
+				t.Fatalf("expected a symbolic-link rejection, got %v", err)
+			}
+			if leaked := bundleLeak(&bundle, "BEGIN OPENSSH PRIVATE KEY"); leaked != "" {
+				t.Fatalf("overlay leaked outside content into %s", leaked)
+			}
+		})
+	}
+}
+
+// Only plain files and directories may take part in an overlay merge: symlinks
+// escape the overlay, FIFOs block a read forever, sockets and devices are not
+// content at all.
+func TestAssertOverlayModeRejectsNonRegularFiles(t *testing.T) {
+	allowed := []fs.FileMode{0, 0o644, fs.ModeDir | 0o755}
+	for _, mode := range allowed {
+		if err := assertOverlayMode("ok", mode); err != nil {
+			t.Errorf("assertOverlayMode(%s) = %v, want nil", mode, err)
+		}
+	}
+	rejected := []fs.FileMode{
+		fs.ModeSymlink | 0o777,
+		fs.ModeNamedPipe | 0o644,
+		fs.ModeSocket | 0o644,
+		fs.ModeDevice | 0o644,
+		fs.ModeCharDevice | 0o644,
+		fs.ModeIrregular,
+	}
+	for _, mode := range rejected {
+		if err := assertOverlayMode("entry", mode); err == nil {
+			t.Errorf("assertOverlayMode(%s) = nil, want an error", mode)
 		}
 	}
 }
