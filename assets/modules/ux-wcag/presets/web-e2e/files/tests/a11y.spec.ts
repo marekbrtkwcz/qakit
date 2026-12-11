@@ -81,14 +81,23 @@ for (const route of ROUTES) {
             continue;
           }
 
-          // WCAG 2.5.8 spacing exception: 24px-diameter circle centered on target does not intersect another target.
+          // WCAG 2.5.8 spacing exception: 24px-diameter circle centered on target intersects
+          // neither another target's box nor another undersized target's 24px circle.
           const cx = item.rect.left + item.rect.width / 2;
           const cy = item.rect.top + item.rect.height / 2;
           const tooClose = visible.some((other, j) => {
             if (i === j) return false;
             const nearestX = Math.max(other.rect.left, Math.min(cx, other.rect.right));
             const nearestY = Math.max(other.rect.top, Math.min(cy, other.rect.bottom));
-            return Math.hypot(cx - nearestX, cy - nearestY) < RADIUS;
+            if (Math.hypot(cx - nearestX, cy - nearestY) < RADIUS) {
+              return true;
+            }
+            if (other.rect.width < MIN_PX || other.rect.height < MIN_PX) {
+              const ocx = other.rect.left + other.rect.width / 2;
+              const ocy = other.rect.top + other.rect.height / 2;
+              return Math.hypot(cx - ocx, cy - ocy) < MIN_PX;
+            }
+            return false;
           });
 
           if (tooClose) {
@@ -112,14 +121,19 @@ for (const route of ROUTES) {
       expect(overflow, "Horizontal scroll detected at 320px viewport").toBeLessThanOrEqual(1);
     });
 
-    test("maintains accessibility in forced-colors high-contrast mode", async ({ page }) => {
-      await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-      await page.goto(route);
+    test("maintains accessibility in forced-colors and increased-contrast modes", async ({ page }) => {
+      for (const media of [
+        { forcedColors: "active" as const, reducedMotion: "reduce" as const },
+        { contrast: "more" as const, reducedMotion: "reduce" as const },
+      ]) {
+        await page.emulateMedia(media);
+        await page.goto(route);
 
-      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-      const blocking = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        const blocking = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
 
-      expect(blocking.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+        expect(blocking.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+      }
     });
   });
 }
