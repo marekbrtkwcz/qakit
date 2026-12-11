@@ -85,8 +85,8 @@ func TestCIWorkflowCoversProbesAndPhase5Presets(t *testing.T) {
 		"EVAL_PROVIDER=openai",
 		"EVAL_API_BASE_URL",
 		"eval-report.json",
-		// qa-tooling CLI must have a runnable bin entry point.
-		"src/bin.ts",
+		// qa-tooling CLI must ship a runnable compiled bin entry point.
+		"dist/bin.js",
 		// Kill-switch regression payloads: env assignments before npm must
 		// not smuggle a heavy run past the allowlist.
 		"K6_VUS=500 npm run smoke",

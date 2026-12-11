@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "bin": {
-    "{{projectName}}": "src/bin.ts"
+    "{{projectName}}": "dist/bin.js"
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

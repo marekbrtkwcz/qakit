@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/cli"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
@@ -36,6 +37,9 @@ func TestVerifyPrintHelperProcess(t *testing.T) {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "cli helper gate failure")
 		os.Exit(7)
+	case "sleep":
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
 	default:
 		os.Exit(3)
 	}

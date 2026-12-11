@@ -28,13 +28,14 @@ to semantic versioning.
 - `qa-tooling` scaffold: `src/bin.ts` and `src/cli.ts` use `.ts` import specifiers (Node's type stripping cannot resolve `./cli.js`), `tsconfig.json` enables `allowImportingTsExtensions`, and `tests/bin.test.ts` feeds stdin through `spawn` instead of the unsupported `execFile({ input })` option — `node src/bin.ts` and the test file are runnable again.
 - `llm-evals` scaffold: the live runner moved to `src/graders/live.ts` (biome `noExportsInTest`) and accepts `Pick<EvalCase, "id" | "input">`, so the `EVAL_LIVE` tests typecheck and lint clean.
 
-## [0.6.1] — Regression & fuzz tests for the v0.6.0 fixes, kill-switch hardening
-
-### Added
 - **Fuzz tests (Go `testing.F`):** `FuzzSafeJoin` (manifest path traversal on write/delete), `FuzzValidateOverlayRef` + `FuzzSplitOverlayRef` (git option injection like `--upload-pack`), `FuzzValidOverlayName` + `FuzzOverlaySkillName` (overlay frontmatter path traversal), `FuzzBlockHeavyK6Command` + `FuzzBlockHeavyK6RawJSON` (k6 kill-switch command parser: exit-code protocol and allowlist oracle).
 - **Regression tests:** doctor report badge via `Satisfied()` (`internal/cli/doctor_test.go`), CI workflow meta-test (security-probe env wiring, Phase 5 preset steps, `EVAL_LIVE` guard, qa-tooling `bin`, kill-switch payloads), api-only `tests/error-contract.api.test.ts` (RFC 7807 via `getRaw`, `redirect: "manual"`), go-api `TestSecurityRedirectNotFollowed` (httptest), web-e2e redirect probe (`maxRedirects: 0` + CI fixture `/redirect-outside`), llm-evals live-runner tests (`EVAL_TARGET_URL` required and used), qa-tooling `tests/bin.test.ts` (`src/bin.ts` entry point).
+- **qa-tooling scaffold builds to JS:** `package.json` `bin` now points at `dist/bin.js` (Node cannot execute TypeScript from `node_modules`), `tsconfig.build.json` compiles `src/` to `dist/` with `rewriteRelativeImportExtensions`, `npm run build` runs via the `prepare` hook, `files: ["dist"]` ships the build, and the preset CI plus `ci.yml` smoke-test the compiled bin.
+- **`qakit verify` honours Ctrl-C/SIGTERM:** the CLI passes a `signal.NotifyContext` as `VerifyOptions.Context`, so cancelling kills the running gate's process tree and exits `130` with a `cancelled` result instead of a stale verdict.
+- **perf-k6 kill switch moved in-script (authoritative):** `k6/profiles.ts` gains `assertAgentLoadLimits` — k6 exposes `--vus` as `K6_VUS`, so `k6 run --vus 500 x.ts`, `npm run smoke -- --vus 500`, `yarn smoke --vus 500` and `$env:K6_VUS=500; npm run smoke` are all refused inside the k6 process without `QAKIT_HEAVY_OK=1`; `checkout.ts` calls it and the new `npm test` gate (`tests/profiles.test.ts`, node:test) covers it.
 
 ### Fixed
+- `block-heavy-k6.sh` is now a head-based helper instead of a token scanner: only segments headed by a k6 executor (k6/npm/yarn/pnpm or a wrapper) are inspected, so `cd k6`, `git add k6`, `grep -rn k6 docs` and `git commit -m "fix k6 thresholds"` no longer false-positive, while `npm run --silent smoke -- --vus 500`, `yarn smoke --vus 500`, `$env:K6_VUS=500; npm run smoke` and `export PROFILE=load && npm run smoke` are blocked (the real limit is enforced in the k6 script itself).
 - `block-heavy-k6.sh`: leading env assignments before `npm run smoke` (`K6_VUS=500 npm run smoke`, `PROFILE=load npm run smoke`) no longer bypass the smoke-only allowlist; container image references like `grafana/k6` no longer false-positive the kill switch.
 
 ## [0.6.0] — Phase 5 domain presets: vitest, pact, llm-evals, and qa-tooling

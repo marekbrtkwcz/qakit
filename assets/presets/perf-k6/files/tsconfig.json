@@ -7,7 +7,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "types": ["k6"]
+    "types": ["k6", "node"]
   },
-  "include": ["k6/**/*.ts"]
+  "include": ["k6/**/*.ts", "tests/**/*.ts"]
 }
