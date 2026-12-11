@@ -105,8 +105,8 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "%sqakit init [%s] preset=%s%s adapters=%s dir=%s\n",
 				headerPrefix(icon, plain), mode, res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
 			if res.Detected && res.Detection != nil {
-				fmt.Fprintf(out, "%sdetected %s from %s — override with --preset or --no-detect\n",
-					headerPrefix("🔍", plain), res.Preset, strings.Join(res.Detection.Signals, ", "))
+				fmt.Fprintf(out, "%sdetected %s from %s — suggested only, not installed; re-run with --preset %s to install it (--no-detect silences this)\n",
+					headerPrefix("🔍", plain), res.Detection.Preset, strings.Join(res.Detection.Signals, ", "), res.Detection.Preset)
 			}
 			fmt.Fprintln(out)
 
@@ -126,7 +126,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&preset, "preset", "", fmt.Sprintf("Preset to install (%s); omit to keep the preset from an existing .qakit.json, or to use the preset detected from the stack on a fresh repository (default %s)", strings.Join(assets.AvailablePresets(), ", "), "ai-overlay"))
+	cmd.Flags().StringVar(&preset, "preset", "", fmt.Sprintf("Preset to install (%s); omit to keep the preset from an existing .qakit.json, or the %s default on a fresh repository (stack detection only suggests, pass --preset to install it)", strings.Join(assets.AvailablePresets(), ", "), "ai-overlay"))
 	cmd.Flags().StringVar(&overlay, "overlay", "", "Optional team overlay directory or Git URL (pass 'none' to clear an existing overlay)")
 	cmd.Flags().StringVar(&adaptersCSV, "adapters", "", fmt.Sprintf("Comma-separated AI client adapters (%s, all); omit to keep adapters from an existing .qakit.json (default all)", strings.Join(adapter.Available(), ", ")))
 	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
@@ -134,7 +134,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&goModule, "go-module", "", "Optional Go module path for go-api scaffolds (defaults to example.com/<dir-name>)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview planned file changes without writing to disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
-	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Ignore stack detection (package.json, go.mod, playwright.config) and keep the ai-overlay default")
+	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, playwright.config); keep the ai-overlay default silently")
 
 	return cmd
 }

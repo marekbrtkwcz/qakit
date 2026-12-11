@@ -41,6 +41,7 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = defaultOverlayGitTimeout
@@ -67,7 +68,7 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	if !isGitOverlaySource(overlay) {
 		// A local overlay has no upstream commit: re-apply its current content.
 		res.Local = true
-		syncRes, err := Sync(SyncOptions{
+		syncRes, err := syncLocked(SyncOptions{
 			Dir:             opts.Dir,
 			QakitVersion:    opts.QakitVersion,
 			OverlayApprover: opts.OverlayApprover,
@@ -106,7 +107,7 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	}
 	pruneOverlayCache(overlay, commit)
 
-	syncRes, err := Sync(SyncOptions{
+	syncRes, err := syncLocked(SyncOptions{
 		Dir:             opts.Dir,
 		QakitVersion:    opts.QakitVersion,
 		OverlayApprover: opts.OverlayApprover,

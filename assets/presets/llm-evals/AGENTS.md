@@ -23,7 +23,7 @@
 - `EVAL_PROVIDER` selects the adapter: `openai`, `anthropic` or `target` (defaults to `target` when only `EVAL_TARGET_URL` is set).
 - `EVAL_MODEL` is required for `openai`/`anthropic` (pin the model id). `EVAL_API_KEY`, or the vendor variable (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `ANTHROPIC_API_KEY`).
 - `EVAL_API_BASE_URL` overrides the endpoint (`https://api.openai.com/v1`, `https://api.anthropic.com/v1`), which is how you point at Ollama, vLLM, Azure or a gateway.
-- `EVAL_TIMEOUT_MS` (default 30000), `EVAL_MAX_RETRIES` (default 2, only 429/5xx/408/425 are retried), `EVAL_TEMPERATURE` (default 0), `EVAL_MAX_TOKENS` (default 512), `EVAL_SYSTEM_PROMPT`.
+- `EVAL_TIMEOUT_MS` (default 30000), `EVAL_MAX_RETRIES` (default 2, only 429/5xx/408/425 are retried), `EVAL_TEMPERATURE` (unset by default — Anthropic 400s on an explicit temperature; sent only when set), `EVAL_MAX_TOKENS` (default 4096, counts thinking tokens on Anthropic), `EVAL_SYSTEM_PROMPT`.
 - Thresholds: `EVAL_MIN_PASS_RATE` (default 0.9), `EVAL_MIN_MEAN_SCORE` (default 0.8), `EVAL_MAX_P95_LATENCY_MS` (default 0 = disabled).
 - Report: `EVAL_REPORT_PATH` (default `eval-report.json`), `EVAL_REPORT_MARKDOWN_PATH` (default `eval-report.md`). Both are gitignored.
 - Keep keys in `.env` (gitignored) or CI secrets. The report never contains a credential.

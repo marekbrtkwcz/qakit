@@ -20,7 +20,8 @@ export interface AnthropicConfig {
   /** Base URL without the /messages suffix, e.g. https://api.anthropic.com/v1. */
   baseUrl: string;
   apiKey: string;
-  temperature: number;
+  /** Sent only when set: current Claude models reject an explicit temperature (400). */
+  temperature?: number;
   maxTokens: number;
   timeoutMs: number;
   maxRetries: number;
@@ -60,7 +61,9 @@ export function createAnthropicProvider(config: AnthropicConfig): Provider {
         body: {
           model: config.model,
           max_tokens: config.maxTokens,
-          temperature: config.temperature,
+          // Omitted unless explicitly configured — temperature: 0 is a 400 on
+          // current Claude models (Opus/Sonnet/Haiku).
+          ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
           ...(system === "" ? {} : { system }),
           messages: conversation,
         },

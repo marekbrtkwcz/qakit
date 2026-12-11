@@ -39,6 +39,7 @@ func Add(opts AddOptions) (AddResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 
 	requested := make([]string, 0, len(opts.Modules))
 	for _, raw := range opts.Modules {

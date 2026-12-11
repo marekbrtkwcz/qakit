@@ -17,7 +17,9 @@ const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_RETRIES = 2;
-const DEFAULT_MAX_TOKENS = 512;
+// Anthropic counts thinking tokens against max_tokens, so the default must
+// leave headroom above the visible answer; EVAL_MAX_TOKENS overrides it.
+const DEFAULT_MAX_TOKENS = 4096;
 
 /**
  * Builds the provider named by EVAL_PROVIDER from environment variables. Nothing
@@ -32,7 +34,11 @@ export function resolveProvider(options: ResolveProviderOptions = {}): Provider 
     maxRetries: numberEnv(env, "EVAL_MAX_RETRIES", { fallback: DEFAULT_MAX_RETRIES, min: 0, integer: true }),
     retryDelayMs: options.retryDelayMs,
   };
-  const temperature = numberEnv(env, "EVAL_TEMPERATURE", { fallback: 0, min: 0, max: 2 });
+  // Temperature is opt-in: Anthropic rejects an explicit temperature: 0 with
+  // HTTP 400 on current Claude models, so it is only sent when EVAL_TEMPERATURE
+  // is set. OpenAI-compatible endpoints keep the historical default of 0.
+  const temperatureRaw = envValue(env, "EVAL_TEMPERATURE");
+  const temperature = temperatureRaw === "" ? undefined : numberEnv(env, "EVAL_TEMPERATURE", { fallback: 0, min: 0, max: 2 });
 
   switch (kind) {
     case "target": {
@@ -53,7 +59,7 @@ export function resolveProvider(options: ResolveProviderOptions = {}): Provider 
         model: requiredEnv(env, "EVAL_MODEL", "for EVAL_PROVIDER=openai (pin the model id)"),
         apiKey,
         baseUrl: firstEnvValue(env, "EVAL_API_BASE_URL") ?? DEFAULT_OPENAI_BASE_URL,
-        temperature,
+        temperature: temperature ?? 0,
         ...http,
       });
     }

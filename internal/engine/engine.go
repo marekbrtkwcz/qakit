@@ -64,8 +64,9 @@ type InitResult struct {
 	Conflicts int          `json:"conflicts"`
 	Warnings  []string     `json:"warnings,omitempty"`
 	Files     []FileResult `json:"files"`
-	// Detected is true when Preset came from stack detection rather than from
-	// --preset, an existing .qakit.json, or the ai-overlay default.
+	// Detected is true when stack detection found a preset suggestion. The
+	// suggestion is reported but NOT installed: Preset stays the inherited or
+	// default one unless --preset named the detected preset explicitly.
 	Detected  bool            `json:"detected,omitempty"`
 	Detection *StackDetection `json:"detection,omitempty"`
 }
@@ -78,6 +79,7 @@ func Init(opts InitOptions) (InitResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 
 	prev, err := loadOptionalManifest(opts.Dir)
 	if err != nil {
@@ -88,8 +90,11 @@ func Init(opts InitOptions) (InitResult, error) {
 
 	// Unspecified preset/adapters inherit from an existing manifest so re-init
 	// never silently switches a repository to a different preset or adapter set.
-	// On a fresh repository the preset can be detected from the stack instead of
-	// defaulting to ai-overlay.
+	// On a fresh repository stack detection only SUGGESTS a preset (reported via
+	// Detection): it is never installed implicitly, because a detected preset's
+	// starter files (e.g. internal/api/handler.go for a bare go.mod, or
+	// src/pricing.ts for vitest) can break `qakit verify` in a repository that
+	// did not ask for them. Installing a detected preset requires --preset.
 	preset := opts.Preset
 	var detection *StackDetection
 	if preset == "" {
@@ -99,10 +104,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		case opts.DetectPreset:
 			det := DetectStack(opts.Dir)
 			detection = &det
-			preset = det.Preset
-			if preset == "" {
-				preset = "ai-overlay"
-			}
+			preset = "ai-overlay"
 		default:
 			preset = "ai-overlay"
 		}

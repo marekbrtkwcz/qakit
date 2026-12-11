@@ -34,7 +34,13 @@ func Sync(opts SyncOptions) (SyncResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
+	return syncLocked(opts)
+}
 
+// syncLocked is Sync without the per-directory mutex, for callers that already
+// hold it (OverlayUpdate) — a plain sync.Mutex is not re-entrant.
+func syncLocked(opts SyncOptions) (SyncResult, error) {
 	prev, err := manifest.Load(opts.Dir)
 	if err != nil {
 		return SyncResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)

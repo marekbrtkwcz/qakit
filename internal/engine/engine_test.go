@@ -131,8 +131,10 @@ func TestInitNeverOverwritesLocalAgentsMDEvenWithForce(t *testing.T) {
 	}
 }
 
-// A fresh repository gets the preset its stack files point at, and the result
-// reports both the choice and the evidence.
+// A fresh repository does NOT get the detected preset installed — detection
+// only suggests: the result reports the suggestion and evidence, but the
+// ai-overlay default is installed and no starter files land. Installing the
+// detected preset requires an explicit Preset.
 func TestInitDetectsPresetFromStack(t *testing.T) {
 	dir := t.TempDir()
 	writeStackFile(t, dir, "package.json", `{"devDependencies":{"vitest":"^3.1.0"}}`)
@@ -141,18 +143,30 @@ func TestInitDetectsPresetFromStack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Init failed: %v", err)
 	}
-	if res.Preset != "vitest" || !res.Detected || res.Detection == nil || res.Detection.Preset != "vitest" {
-		t.Fatalf("expected a detected vitest preset, got %+v (detection %+v)", res, res.Detection)
+	if res.Preset != "ai-overlay" || !res.Detected || res.Detection == nil || res.Detection.Preset != "vitest" {
+		t.Fatalf("expected an ai-overlay install with a vitest suggestion, got %+v (detection %+v)", res, res.Detection)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "vitest.config.ts")); err != nil {
-		t.Fatalf("expected the vitest starter files to be written: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, "vitest.config.ts")); !os.IsNotExist(err) {
+		t.Fatalf("detected preset must not install starter files, vitest.config.ts exists (stat err %v)", err)
 	}
 	m, err := manifest.Load(dir)
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
-	if m.Preset != "vitest" {
-		t.Fatalf("expected the manifest to record vitest, got %q", m.Preset)
+	if m.Preset != "ai-overlay" {
+		t.Fatalf("expected the manifest to record ai-overlay, got %q", m.Preset)
+	}
+
+	// Explicitly asking for the detected preset installs it.
+	res, err = engine.Init(engine.InitOptions{Dir: dir, Preset: "vitest", Adapters: []string{"agy"}, QakitVersion: "0.6.2", DetectPreset: true})
+	if err != nil {
+		t.Fatalf("Init with explicit preset failed: %v", err)
+	}
+	if res.Preset != "vitest" || res.Detected {
+		t.Fatalf("expected an explicit vitest install (not 'detected'), got %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "vitest.config.ts")); err != nil {
+		t.Fatalf("expected the vitest starter files to be written: %v", err)
 	}
 }
 

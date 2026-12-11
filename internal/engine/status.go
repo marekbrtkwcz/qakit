@@ -73,6 +73,7 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 
 	prev, err := manifest.Load(opts.Dir)
 	if err != nil {

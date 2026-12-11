@@ -37,6 +37,7 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	defer lockDir(opts.Dir)()
 
 	prev, err := manifest.Load(opts.Dir)
 	if err != nil {
