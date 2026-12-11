@@ -44,7 +44,12 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 		return DiffResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinnedOverlayCommit(opts.Dir, &prev))
+	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
+	if perr != nil {
+		return DiffResult{}, perr
+	}
+
+	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinned)
 	if err != nil {
 		return DiffResult{}, err
 	}

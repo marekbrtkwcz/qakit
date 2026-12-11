@@ -63,6 +63,11 @@ func Add(opts AddOptions) (AddResult, error) {
 
 	combined := append(append([]string{}, prev.Modules...), requested...)
 
+	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
+	if perr != nil {
+		return AddResult{}, perr
+	}
+
 	out, err := reconcile(reconcileInput{
 		Dir:          opts.Dir,
 		Preset:       prev.Preset,
@@ -75,7 +80,7 @@ func Add(opts AddOptions) (AddResult, error) {
 		Prev:         &prev,
 
 		OverlayApprover: opts.OverlayApprover,
-		OverlayCommit:   pinnedOverlayCommit(opts.Dir, &prev),
+		OverlayCommit:   pinned,
 	})
 	if err != nil {
 		return AddResult{}, err

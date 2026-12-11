@@ -15,7 +15,7 @@
 - **Green twice in a row:** Run `k6 run -e PROFILE=smoke k6/scenarios/checkout.ts` twice consecutively with zero threshold breaches.
 
 ## 3. Environment & Auth Notes
-- **HARD SAFETY RULE:** AI agents may ONLY run `PROFILE=smoke`. Never run `load`, `stress`, `spike`, or `soak` from an agent session or against production. Enforced in-script: `checkout.ts` `setup()` calls `assertAgentLoadLimits(exec.test.options, __ENV)`, which reads the FINAL resolved options (so `--vus 3`, `--stage 2s:3`, `K6_STAGES=...` are all caught, not just `K6_VUS`) and caps the peak at 1 VU; `selectProfile` refuses heavy profiles — all without `QAKIT_HEAVY_OK=1` in your own environment. The `block-heavy-k6.sh` hook is only a best-effort helper.
+- **HARD SAFETY RULE:** AI agents may ONLY run `PROFILE=smoke`. Never run `load`, `stress`, `spike`, or `soak` from an agent session or against production. Enforced in-script: EVERY scenario file must call `assertAgentLoadLimits(exec.test.options, __ENV)` at the top of its `setup()` (see `k6/scenarios/checkout.ts`). It reads the FINAL resolved options — k6 nests load in `options.scenarios` (`vus`/`startVUs`/`maxVUs`/`preAllocatedVUs`/`stages[].target`), not top-level fields — and also caps duration (≤5m) and iterations (≤1000), so `--vus 3`, `--stage 2s:3`, `K6_STAGES=2s:3` and `--vus 1 --duration 10h` are all rejected without `QAKIT_HEAVY_OK=1` in your own environment. `selectProfile` refuses heavy profiles. The `block-heavy-k6.sh` hook is only a best-effort helper on top — it cannot cover every scenario file, which is why each script must call the guard itself.
 - Never log raw Authorization headers, tokens, or credentials in k6 console output.
 
 ## 4. Architecture Conventions

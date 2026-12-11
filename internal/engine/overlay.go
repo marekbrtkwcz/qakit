@@ -130,17 +130,26 @@ func pruneOverlayCache(source, keepCommit string) {
 // The manifest value is validated too: it must never reach `git fetch` as an
 // option (a hand-edited .qakit.json with overlay_commit "--upload-pack=..."
 // would otherwise execute a command), so an invalid value yields no pin.
-func pinnedOverlayCommit(dir string, prev *manifest.Manifest) string {
-	if lf, err := lockfile.Load(dir); err == nil && lf.Overlay != nil {
+func pinnedOverlayCommit(dir string, prev *manifest.Manifest) (string, error) {
+	lf, err := lockfile.Load(dir)
+	if err != nil {
+		// A lockfile that exists but is broken must not be silently skipped:
+		// otherwise the pin stops working without a trace and the latest
+		// overlay version is used instead. The error tells the user how to
+		// repair it, because a broken lockfile would otherwise also block
+		// `overlay update` and `init --overlay none`.
+		return "", fmt.Errorf("load %s: %w (broken lockfile blocks every overlay operation; remove %s to reset the pin, then re-run 'qakit overlay update')", lockfile.FileName, err, lockfile.FileName)
+	}
+	if lf.Overlay != nil {
 		pinned := lf.Commit()
 		if pinned != "" && (prev == nil || prev.Overlay == "" || lf.Overlay.Source == prev.Overlay) {
-			return pinned
+			return pinned, nil
 		}
 	}
 	if prev != nil && lockfile.ValidCommit(prev.OverlayCommit) {
-		return prev.OverlayCommit
+		return prev.OverlayCommit, nil
 	}
-	return ""
+	return "", nil
 }
 
 // WriteOverlayLock records the overlay pin in .qakit.overlay.lock, preserving

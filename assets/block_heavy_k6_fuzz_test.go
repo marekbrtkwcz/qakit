@@ -32,7 +32,8 @@ var k6HeavyPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bnpm\s+exec\b[^;|&]*\bk6\b`),
 	regexp.MustCompile(`(?i)\b(?:bash|sh|dash|zsh)\s+-[A-Za-z]*c\s+["'` + "`" + `][^"'` + "`" + `]*\bk6\b`),
 	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run(?:-script)?\s+smoke\s+\S`),             // extra args after smoke
-	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run\s+(?:--\S+\s+)+smoke\b`),               // npm flags before the script name
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+run\s+(?:--\S+\s+)+smoke\b`),               // npm long flags before the script name
+	regexp.MustCompile(`(?i)\bnpm(?:\.cmd)?\s+(?:-\w+\s+)+run\s+smoke\s+\S`),             // npm short flags before run (npm -s run smoke -- --vus 500)
 	regexp.MustCompile(`(?i)\b(?:yarn|pnpm)\s+(?:run\s+)?smoke\s+\S`),                    // yarn/pnpm smoke with extra args
 	regexp.MustCompile(`(?i)\$env:\s*(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`),   // PowerShell env assignment
 	regexp.MustCompile(`(?i)\bexport\s+(?:K6_[A-Za-z0-9_]*|PROFILE|QAKIT_HEAVY_OK)\s*=`), // exported run-tuning variable
@@ -276,6 +277,7 @@ func TestBlockHeavyK6HookReportedCases(t *testing.T) {
 		"timeout 60 k6 run --vus 500 x.ts",
 		"pnpm k6 run --vus 500 x.ts",
 		"npm exec k6 run --vus 500 x.ts",
+		"npm -s run smoke -- --vus 500",
 		"if true; then k6 run --vus 500 x.ts; fi",
 	}
 	allowed := []string{

@@ -59,10 +59,15 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 		return OverlayUpdateResult{}, fmt.Errorf("overlay source %q was not approved; refusing to fetch it", overlay)
 	}
 
+	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
+	if perr != nil {
+		return OverlayUpdateResult{}, perr
+	}
+
 	res := OverlayUpdateResult{
 		Dir:            opts.Dir,
 		Source:         overlay,
-		PreviousCommit: pinnedOverlayCommit(opts.Dir, &prev),
+		PreviousCommit: pinned,
 	}
 
 	if !isGitOverlaySource(overlay) {

@@ -29,6 +29,21 @@ jobs:
         run: npm run typecheck
       - name: Unit tests (in-script kill switch)
         run: npm test
+      # A REAL k6 run with --vus 3 must fail in setup() via the in-script kill
+      # switch — unit tests alone cannot prove the resolved options are read.
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
+      - name: Kill switch must reject --vus 3 (real k6 run)
+        run: |
+          set +e
+          OUT="$(k6 run --vus 3 -e PROFILE=smoke k6/scenarios/checkout.ts 2>&1)"
+          RC=$?
+          set -e
+          if [ "$RC" -eq 0 ]; then
+            echo "kill switch failed: 'k6 run --vus 3' succeeded"
+            exit 1
+          fi
+          echo "$OUT" | grep -q "KILL SWITCH" || { echo "run failed without the kill-switch message:"; echo "$OUT"; exit 1; }
+          echo "kill switch rejected --vus 3 as expected (exit $RC)"
       # Configure BASE_URL in repository variables (or start your SUT above) to run k6 smoke gates in CI.
       # Smoke profile only; heavier profiles must be triggered deliberately by humans.
       - name: Warn if BASE_URL is not configured
