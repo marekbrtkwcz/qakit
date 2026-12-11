@@ -21,7 +21,9 @@ Generates `.claude/settings.json` (only when the file does not exist yet; merge 
 - `qa-gates.sh` (Stop): runs the active preset's gates (typecheck + tests for
   Node presets, `go vet` + `go test -count=1` for `go-api`) and blocks Claude
   from finishing when they fail. Set `QAKIT_HOOK_GATES=0` to disable temporarily.
-  When Claude Code reports `stop_hook_active`, the hook allows the stop instead
+  For `ai-overlay`, the hook runs custom `verify.gates` and blocks (exit 2) when
+  `qakit` is not on `PATH`: configured gates that cannot run must never read as
+  green. When Claude Code reports `stop_hook_active`, the hook allows the stop instead
   of blocking in a loop (at most one block per response). When the working tree
   is unchanged since the last green run, gates are skipped so the full suite is
   not re-run after every response. The skip signature hashes HEAD, `git diff

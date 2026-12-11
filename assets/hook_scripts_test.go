@@ -1,0 +1,230 @@
+package assets
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// hookScript returns the embedded content of a managed hook script from the
+// bundle with the given modules attached, so the tests always exercise the
+// shipped asset rather than a copy.
+func hookScript(t *testing.T, modules []string, scriptPath string) string {
+	t.Helper()
+	bundle, err := LoadBundle("ai-overlay", modules...)
+	if err != nil {
+		t.Fatalf("LoadBundle: %v", err)
+	}
+	f, ok := fileByPath(&bundle, scriptPath)
+	if !ok {
+		t.Fatalf("bundle has no %s (modules %v)", scriptPath, modules)
+	}
+	return string(f.Content)
+}
+
+func bashPath(t *testing.T) string {
+	t.Helper()
+	p, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skipf("bash not available on this machine: %v", err)
+	}
+	return p
+}
+
+// pathWithoutQakit strips every PATH entry that provides a qakit binary, so
+// `command -v qakit` fails deterministically whatever the developer has
+// installed.
+func pathWithoutQakit(t *testing.T) string {
+	t.Helper()
+	var kept []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if strings.TrimSpace(dir) == "" {
+			continue
+		}
+		found := false
+		for _, name := range []string{"qakit", "qakit.exe"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				found = true
+				break
+			}
+		}
+		if !found {
+			kept = append(kept, dir)
+		}
+	}
+	return strings.Join(kept, string(os.PathListSeparator))
+}
+
+// hookEnv builds the hook environment: the caller's PATH and QAKIT_* variables
+// are dropped and replaced by the test ones.
+func hookEnv(path string, extra ...string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(name, "PATH") || strings.HasPrefix(strings.ToUpper(name), "QAKIT_") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "PATH="+path)
+	return append(env, extra...)
+}
+
+// fakeQakit writes a qakit stand-in that records its arguments and exits with
+// code, so a test can prove the gate is actually invoked.
+func fakeQakit(t *testing.T, code int) (dir, logPath string) {
+	t.Helper()
+	dir = t.TempDir()
+	logPath = filepath.Join(dir, "calls.log")
+	body := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"" + filepath.ToSlash(logPath) + "\"\nexit " + strconv.Itoa(code) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "qakit"), []byte(body), 0o755); err != nil {
+		t.Fatalf("write fake qakit: %v", err)
+	}
+	return dir, logPath
+}
+
+// runHook executes a hook script inside dir and returns its exit code and
+// combined output. A hook that cannot start fails the test.
+func runHook(t *testing.T, scriptPath, body, dir string, env []string, stdin string) (int, string) {
+	t.Helper()
+	bash := bashPath(t)
+	p := filepath.Join(dir, filepath.FromSlash(scriptPath))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatalf("mkdir for %s: %v", scriptPath, err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+		t.Fatalf("write %s: %v", scriptPath, err)
+	}
+
+	cmd := exec.Command(bash, filepath.ToSlash(p))
+	cmd.Dir = dir
+	cmd.Env = env
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("run %s: %v\n%s", scriptPath, err, out)
+		}
+		code = exitErr.ExitCode()
+	}
+	return code, string(out)
+}
+
+const hookManifest = `{
+  "schemaVersion": 1,
+  "qakitVersion": "0.9.1",
+  "preset": "ai-overlay",
+  "adapters": ["agy"],
+  "verify": { "gates": [ { "name": "unit", "command": ["true"] } ] },
+  "files": {}
+}
+`
+
+// A hook must never turn a missing qakit binary into a green result: that is
+// the exact failure the gates exist to prevent, so it blocks with install
+// instructions and keeps an explicit bypass for humans.
+func TestGitHooksBlockWhenQakitIsMissing(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skipf("git not available: %v", err)
+	}
+	cases := []struct {
+		script  string
+		modules []string
+		bypass  string
+	}{
+		{script: ".githooks/pre-commit", modules: []string{"git-hooks"}, bypass: "QAKIT_GIT_HOOKS=0"},
+		{script: ".githooks/pre-push", modules: []string{"git-hooks"}, bypass: "QAKIT_GIT_HOOKS=0"},
+		{script: ".claude/hooks/qa-gates.sh", modules: []string{"hooks"}, bypass: "QAKIT_HOOK_GATES=0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.script, func(t *testing.T) {
+			body := hookScript(t, tc.modules, tc.script)
+
+			// 1. Binary missing -> blocked, message names PATH and the install hint.
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), []byte(hookManifest), 0o644); err != nil {
+				t.Fatalf("seed manifest: %v", err)
+			}
+			code, out := runHook(t, tc.script, body, dir, hookEnv(pathWithoutQakit(t)), "")
+			if code == 0 {
+				t.Fatalf("hook exited 0 without qakit on PATH (gates silently skipped):\n%s", out)
+			}
+			for _, want := range []string{"not on PATH", "go install github.com/marekbrtkwcz/qakit", tc.bypass} {
+				if !strings.Contains(out, want) {
+					t.Errorf("hook output is missing %q:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, "skipping") {
+				t.Errorf("hook still reports skipping:\n%s", out)
+			}
+
+			// 2. The documented human override still passes.
+			code, out = runHook(t, tc.script, body, dir, hookEnv(pathWithoutQakit(t), tc.bypass), "")
+			if code != 0 {
+				t.Fatalf("expected exit 0 with %s, got %d:\n%s", tc.bypass, code, out)
+			}
+
+			// 3. Without a manifest there is nothing to enforce.
+			empty := t.TempDir()
+			code, out = runHook(t, tc.script, body, empty, hookEnv(pathWithoutQakit(t)), "")
+			if code != 0 {
+				t.Fatalf("expected exit 0 without .qakit.json, got %d:\n%s", code, out)
+			}
+		})
+	}
+}
+
+// With the binary present the hooks must actually run the gates and honor
+// their exit status, so the fail-closed check above cannot mask a hook that
+// blocks unconditionally.
+func TestGitHooksRunGatesWhenQakitIsPresent(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skipf("git not available: %v", err)
+	}
+	for _, tc := range []struct {
+		name    string
+		script  string
+		modules []string
+		code    int
+		want    string
+	}{
+		{name: "pre-push green", script: ".githooks/pre-push", modules: []string{"git-hooks"}, code: 0, want: "running quality gates"},
+		{name: "pre-push red", script: ".githooks/pre-push", modules: []string{"git-hooks"}, code: 1},
+		{name: "stop hook green", script: ".claude/hooks/qa-gates.sh", modules: []string{"hooks"}, code: 0, want: "gates passed"},
+		{name: "stop hook red", script: ".claude/hooks/qa-gates.sh", modules: []string{"hooks"}, code: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := hookScript(t, tc.modules, tc.script)
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), []byte(hookManifest), 0o644); err != nil {
+				t.Fatalf("seed manifest: %v", err)
+			}
+			fakeDir, calls := fakeQakit(t, tc.code)
+			path := fakeDir + string(os.PathListSeparator) + pathWithoutQakit(t)
+
+			code, out := runHook(t, tc.script, body, dir, hookEnv(path), "")
+			if tc.want != "" && !strings.Contains(out, tc.want) {
+				t.Fatalf("expected %q in hook output, got:\n%s", tc.want, out)
+			}
+			if tc.code == 0 && code != 0 {
+				t.Fatalf("expected a green gate, got exit %d:\n%s", code, out)
+			}
+			if tc.code != 0 && code == 0 {
+				t.Fatalf("expected a failing gate to fail the hook, got exit 0:\n%s", out)
+			}
+			raw, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatalf("hook never invoked qakit: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(raw), "verify") {
+				t.Fatalf("expected the hook to run `qakit verify`, called: %s", raw)
+			}
+		})
+	}
+}

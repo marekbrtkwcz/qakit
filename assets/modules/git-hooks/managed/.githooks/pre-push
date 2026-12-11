@@ -14,9 +14,16 @@ if [ ! -f ".qakit.json" ]; then
   exit 0
 fi
 
+# A missing qakit binary is a broken install, never a green push: blocking here
+# is the whole point of the hook, so it must not silently pass.
 if ! command -v qakit >/dev/null 2>&1; then
-  echo "qakit pre-push: 'qakit' binary not found in PATH — skipping verify gate." >&2
-  exit 0
+  {
+    echo "qakit pre-push BLOCKED: 'qakit' is not on PATH, so the quality gates did not run."
+    echo "  install: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest"
+    echo "           brew/scoop/winget manifests: https://github.com/marekbrtkwcz/qakit#-installation"
+    echo "  deliberate bypass: QAKIT_GIT_HOOKS=0 git push ..."
+  } >&2
+  exit 1
 fi
 
 echo "qakit pre-push: running quality gates (green twice)..." >&2

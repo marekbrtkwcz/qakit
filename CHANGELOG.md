@@ -13,6 +13,11 @@ to semantic versioning.
 
 ### Added
 - **Regression tests (`assets/overlay_test.go`, `internal/engine/overlay_test.go`):** cover symlinked files, directories and top-level overlay subdirectories in all four overlay trees, the non-regular mode rejection, and an end-to-end `Init` case asserting the rejected overlay leaves the target repository untouched.
+- **`qakit doctor` checks the `qakit` binary itself (`internal/doctor/`):** a new `qakit` runtime entry, promoted to required inside any managed repository (`.qakit.json` present) and reported as `[MISSING]` with install manifests instead of `[OPTIONAL]`. It stays optional outside a managed repo, so a bare `qakit doctor` never fails.
+
+### Fixed
+- **Hooks no longer skip the gates when `qakit` is missing (`assets/modules/`):** `.githooks/pre-commit` skipped the drift check, `.githooks/pre-push` and the `ai-overlay` Claude `Stop` hook (`qa-gates.sh`) printed a "not found in PATH, skipping" note and exited `0`, so a repository with hooks installed but without `qakit` on `PATH` enforced nothing while looking green. All three now fail closed with install instructions (`go install …`, Homebrew/Scoop/Winget manifests) and keep their existing human overrides — `QAKIT_GIT_HOOKS=0` for the Git hooks, `QAKIT_HOOK_GATES=0` for the Stop hook.
+- **Hook regression tests (`assets/hook_scripts_test.go`):** run the embedded scripts under `bash` and assert that a missing binary blocks, that the documented override still passes, that a repo without `.qakit.json` stays a no-op, and that a present binary actually invokes `qakit verify` and propagates its exit code.
 
 ## [0.9.0] — 2026-12-11
 

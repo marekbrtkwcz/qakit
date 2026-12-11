@@ -17,8 +17,19 @@ if printf '%s\n' "$ADDED" | grep -Eq '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|gith
   exit 1
 fi
 
-# 2. Check qakit manifest drift when qakit is installed on PATH.
-if [ -f ".qakit.json" ] && command -v qakit >/dev/null 2>&1; then
+# 2. Enforce manifest drift checking. A missing qakit binary is a broken
+# install, never a green check: skipping it silently would ship unenforced
+# gates.
+if [ -f ".qakit.json" ]; then
+  if ! command -v qakit >/dev/null 2>&1; then
+    {
+      echo "qakit pre-commit BLOCKED: 'qakit' is not on PATH, so manifest drift was not checked."
+      echo "  install: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest"
+      echo "           brew/scoop/winget manifests: https://github.com/marekbrtkwcz/qakit#-installation"
+      echo "  deliberate bypass: QAKIT_GIT_HOOKS=0 git commit ..."
+    } >&2
+    exit 1
+  fi
   qakit status --plain >/dev/null || {
     echo "qakit pre-commit FAILED: manifest drift detected (run 'qakit status' or 'qakit sync')." >&2
     exit 1

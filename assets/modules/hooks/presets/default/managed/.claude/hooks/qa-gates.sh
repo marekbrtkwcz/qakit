@@ -19,8 +19,15 @@ if [ ! -f ".qakit.json" ] || ! grep -q '"verify"' ".qakit.json"; then
   exit 0
 fi
 if ! command -v qakit >/dev/null 2>&1; then
-  echo "qakit gates: qakit binary not in PATH — skipping custom verify.gates" >&2
-  exit 0
+  # A missing qakit binary must block, not pass: verify.gates are configured,
+  # yet nothing can run them.
+  {
+    echo "qakit gates BLOCKED: 'qakit' is not on PATH, so the configured verify.gates did not run."
+    echo "  install: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest"
+    echo "           brew/scoop/winget manifests: https://github.com/marekbrtkwcz/qakit#-installation"
+    echo "  deliberate bypass: QAKIT_HOOK_GATES=0"
+  } >&2
+  exit 2
 fi
 STATE_DIR=".claude/hooks"
 STATE="$STATE_DIR/.qa-gates-state"

@@ -83,6 +83,20 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			Name:     "qakit",
+			Binary:   "qakit",
+			Category: "runtime",
+			Optional: true,
+			// Optional outside a managed repository; requiredToolsForManifest
+			// promotes it (see below) because the git hooks and the Claude Stop
+			// hook shell out to this binary and block when it is missing.
+			InstallHint: map[string]string{
+				"windows": "scoop install https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.json (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+				"darwin":  "brew install --formula https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.rb (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+				"linux":   "brew install --formula https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.rb (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+			},
+		},
+		{
 			Name:     "go",
 			Binary:   "go",
 			Category: "runtime",
@@ -252,7 +266,11 @@ func runForDirWithProbes(names []string, dir, goos string, lookup LookupFunc, p 
 }
 
 func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]string) {
-	req := map[string]bool{"git": true}
+	// qakit itself is required in any managed repository: the git hooks
+	// (.githooks/) and the Claude Stop hook shell out to it and block when it
+	// is missing, so a checkout without the binary on PATH must read as a
+	// missing required tool instead of [OPTIONAL].
+	req := map[string]bool{"git": true, "qakit": true}
 	var minOverrides map[string]string
 	switch strings.ToLower(strings.TrimSpace(m.Preset)) {
 	case "go-api":
