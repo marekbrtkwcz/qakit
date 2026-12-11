@@ -6,6 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-11
+
+### Fixed
+- **Cosign v3 bundle signing in `.github/workflows/release.yml`:** updated `cosign sign-blob` (required by `sigstore/cosign-installer@v4.1.4` / Cosign v3) to emit `--bundle checksums.txt.sigstore.json` and uploaded `dist/checksums.txt.sigstore.json` instead of deprecated `--output-signature` / `--output-certificate` files.
+- **Workflow `if:` parsing in `.github/workflows/release.yml`:** removed `secrets.*` from step-level `if:` expressions for the optional Homebrew tap and Scoop bucket sync steps (checking token presence inside `run:` instead), guarded by a regression test in `internal/packaging/packaging_test.go`.
+
 ## [0.8.0] — 2026-12-11
 
 ### Added
