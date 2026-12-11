@@ -221,8 +221,16 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Faza 5: `v0.5.x+` — Kolejne stosy domenowe ✅ *(zrealizowane)*
+### Faza 5: `v0.6.0` — Kolejne stosy domenowe ✅ *(zrealizowane)*
 * [x] **Nowe kartridże domenowe:** `go-api` (v0.4), `vitest`, `pact` (Consumer-Driven Contract Testing), `llm-evals` (deterministyczna + rubricowa ewaluacja promptów/agentów/RAG), `qa-tooling` (szablon wewnętrznych narzędzi QA).
 * [x] **Adapter `copilot`:** generowanie plików pod GitHub Copilot (`.github/copilot-instructions.md`, `.github/agents/*.agent.md`, współdzielone `.agents/skills/`).
 * [x] **Zewnętrzny overlay firmowy:** ładowanie dodatkowych skilli/ról/plików z lokalnego katalogu lub prywatnego repo Git zespołu (`--overlay <path-or-git>`).
-* [x] **Lockfile overlaya (`.qakit.overlay.lock`):** przypięcie zdalnego overlaya do SHA commita, cache klonów kluczowany po `(source, commit)` (offline `status` i hooki pre-commit), pruning nieaktualnych klonów i jawna komenda `qakit overlay update` — jedyne miejsce, które przesuwa pin.
+
+---
+
+### Wydanie `v0.7.0` — MCP `2026-07-28`, realny `llm-evals`, lockfile overlaya i ergonomia `verify` ✅ *(zrealizowane)*
+* [x] **MCP `2026-07-28`:** bezstanowy protokół (`server/discover`, `resultType`, `ttlMs`/`cacheScope`, `_meta`), współbieżna obsługa żądań, streaming `notifications/progress` oraz anulowanie (`notifications/cancelled` zabijające drzewo procesów bramki).
+* [x] **Realny harness `llm-evals`:** adaptery OpenAI-compatible, Anthropic i custom HTTP, jawne progi jakości (`EVAL_MIN_PASS_RATE`, `EVAL_MIN_MEAN_SCORE`, `EVAL_MAX_P95_LATENCY_MS`), raporty `eval-report.json` / `eval-report.md` i `npm run eval:live` testowany w CI.
+* [x] **Lockfile overlaya (`.qakit.overlay.lock`):** przypięcie zdalnego overlaya do SHA commita, offline cache po `(source, commit)`, pruning starych klonów, zgoda sieciowa (`--yes` w CI, brak sieciowego klonowania w MCP) oraz `qakit overlay update`.
+* [x] **Ergonomia `qakit verify` i `qakit init`:** strumieniowe logi na `stderr`, `--fail-fast`, `--gate <name>`, raporty `--junit` i `--sarif`, obsługa Ctrl-C (kod `130`), sugestia presetu przy `init` (suggest-only) oraz per-directory mutex w silniku.
+* [x] **Autorytatywny kill switch w `perf-k6`:** egzekwowany w skrypcie k6 przez `assertAgentLoadLimits(exec.test.options, __ENV)` (VU, stage'e, łączny czas, iteracje) + testy fuzz (`testing.F`) i matryca CI `preset-matrix` dla wszystkich 9 presetów.
