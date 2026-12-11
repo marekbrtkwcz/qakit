@@ -1,4 +1,4 @@
-package engine
+package verify
 
 import (
 	"encoding/json"
@@ -78,7 +78,7 @@ type junitFailure struct {
 // WriteJUnit renders a verify run as JUnit XML: one <testsuite> per round and
 // one <testcase> per gate run, so CI dashboards keep the "green twice"
 // structure visible and a timeout/exit code shows up as a test failure.
-func WriteJUnit(w io.Writer, res VerifyResult) error {
+func WriteJUnit(w io.Writer, res Result) error {
 	roundDuration := make(map[int]int64, res.Rounds)
 	for _, run := range res.Gates {
 		roundDuration[run.Round] += run.DurationMs
@@ -211,7 +211,7 @@ type sarifText struct {
 // WriteSARIF renders the failing gate runs as SARIF 2.1.0 results, one rule per
 // configured gate, so `qakit verify --sarif` uploads straight to code scanning.
 // A green run produces zero results, which is the correct "no findings" state.
-func WriteSARIF(w io.Writer, res VerifyResult, toolVersion string) error {
+func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 	rules := make([]sarifRule, 0, len(res.ConfiguredGates))
 	seen := make(map[string]bool, len(res.ConfiguredGates))
 	for _, run := range res.Gates {

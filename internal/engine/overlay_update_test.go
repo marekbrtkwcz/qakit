@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marekbrtkwcz/qakit/internal/engine/overlay"
 	"github.com/marekbrtkwcz/qakit/internal/lockfile"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
@@ -209,7 +210,7 @@ func TestOverlayUpdateMovesPinAndResyncs(t *testing.T) {
 
 func countOverlayCacheDirs(t *testing.T) int {
 	t.Helper()
-	entries, err := os.ReadDir(overlayCacheRoot())
+	entries, err := os.ReadDir(overlay.CacheRoot())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0
