@@ -10,7 +10,7 @@
     "verify:provider": "vitest run --config vitest.provider.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.4.12",
+    "@biomejs/biome": "^2.6.10",
     "@pact-foundation/pact": "^13.2.0",
     "@types/node": "^22.10.0",
     "typescript": "^5.8.0",

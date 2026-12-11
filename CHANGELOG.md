@@ -6,6 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **Preset Biome configs migrated to 2.6.10:** `biome migrate --write` bumped the `$schema` (and `rules.recommended` → `rules.preset`) in all seven preset `biome.json` files, and `@biomejs/biome` in their `package.json` went from `^2.4.12` to `^2.6.10`, so a fresh install no longer lints against a mismatched schema.
+
+### Added
+- **perf-k6: kill switch enforced per scenario:** `tests/scenarios-killswitch.test.ts` fails if any file in `k6/scenarios/` does not call `assertAgentLoadLimits(exec.test.options, __ENV)` in `setup()` — the shell hook stays a helper, the in-script limit is mandatory for every new scenario.
+
 ## [0.7.0] — 2026-12-11
 
 > Includes the batch previously labeled `[0.6.1]` below — that version was never tagged or released, so its entries ship here.
