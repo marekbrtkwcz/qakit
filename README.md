@@ -26,8 +26,8 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `llm-evals`, `python-pytest`, `web-e2e` | `qa-security-reg` skill and security regression baseline (BOLA/BFLA/Mass Assignment, CORS, JWT, SSRF, Rate Limiting, LLM guardrails, secret scan) with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
-| `hooks` | All presets | Claude Code (`.claude/settings.json`), GitHub Copilot (`.github/hooks/qakit.json`), and Antigravity (`.agents/hooks.json`) hooks enforcing QA gates deterministically: PreToolUse/`preToolUse` guards blocking heavy k6 profiles (`block-heavy-k6.sh`) and edits to existing QA/linter/hook configs (`protect-qa-config.sh`), plus a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates`). Both PreToolUse guards are guardrails against accidental agent actions, not a security boundary against shell redirection or wrapper scripts; individual hooks can be opted out by humans via `QAKIT_DISABLED_HOOKS`. |
-| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them). |
+| `hooks` | All presets | Claude Code (`.claude/settings.json`), GitHub Copilot (`.github/hooks/qakit.json`), and Antigravity (`.agents/hooks.json`) hooks enforcing QA gates deterministically: PreToolUse/`preToolUse` guards blocking heavy k6 profiles (`block-heavy-k6.sh`) and edits to existing QA/linter/hook configs (`protect-qa-config.sh`), plus a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates`, which blocks when `qakit` is not on PATH). Both PreToolUse guards are guardrails against accidental agent actions, not a security boundary against shell redirection or wrapper scripts; individual hooks can be opted out by humans via `QAKIT_DISABLED_HOOKS`. |
+| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them); a missing `qakit` binary blocks the commit/push with install instructions instead of skipping the gates. |
 | `test-data` | All presets | `qa-test-data` skill (stateless builders, deterministic uniqueness, container/DB cleanup) plus zero-shared-state factory starters for `go-api`, `python-pytest`, `vitest`, and `web-e2e`. |
 
 ## 🔌 Supported AI Client Adapters
@@ -62,10 +62,10 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 
 ```bash
 
-# Check local environment (runtimes + AI CLIs + optional MCP stdio check; --dir auto-promotes preset requirements)
+# Check local environment (runtimes + AI CLIs + MCP stdio check; a managed repo treats a missing `qakit` on PATH as an error)
 qakit doctor
 qakit doctor --dir ./path/to/repo
-qakit doctor --check git,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,mcp
+qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,mcp
 
 # Browse available presets, modules, and adapters
 qakit list

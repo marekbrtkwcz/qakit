@@ -6,6 +6,13 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`qakit doctor` checks the `qakit` binary itself (`internal/doctor/`):** a new `qakit` runtime entry, promoted to required when the `git-hooks` or `hooks` module is attached (those hooks call `qakit` from `PATH`) and reported as `[MISSING]` with install instructions instead of `[OPTIONAL]`. It stays optional otherwise, so `qakit doctor` / `qakit check` keep passing in repositories and CI jobs that run a local build not on `PATH`.
+
+### Fixed
+- **Hooks no longer skip the gates when `qakit` is missing (`assets/modules/`):** `.githooks/pre-commit` skipped the drift check, `.githooks/pre-push` and the `ai-overlay` Claude `Stop` hook (`qa-gates.sh`) printed a "not found in PATH, skipping" note and exited `0`, so a repository with hooks installed but without `qakit` on `PATH` enforced nothing while looking green. All three now fail closed with install instructions (`go install …`, Homebrew/Scoop/Winget manifests) and keep their existing human overrides — `QAKIT_GIT_HOOKS=0` for the Git hooks, `QAKIT_HOOK_GATES=0` for the Stop hook.
+- **Hook regression tests (`assets/hook_scripts_test.go`):** run the embedded scripts under `bash` and assert that a missing binary blocks, that the documented override still passes, that a repo without `.qakit.json` stays a no-op, and that a present binary actually invokes `qakit verify` and propagates its exit code.
+
 ## [1.4.0] — 2026-12-13
 
 ### Added

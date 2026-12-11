@@ -264,3 +264,109 @@ func TestRunForDirIgnoresPythonLockfileForOtherPresets(t *testing.T) {
 		t.Fatalf("uv must stay optional outside python-pytest")
 	}
 }
+
+// Regression: the hooks (.githooks/pre-commit, .githooks/pre-push, and the
+// Claude Stop hook) shell out to `qakit` and now block when it is missing, so a
+// managed repository must report the binary as a required tool. Rendering it as
+// [OPTIONAL] understated the failure: the gates looked installed but could
+// never run.
+func TestRunForDirRequiresQakitBinary(t *testing.T) {
+	lookupMissing := func(string) (string, error) { return "", errors.New("not found") }
+
+	managed := t.TempDir()
+	if err := manifest.Save(managed, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.9.1",
+		Preset:        "ai-overlay",
+		Modules:       []string{"git-hooks", "hooks"},
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+
+	results, m, err := doctor.RunForDir([]string{"qakit"}, managed, "linux", lookupMissing)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+	if m == nil {
+		t.Fatalf("expected the manifest to be loaded from %s", managed)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected exactly one result, got %+v", results)
+	}
+	got := results[0]
+	if got.Tool.Name != "qakit" || got.Tool.Binary != "qakit" {
+		t.Fatalf("expected the qakit binary check, got %+v", got.Tool)
+	}
+	if got.Tool.Optional {
+		t.Errorf("missing qakit must be required (not optional) inside a managed repository")
+	}
+	if got.Satisfied() {
+		t.Errorf("missing qakit must not be Satisfied, got %+v", got)
+	}
+	if !strings.Contains(got.InstallHint, "qakit") {
+		t.Errorf("expected an actionable install hint, got %q", got.InstallHint)
+	}
+
+	// Without git-hooks or hooks nothing calls qakit from PATH, so a managed
+	// repository without them keeps the binary optional (CI and `./qakit check`
+	// run a local build that is not on PATH).
+	bare := t.TempDir()
+	if err := manifest.Save(bare, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.9.1",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	bareResults, _, err := doctor.RunForDir(nil, bare, "linux", lookupMissing)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+	found := false
+	for _, r := range bareResults {
+		if r.Tool.Name == "qakit" {
+			found = true
+			if !r.Tool.Optional {
+				t.Errorf("expected qakit to stay optional without git-hooks or hooks attached")
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected a qakit check in the default catalog: %+v", bareResults)
+	}
+
+	// Each hook module on its own is enough to require the binary.
+	for _, mod := range []string{"git-hooks", "hooks"} {
+		one := t.TempDir()
+		if err := manifest.Save(one, manifest.Manifest{
+			SchemaVersion: manifest.SchemaVersion,
+			Preset:        "ai-overlay",
+			Modules:       []string{mod},
+			Adapters:      []string{"agy"},
+			Files:         map[string]manifest.FileEntry{},
+		}); err != nil {
+			t.Fatalf("save manifest: %v", err)
+		}
+		res, _, err := doctor.RunForDir([]string{"qakit"}, one, "linux", lookupMissing)
+		if err != nil {
+			t.Fatalf("RunForDir(%s) failed: %v", mod, err)
+		}
+		if res[0].Tool.Optional {
+			t.Errorf("expected qakit to be required with module %s", mod)
+		}
+	}
+
+	// Outside a managed repository nothing depends on the hooks, so the binary
+	// stays optional instead of failing a bare `qakit doctor`.
+	outside, _, err := doctor.RunForDir([]string{"qakit"}, t.TempDir(), "linux", lookupMissing)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+	if !outside[0].Tool.Optional {
+		t.Errorf("expected qakit to stay optional outside a managed repository")
+	}
+}

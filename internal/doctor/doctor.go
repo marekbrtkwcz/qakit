@@ -81,6 +81,20 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			Name:     "qakit",
+			Binary:   "qakit",
+			Category: "runtime",
+			Optional: true,
+			// Optional outside a managed repository; requiredToolsForManifest
+			// promotes it (see below) because the git hooks and the Claude Stop
+			// hook shell out to this binary and block when it is missing.
+			InstallHint: map[string]string{
+				"windows": "scoop install https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.json (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+				"darwin":  "brew install --formula https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.rb (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+				"linux":   "brew install --formula https://github.com/marekbrtkwcz/qakit/releases/latest/download/qakit.rb (or: go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest)",
+			},
+		},
+		{
 			Name:     "go",
 			Binary:   "go",
 			Category: "runtime",
@@ -303,8 +317,16 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 		req[t] = true
 	}
 	for _, mod := range m.Modules {
-		if strings.ToLower(strings.TrimSpace(mod)) == "mcp-config" {
+		switch strings.ToLower(strings.TrimSpace(mod)) {
+		case "mcp-config":
 			req["mcp"] = true
+		case "git-hooks", "hooks":
+			// The git hooks (.githooks/) and the Claude Stop hook shell out to
+			// qakit and block when it is missing, so a checkout without the
+			// binary on PATH must read as a missing required tool instead of
+			// [OPTIONAL]. Without these modules nothing calls qakit from PATH
+			// (CI installs its own copy), so it stays optional there.
+			req["qakit"] = true
 		}
 	}
 	return req, minOverrides
