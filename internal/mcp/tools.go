@@ -11,6 +11,13 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
 
+// denyRemoteFetch is the MCP-wide overlay approver: an MCP tool call must
+// never download a new remote source. A warm cache at the lockfile-pinned
+// commit still resolves offline (the approver is only consulted on a cache
+// miss), so read-only MCP calls keep working in CI; anything that would
+// clone is refused — a human runs `qakit init/overlay update` in a terminal.
+func denyRemoteFetch(string) bool { return false }
+
 type callToolParams struct {
 	Name string `json:"name"`
 	// _meta is parsed by the session (protocol version, capabilities, progress
@@ -79,7 +86,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Status(engine.StatusOptions{Dir: args.Dir, QakitVersion: s.version})
+		res, err := engine.Status(engine.StatusOptions{Dir: args.Dir, QakitVersion: s.version, OverlayApprover: denyRemoteFetch})
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -92,7 +99,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Diff(engine.DiffOptions{Dir: args.Dir})
+		res, err := engine.Diff(engine.DiffOptions{Dir: args.Dir, OverlayApprover: denyRemoteFetch})
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -121,16 +128,17 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		// Empty preset/adapters inherit from an existing .qakit.json (or default
 		// to ai-overlay/all for a fresh repository) inside engine.Init.
 		res, err := engine.Init(engine.InitOptions{
-			Dir:          args.Dir,
-			Preset:       args.Preset,
-			Overlay:      args.Overlay,
-			Modules:      args.Modules,
-			Adapters:     args.Adapters,
-			DryRun:       args.DryRun,
-			Force:        args.Force,
-			GoModule:     args.GoModule,
-			QakitVersion: s.version,
-			DetectPreset: detect,
+			Dir:             args.Dir,
+			Preset:          args.Preset,
+			Overlay:         args.Overlay,
+			Modules:         args.Modules,
+			Adapters:        args.Adapters,
+			DryRun:          args.DryRun,
+			Force:           args.Force,
+			GoModule:        args.GoModule,
+			QakitVersion:    s.version,
+			DetectPreset:    detect,
+			OverlayApprover: denyRemoteFetch,
 		})
 		if err != nil {
 			return toolError(err), nil
@@ -171,10 +179,11 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			return CallToolResult{}, err
 		}
 		res, err := engine.Sync(engine.SyncOptions{
-			Dir:          args.Dir,
-			DryRun:       args.DryRun,
-			Force:        args.Force,
-			QakitVersion: s.version,
+			Dir:             args.Dir,
+			DryRun:          args.DryRun,
+			Force:           args.Force,
+			QakitVersion:    s.version,
+			OverlayApprover: denyRemoteFetch,
 		})
 		if err != nil {
 			return toolError(err), nil
@@ -192,11 +201,12 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			return CallToolResult{}, err
 		}
 		res, err := engine.Add(engine.AddOptions{
-			Dir:          args.Dir,
-			Modules:      args.Modules,
-			DryRun:       args.DryRun,
-			Force:        args.Force,
-			QakitVersion: s.version,
+			Dir:             args.Dir,
+			Modules:         args.Modules,
+			DryRun:          args.DryRun,
+			Force:           args.Force,
+			QakitVersion:    s.version,
+			OverlayApprover: denyRemoteFetch,
 		})
 		if err != nil {
 			return toolError(err), nil
@@ -214,11 +224,12 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			return CallToolResult{}, err
 		}
 		res, err := engine.Remove(engine.RemoveOptions{
-			Dir:          args.Dir,
-			Modules:      args.Modules,
-			DryRun:       args.DryRun,
-			Force:        args.Force,
-			QakitVersion: s.version,
+			Dir:             args.Dir,
+			Modules:         args.Modules,
+			DryRun:          args.DryRun,
+			Force:           args.Force,
+			QakitVersion:    s.version,
+			OverlayApprover: denyRemoteFetch,
 		})
 		if err != nil {
 			return toolError(err), nil

@@ -102,11 +102,11 @@ func (s *Server) listTools() []Tool {
 					"preset": map[string]any{
 						"type":        "string",
 						"enum":        presets,
-						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json, or to use the detected stack preset on a fresh repository (default ai-overlay).", strings.Join(presets, ", ")),
+						"description": fmt.Sprintf("Preset name (%s). Omit to keep the preset from an existing .qakit.json, or the ai-overlay default on a fresh repository; stack detection only SUGGESTS a preset (pass it here to install it).", strings.Join(presets, ", ")),
 					},
 					"detect": map[string]any{
 						"type":        "boolean",
-						"description": "Detect the preset from playwright.config, go.mod, or package.json when preset is omitted (default true; set false to keep ai-overlay).",
+						"description": "Suggest a preset from playwright.config, go.mod, or package.json when preset is omitted (default true; the suggestion is reported, not installed — set false to silence it).",
 					},
 					"overlay": map[string]any{
 						"type":        "string",

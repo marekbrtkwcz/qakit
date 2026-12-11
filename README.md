@@ -94,7 +94,7 @@ qakit mcp
 
 ## 🧭 Stack Detection (`qakit init`)
 
-Without `--preset`, `qakit init` reads the repository and proposes a preset. The evidence is printed (`detected go-api from go.mod — override with --preset or --no-detect`), the TUI preselects the same option, and nothing is guessed silently:
+Without `--preset`, `qakit init` reads the repository and only SUGGESTS a preset — the ai-overlay default is installed and the evidence is printed (`detected go-api from go.mod — suggested only, not installed; re-run with --preset go-api to install it`). The TUI preselects the same option for confirmation, and nothing is guessed silently:
 
 | Repository evidence | Proposed preset |
 | --- | --- |
@@ -109,7 +109,7 @@ Without `--preset`, `qakit init` reads the repository and proposes a preset. The
 | `package.json`: `node --test` script or `zod` | `api-only` |
 | nothing recognized | `ai-overlay` (default) |
 
-Precedence: Playwright config → `go.mod` → `package.json` tooling (pact > k6 > evals > Playwright dep > CLI bin > vitest > `node --test`). An existing `.qakit.json` always wins over detection (re-init keeps the recorded preset) and `--preset` wins over both; `--no-detect` restores the plain `ai-overlay` default. `--json` exposes the choice as `detected: true` plus a `detection` object with the signals and notes it used.
+Precedence: Playwright config → `go.mod` → `package.json` tooling (pact > k6 > evals > Playwright dep > CLI bin > vitest > `node --test`). Detection never installs anything by itself: an existing `.qakit.json` is kept on re-init, `--preset` installs explicitly, and `--no-detect` silences the suggestion (plain `ai-overlay` default). `--json` exposes the suggestion as `detected: true` plus a `detection` object with the signals and notes it used.
 
 ## 🤖 MCP Server (`qakit mcp`)
 

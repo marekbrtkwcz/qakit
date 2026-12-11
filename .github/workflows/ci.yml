@@ -384,6 +384,13 @@ jobs:
           node -e "const p=require('$TMPDIR/package.json'); if (!p.bin || !Object.values(p.bin).includes('dist/bin.js')) { console.error('package.json bin missing dist/bin.js'); process.exit(1) }"
           echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/dist/bin.js" | grep -q "total=1 passed=1"
           echo '[{"name":"smoke","status":"passed","durationMs":7}]' | node "$TMPDIR/dist/bin.js" --json | grep -q '"ok":true'
+          # The published tarball must be self-contained: pack it, install into an
+          # EMPTY project (no local src/, no devDependencies), and run the bin
+          # from node_modules/.bin — runtime deps (zod) must come from dependencies.
+          (cd "$TMPDIR" && npm pack --silent >/dev/null && ls *.tgz)
+          EMPTY="$(mktemp -d)"
+          (cd "$EMPTY" && npm init -y >/dev/null && npm install --no-audit --no-fund "$TMPDIR"/*.tgz >/dev/null 2>&1)
+          echo '[{"name":"smoke","status":"passed","durationMs":7}]' | "$EMPTY/node_modules/.bin/"* | grep -q "total=1 passed=1"
 
       - name: Verify go-api + security-reg + ci-pipeline
         run: |

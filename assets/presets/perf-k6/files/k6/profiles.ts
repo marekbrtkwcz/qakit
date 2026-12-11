@@ -55,29 +55,45 @@ export function selectProfile(name = "smoke"): Options {
 }
 
 // Hard VU ceiling for agent runs. The hook (block-heavy-k6.sh) is only a
-// best-effort helper; THIS is the authoritative kill switch, because k6
-// exposes every CLI flag as a K6_* env var: `--vus 500`, `npm run smoke --
-// --vus 500`, `yarn smoke --vus 500` and `$env:K6_VUS=500; npm run smoke`
-// all end up here as K6_VUS.
+// best-effort helper; THIS is the authoritative kill switch. CLI flags do NOT
+// reliably surface as K6_* env vars (--vus 3 / --stage 2s:3 do not), so the
+// guard reads the FINAL resolved options via exec.test.options in setup().
 export const AGENT_MAX_VUS = 1;
 
+/** Minimal shape of k6's resolved options the guard needs (k6/execution). */
+export interface ResolvedRunOptions {
+  vus?: number;
+  stages?: { duration?: string; target?: number }[];
+}
+
+// effectiveMaxVus computes the peak VU count of a resolved k6 options object:
+// the highest stage target when stages are set, otherwise the vus value.
+export function effectiveMaxVus(options: ResolvedRunOptions): number {
+  let max = options.vus ?? 1;
+  for (const stage of options.stages ?? []) {
+    if (typeof stage.target === "number" && stage.target > max) {
+      max = stage.target;
+    }
+  }
+  return max;
+}
+
 // assertAgentLoadLimits throws unless the run stays within the smoke-only
-// agent limit. Pure function of the env map so it is unit-testable without
-// a k6 runtime. Humans and scheduled CI opt in explicitly with
-// QAKIT_HEAVY_OK=1 (set in their own environment, never inline).
-export function assertAgentLoadLimits(env: Record<string, string | undefined>): void {
+// agent limit. Pure function of the resolved options + env, so it is
+// unit-testable without a k6 runtime. Humans and scheduled CI opt in
+// explicitly with QAKIT_HEAVY_OK=1 (set in their own environment, never inline).
+export function assertAgentLoadLimits(options: ResolvedRunOptions, env: Record<string, string | undefined>): void {
   if (env.QAKIT_HEAVY_OK === "1") {
     return;
   }
-  const raw = env.K6_VUS;
-  if (raw === undefined || raw === "") {
-    return;
-  }
-  const vus = Number(raw);
-  if (!Number.isFinite(vus) || vus > AGENT_MAX_VUS) {
+  // Belt: an explicit K6_VUS env var is still honored when present.
+  const rawEnvVus = env.K6_VUS;
+  const envVus = rawEnvVus === undefined || rawEnvVus === "" ? 0 : Number(rawEnvVus);
+  const maxVus = Math.max(effectiveMaxVus(options), Number.isFinite(envVus) ? envVus : 0);
+  if (maxVus > AGENT_MAX_VUS) {
     throw new Error(
-      `KILL SWITCH: K6_VUS=${raw} exceeds the agent limit of ${AGENT_MAX_VUS} VU ` +
-        `(smoke profile). The shell hook cannot catch every encoding of this — ` +
+      `KILL SWITCH: resolved run peaks at ${maxVus} VU, exceeding the agent limit of ${AGENT_MAX_VUS} VU ` +
+        `(smoke profile). This covers --vus, --stage and K6_STAGES/K6_VUS alike — ` +
         "re-run with QAKIT_HEAVY_OK=1 in your own environment to confirm a heavy run."
     );
   }

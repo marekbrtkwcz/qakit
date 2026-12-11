@@ -125,8 +125,11 @@ func pruneOverlayCache(source, keepCommit string) {
 }
 
 // pinnedOverlayCommit returns the commit the overlay is pinned to: the
-// lockfile wins, the manifest field is the fallback for repositories written
-// before the lockfile existed (and for hand-edited manifests).
+// lockfile wins (its commit is validated by lockfile.Load), the manifest
+// field is the fallback for repositories written before the lockfile existed.
+// The manifest value is validated too: it must never reach `git fetch` as an
+// option (a hand-edited .qakit.json with overlay_commit "--upload-pack=..."
+// would otherwise execute a command), so an invalid value yields no pin.
 func pinnedOverlayCommit(dir string, prev *manifest.Manifest) string {
 	if lf, err := lockfile.Load(dir); err == nil && lf.Overlay != nil {
 		pinned := lf.Commit()
@@ -134,7 +137,7 @@ func pinnedOverlayCommit(dir string, prev *manifest.Manifest) string {
 			return pinned
 		}
 	}
-	if prev != nil {
+	if prev != nil && lockfile.ValidCommit(prev.OverlayCommit) {
 		return prev.OverlayCommit
 	}
 	return ""
@@ -256,7 +259,13 @@ func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh boo
 		// the lockfile. An unreachable pinned SHA is an error, not a silent
 		// upgrade to the latest commit.
 		if !refresh && pinnedCommit != "" && commit != pinnedCommit {
-			fetch := exec.CommandContext(ctx, "git", "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", pinnedCommit)
+			// Defense in depth: the pin must be a plain commit SHA — never an
+			// option like --upload-pack=<cmd> — and "--" ends option parsing.
+			if !lockfile.ValidCommit(pinnedCommit) {
+				_ = os.RemoveAll(tmpDir)
+				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %q is not a valid commit SHA; refusing to pass it to git", source, pinnedCommit)
+			}
+			fetch := exec.CommandContext(ctx, "git", "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", "--", pinnedCommit)
 			if out, err := fetch.CombinedOutput(); err != nil {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s is not reachable (HEAD is %s): %w: %s",

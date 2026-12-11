@@ -1,5 +1,6 @@
 import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
+import exec from "k6/execution";
 import http from "k6/http";
 import type { Options } from "k6/options";
 import { assertAgentLoadLimits, selectProfile } from "../profiles.ts";
@@ -25,10 +26,6 @@ const users = new SharedArray<TestUser>("users", () => JSON.parse(open("../data/
 
 const profileName = __ENV.PROFILE || "smoke";
 const profile = selectProfile(profileName);
-// Authoritative kill switch: runs in the k6 process itself, so no shell
-// encoding of the command line can bypass it (--vus 500, extra npm/yarn
-// args, $env:K6_VUS=500, ... all surface here as K6_VUS).
-assertAgentLoadLimits(__ENV);
 
 export const options: Options = {
   ...profile,
@@ -44,6 +41,9 @@ export const options: Options = {
 
 // Seed shared fixtures once before VUs start (never inside the hot VU loop).
 export function setup(): SetupData {
+  // Authoritative kill switch: reads the FINAL resolved options (CLI flags
+  // like --vus/--stage included), so no shell encoding can bypass it.
+  assertAgentLoadLimits(exec.test.options, __ENV);
   return {
     baseUrl: __ENV.BASE_URL || "http://localhost:3000",
   };
