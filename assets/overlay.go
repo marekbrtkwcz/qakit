@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -21,7 +22,7 @@ func ApplyOverlayDir(bundle *CoreBundle, overlayDir string) error {
 		return fmt.Errorf("overlay %q is not a directory", overlayDir)
 	}
 
-	fsys := os.DirFS(overlayDir)
+	fsys := newOverlayFS(overlayDir)
 	skillMap := make(map[string]Skill, len(bundle.Skills))
 	for _, s := range bundle.Skills {
 		skillMap[s.Name] = s
@@ -52,6 +53,102 @@ func ApplyOverlayDir(bundle *CoreBundle, overlayDir string) error {
 	bundle.Agents = sortedAgents(agentMap)
 	bundle.Files = sortedFiles(fileMap)
 	return nil
+}
+
+// overlayFS is an fs.FS rooted at an overlay directory that never follows a
+// symbolic link and never reads anything but regular files and directories.
+// os.DirFS resolves symlinks, so an overlay cloned from a Git repository could
+// ship `files/leak.txt -> ~/.ssh/id_rsa` and have qakit copy the key into the
+// target repo, one `git add -A` away from being published.
+type overlayFS struct {
+	root string
+}
+
+func newOverlayFS(root string) overlayFS { return overlayFS{root: root} }
+
+// resolve maps an fs-relative name to an OS path, lstat-ing every component so
+// a symlink or special file anywhere along the way fails before any read.
+func (f overlayFS) resolve(name string) (string, error) {
+	// A backslash is a path separator on Windows, so it must never appear in a
+	// name that is resolved component by component.
+	if !fs.ValidPath(name) || strings.Contains(name, `\`) {
+		return "", fmt.Errorf("unsafe overlay path %q", name)
+	}
+	cur := f.root
+	if name == "." {
+		return cur, nil
+	}
+	rel := ""
+	for _, part := range strings.Split(name, "/") {
+		rel = path.Join(rel, part)
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return "", err
+		}
+		if err := assertOverlayMode(rel, info.Mode()); err != nil {
+			return "", err
+		}
+	}
+	return cur, nil
+}
+
+// assertOverlayMode rejects anything that is not a regular file or directory:
+// symlinks (which escape the overlay), FIFOs (which block a read forever),
+// sockets, and devices.
+func assertOverlayMode(name string, mode fs.FileMode) error {
+	switch {
+	case mode&fs.ModeSymlink != 0:
+		return fmt.Errorf("overlay entry %q is a symbolic link; overlays may only contain regular files and directories", name)
+	case mode.IsDir(), mode.IsRegular():
+		return nil
+	default:
+		return fmt.Errorf("overlay entry %q is not a regular file or directory (mode %s)", name, mode)
+	}
+}
+
+func (f overlayFS) Open(name string) (fs.File, error) {
+	p, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(p)
+}
+
+func (f overlayFS) ReadFile(name string) ([]byte, error) {
+	p, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(p)
+}
+
+func (f overlayFS) Stat(name string) (fs.FileInfo, error) {
+	p, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	return os.Stat(p)
+}
+
+func (f overlayFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	p, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	// os.ReadDir reports entry types from lstat, so a symlinked file or
+	// directory is visible here before fs.WalkDir would follow it.
+	entries, err := os.ReadDir(p)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Type().IsRegular() {
+			continue
+		}
+		return nil, assertOverlayMode(path.Join(name, entry.Name()), entry.Type())
+	}
+	return entries, nil
 }
 
 // validOverlayName reports whether a frontmatter-provided skill/agent name is a

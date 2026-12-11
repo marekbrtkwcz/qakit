@@ -213,6 +213,8 @@ my-team-overlay/
   managed/...                # managed files kept in sync via SHA-256
 ```
 
+Overlays may only contain regular files and directories: symlinks and other special files are rejected with an error, so an overlay can never read content from outside its own directory (for example `files/leak.txt -> ~/.ssh/id_rsa`).
+
 ```bash
 qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#main
 qakit sync                  # re-applies the locked overlay commit safely via SHA-256 digests

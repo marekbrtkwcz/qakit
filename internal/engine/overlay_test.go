@@ -661,3 +661,68 @@ func TestResolveOverlayDirPinnedRejectsInvalidPin(t *testing.T) {
 		t.Fatalf("command from the pin was executed (marker file exists)")
 	}
 }
+
+// An overlay must never smuggle a file from outside its own directory into the
+// repository. os.DirFS resolved symlinks, so a team overlay (local, or cloned
+// from Git on Linux/macOS where Git restores them) shipping
+// `files/leak.txt -> ~/.ssh/id_rsa` had the key copied into the target repo by
+// `qakit init`, one `git add -A` away from publication. Init must fail before
+// writing anything at all.
+func TestInitRejectsSymlinkedOverlayEntry(t *testing.T) {
+	outside := t.TempDir()
+	secretPath := filepath.Join(outside, "id_rsa")
+	if err := os.WriteFile(secretPath, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\nleaked\n"), 0o600); err != nil {
+		t.Fatalf("seed secret: %v", err)
+	}
+
+	overlay := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(overlay, "files"), 0o755); err != nil {
+		t.Fatalf("mkdir overlay files: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(overlay, "files", "benign.md"), []byte("# benign\n"), 0o644); err != nil {
+		t.Fatalf("seed benign overlay file: %v", err)
+	}
+	if err := os.Symlink(secretPath, filepath.Join(overlay, "files", "leak.txt")); err != nil {
+		t.Skipf("symlinks unavailable here: %v", err)
+	}
+
+	repoDir := t.TempDir()
+	_, err := Init(InitOptions{
+		Dir:          repoDir,
+		Preset:       "web-e2e",
+		Overlay:      overlay,
+		Adapters:     []string{"agy"},
+		QakitVersion: "0.9.1",
+	})
+	if err == nil {
+		t.Fatalf("expected Init to reject a symlinked overlay entry, got nil")
+	}
+	if !strings.Contains(err.Error(), "symbolic link") {
+		t.Fatalf("expected a symbolic-link rejection, got %v", err)
+	}
+
+	// A partial init would still commit the leak, so the target repo must be
+	// untouched.
+	if err := filepath.WalkDir(repoDir, func(p string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() {
+			return walkErr
+		}
+		raw, readErr := os.ReadFile(p)
+		if readErr != nil {
+			return nil
+		}
+		if strings.Contains(string(raw), "BEGIN OPENSSH PRIVATE KEY") {
+			t.Fatalf("Init wrote the leaked secret to %s", p)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("walk target repo: %v", err)
+	}
+	entries, err := os.ReadDir(repoDir)
+	if err != nil {
+		t.Fatalf("read target repo: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected Init to write nothing on a rejected overlay, found %d entries", len(entries))
+	}
+}
