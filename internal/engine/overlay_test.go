@@ -195,7 +195,6 @@ func TestResolveOverlayDirClonesGitRepo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveOverlayDir git clone failed: %v", err)
 	}
-	defer cleanup()
 
 	data, err := os.ReadFile(filepath.Join(dir, "skills", "team-git", "SKILL.md"))
 	if err != nil {
@@ -205,7 +204,10 @@ func TestResolveOverlayDirClonesGitRepo(t *testing.T) {
 		t.Fatalf("unexpected cloned content: %q", string(data))
 	}
 
-	// The clone is cached persistently (offline reuse); no temp dirs are left.
+	// The clone is cached persistently (offline reuse); after cleanup no temp
+	// dirs are left. (cleanup must run BEFORE counting: on Windows the atomic
+	// rename can fall back to a temp dir that only cleanup removes.)
+	cleanup()
 	if got := countOverlayTempDirs(t); got != before {
 		t.Fatalf("leftover overlay temp dirs: before=%d after=%d", before, got)
 	}
