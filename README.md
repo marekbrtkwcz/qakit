@@ -27,7 +27,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
 | `hooks` | All presets | Claude Code hooks enforcing QA gates deterministically: a PreToolUse kill switch blocking heavy k6 profiles (any casing/quoting, `--vus`/`--duration` thresholds, Bash/PowerShell/k6 MCP) and a Stop hook running the preset's lint/test gates (or custom `verify.gates` from `.qakit.json`). |
-| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks`. |
+| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)

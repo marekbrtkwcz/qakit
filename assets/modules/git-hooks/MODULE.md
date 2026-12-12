@@ -8,8 +8,10 @@ Generates managed Git hook scripts under `.githooks/`:
 - `.githooks/pre-commit`: scans staged additions for common live secret patterns
   (AWS keys, GitHub PATs, private keys) and runs `qakit status --plain` when
   `qakit` is on `PATH`.
-- `.githooks/pre-push`: runs `qakit verify --plain` (two consecutive green runs
-  of the repository's quality gates) before pushing to a remote.
+- `.githooks/pre-push`: runs `qakit audit --plain` (silent skips and expired
+  waivers; opt out with `QAKIT_AUDIT=0`) followed by `qakit verify --plain`
+  (two consecutive green runs of the repository's quality gates) before pushing
+  to a remote.
 
 Enable once per clone with:
 

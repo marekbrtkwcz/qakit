@@ -16,4 +16,5 @@ description: Enforce deterministic QA quality gates, fix retry limits, Approval 
 - **Approval Gate (Review):** During code review, report findings first and wait for explicit approval before modifying files.
 - **Cleanup Hygiene:** Prefer framework lifecycle hooks (`afterEach`, `t.Cleanup`, fixtures) over ad-hoc `try/finally` blocks for test teardown.
 - **No Secret Leakage:** Never log raw tokens, cookies, or credentials in test output or assertions.
+- **No Silent Skips or Expired Waivers:** Never leave undocumented skips (`test.skip`, `t.Skip`, `@pytest.mark.skip`, `continue-on-error: true`) or lint/type suppressions (`//nolint`, `eslint-disable`, `@ts-expect-error`, `# noqa`). Any temporary exception requires an adjacent `qakit-waiver: owner=@name expires=YYYY-MM-DD reason="..."` verified by `qakit audit`.
 - **Evidence-Only Reporting:** Never claim tests, linters, or fixes passed without actually running them; never invent file paths, omit denominators from percentages, or claim codebase-wide absence from a single narrow grep.
