@@ -18,8 +18,9 @@ flowchart LR
     V010["v0.10.0 ✅<br/>python-pytest, bug-triage,<br/>overlay status, engine subpackages"]
     V100["v1.0.0 ✅<br/>Kontrakty, OVERLAYS.md,<br/>security-reg (py/llm), hardening"]
     V110["v1.1.0 ✅<br/>qakit audit, Copilot hooks,<br/>skill meta-evals"]
+    V120["v1.2.0 ✅<br/>audit baseline + SARIF, flaky gates,<br/>podpisane overlaye, hardening"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120
 ```
 
 ---
@@ -70,7 +71,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.1.0",
+  "qakitVersion": "1.2.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -275,3 +276,13 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Skaner „cichych skipów” i wygasających waiverów (`qakit audit` / `qakit_audit`):** deterministyczny, offline’owy skaner (`internal/engine/audit`) wykrywający nieudokumentowane `test.skip`/`it.only`/`describe.fixme`/`xit`, `t.Skip`, `@pytest.mark.skip`/`pytest.skip`, `continue-on-error: true`, `//nolint`, `eslint-disable`/`biome-ignore`, `@ts-expect-error`/`@ts-ignore`, `# noqa`/`# type: ignore` oraz weryfikujący sąsiednie adnotacje `qakit-waiver: owner=... expires=YYYY-MM-DD reason="..."` (wygasłe lub niepełne waivery zwracają kod wyjścia `2`).
 * [x] **Rozszerzenie modułu `hooks` o GitHub Copilot (`.github/hooks/qakit.json`):** deterministyczny kill switch k6 (`preToolUse` z decyzją JSON `permissionDecision: "deny"`) oraz bramki `sessionEnd` dla adaptera `copilot`, obok obecnych hooków Claude Code.
 * [x] **Meta-evals skilli `qakit` (`assets/skill_evals_test.go`):** 6-testowa deterministyczna suita regresji samych skilli i ról `qakit` (*activation-positive*, *activation-negative/routing*, *collision*, *contract*, *safety* — m.in. Approval Gate w `qa-review`, read-only w `qa-planner`/`qa-review`/`qa-triage`/`qa-ux-auditor` oraz kill-switche `QAKIT_HEAVY_OK`/`QAKIT_SEC_ALLOWLIST`, *persistence*) uruchamiana w każdym CI i `go test ./...`.
+
+### Wydanie `v1.2.0` — Audit dla starego kodu, flaky gates, podpisane overlaye i hardening ✅ *(zrealizowane)*
+* [x] **Baseline audytu (`qakit audit --write-baseline`, `.qakit.audit-baseline.json`):** wdrożenie na repozytorium z długiem bez setek waiverów — odciski po pliku, regule i znormalizowanej linii (bez numerów linii), audit blokuje tylko nowe znaleziska i raportuje spłacone wpisy, żeby baseline wyłącznie malał.
+* [x] **SARIF z audytu (`qakit audit --sarif`) i opcjonalny upload do GitHub code scanning:** znaleziska jako błędy w pliku:linii, aktywne waivery i baseline jako wyciszenia z uzasadnieniem; w `ci-pipeline` włączane zmienną `QAKIT_CODE_SCANNING=true`.
+* [x] **Job `qakit` we wszystkich workflow `ci-pipeline`:** `qakit status` + `qakit audit` w każdym z 10 presetów (wcześniej tylko `status` w presecie domyślnym).
+* [x] **Wykrywanie niestabilnych bramek (`flakyGates`):** bramka zielona w jednej rundzie i czerwona w drugiej jest zgłaszana jako flaky — sygnał do stabilizacji testu, nie do zmiany logiki.
+* [x] **Podpisane commity overlayu (`overlayRequireSigned`):** opcjonalne `git verify-commit` (GPG/SSH) przy pobraniu i trafieniu w cache.
+* [x] **Hardening bezpieczeństwa:** zarządzane ścieżki nie podążają za symlinkami (zapis/usuwanie/odczyt poza repo), a `qakit_verify` przez MCP uruchamia tylko własne bramki zgodne z `HEAD`.
+* [x] **Ergonomia CLI:** wyrównanie kolumn według szerokości wyświetlania (emoji bez selektora wariantu) i automatyczny tryb ASCII, gdy stdout nie jest terminalem.
+* [x] **Dogfooding:** repozytorium `qakit` przechodzi własny `qakit audit` w CI, a workflow (repo + szablony) są sprawdzane przez `actionlint`.

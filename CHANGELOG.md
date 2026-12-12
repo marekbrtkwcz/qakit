@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-12
+
 ### Added
 - **Flaky gate detection in `qakit verify` / `qakit_verify`:** a gate that passes in one round and fails in the other is listed in `flakyGates` (JSON) and called out with a `Flaky:` summary line; `qa-quality-gates` tells agents to stabilize such tests instead of changing product logic.
 - **`qakit audit` baseline for legacy repositories:** `--write-baseline` records current findings in `.qakit.audit-baseline.json` (matched by file, rule, and normalized line, not line numbers); later audits — CLI, MCP, hooks, CI — fail only on new findings and report fixed entries so the baseline shrinks. `--baseline <path>` / `--no-baseline` control it.
@@ -13,9 +15,14 @@ to semantic versioning.
 - **`qakit` job in every `ci-pipeline` workflow:** all 10 preset workflows now run `qakit status` and `qakit audit` (previously only the default preset ran `qakit status`, and no workflow ran the audit).
 - **Signed overlay commits (`overlayRequireSigned` in `.qakit.json`):** opt-in `git verify-commit` check (GPG or SSH signatures trusted by the local git config) on every remote overlay commit, including cache hits; unsigned or untrusted commits are never applied or cached.
 
+- **Dogfooding and workflow linting:** this repository now passes its own `qakit audit` in CI (platform-specific skips carry waivers; `ci-pipeline` templates and the scanner's fixtures are excluded), and a new `actionlint` job checks this repository's workflows and every `ci-pipeline` template.
 - **Opt-in code-scanning upload in `ci-pipeline`:** the `qakit` job writes `qakit-audit.sarif` and, when the repository variable `QAKIT_CODE_SCANNING=true` is set, uploads it with `github/codeql-action/upload-sarif` (pinned SHA, `security-events: write` on that job only, skipped for fork PRs) so audit findings appear as PR annotations.
 
+- **`qakit_audit` `no_baseline` argument (MCP):** report every finding, ignoring `.qakit.audit-baseline.json`.
+
 ### Changed
+- **`qakit_overlay_status` without an overlay (MCP):** returns `{"configured": false}` as a normal result instead of a tool error (results with an overlay carry `"configured": true`); the `qakit overlay status` CLI still exits with an error.
+- **MCP `resources/templates/list`:** answered with an empty list instead of "method not found", so clients that always probe it stop logging errors.
 - **Automatic plain output when stdout is not a terminal:** redirects, pipes, and CI logs get ASCII-only output without needing `--plain` or `NO_COLOR`.
 
 ### Security

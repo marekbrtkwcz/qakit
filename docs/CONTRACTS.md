@@ -22,7 +22,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.1.0",
+  "qakitVersion": "1.2.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
@@ -72,4 +72,5 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 - **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`.
 - **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`. Custom `verify.gates` are arbitrary commands, so over MCP they run **only if identical to the `.qakit.json` committed at `HEAD`**; uncommitted or edited gates (or a directory outside Git) return a tool error before any gate starts. Preset default gates are unaffected, and the CLI (`qakit verify`) is not restricted.
 - **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`.
-- **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`.
+- **`qakit_overlay_status` without an overlay:** a normal result `{"dir": ..., "configured": false}` (never a tool error); with an overlay the result includes `"configured": true`.
+- **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`. `resources/templates/list` returns an empty list (no templated resources).
