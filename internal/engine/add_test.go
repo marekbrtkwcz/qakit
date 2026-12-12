@@ -216,3 +216,49 @@ func TestAddUnknownModuleReturnsError(t *testing.T) {
 		}
 	}
 }
+
+func TestAddBugTriageModule(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{
+		Dir:      dir,
+		Preset:   "go-api",
+		Adapters: []string{"agy", "claude"},
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	res, err := engine.Add(engine.AddOptions{
+		Dir:     dir,
+		Modules: []string{"bug-triage"},
+	})
+	if err != nil {
+		t.Fatalf("Add bug-triage failed: %v", err)
+	}
+	if len(res.AddedModules) != 1 || res.AddedModules[0] != "bug-triage" {
+		t.Fatalf("expected added module [bug-triage], got %v", res.AddedModules)
+	}
+
+	for _, rel := range []string{
+		".agents/skills/qa-bug-triage/SKILL.md",
+		".agents/skills/qa-triage/SKILL.md",
+		".claude/skills/qa-bug-triage/SKILL.md",
+		".claude/agents/qa-triage.md",
+		"docs/bug-reports/TEMPLATE.md",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("expected %s to be created: %v", rel, err)
+		}
+	}
+
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatalf("Load manifest failed: %v", err)
+	}
+	entry, ok := m.Files["docs/bug-reports/TEMPLATE.md"]
+	if !ok {
+		t.Fatalf("expected docs/bug-reports/TEMPLATE.md in manifest")
+	}
+	if entry.Managed {
+		t.Fatalf("expected docs/bug-reports/TEMPLATE.md to be unmanaged (managed: false)")
+	}
+}
