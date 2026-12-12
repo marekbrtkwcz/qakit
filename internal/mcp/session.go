@@ -121,6 +121,11 @@ func (sess *session) dispatchBatch(line string) {
 		_ = sess.write(parseErrorResponse())
 		return
 	}
+	// JSON-RPC 2.0: an empty batch array is an Invalid Request.
+	if len(batch) == 0 {
+		_ = sess.write(errResponse(json.RawMessage("null"), ErrCodeInvalidRequest, "invalid request: empty JSON-RPC batch"))
+		return
+	}
 	var responses []Response
 	for _, req := range batch {
 		if isNotification(req) {

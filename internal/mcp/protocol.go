@@ -18,8 +18,10 @@ const (
 	ErrCodeMethodNotFound = -32601
 	ErrCodeInvalidParams  = -32602
 	ErrCodeInternalError  = -32603
-	// ErrCodeMissingClientCapability is emitted when a request omits the
-	// client capabilities the protocol requires in _meta.
+	// ErrCodeMissingClientCapability is the MCP error code reserved for
+	// requests requiring a specific client capability (e.g. sampling) that the
+	// client did not advertise. Missing _meta.clientCapabilities itself returns
+	// ErrCodeInvalidParams (-32602).
 	ErrCodeMissingClientCapability = -32021
 	// ErrCodeUnsupportedProtocolVersion is emitted for an unknown revision; its
 	// data carries the versions this server does support.

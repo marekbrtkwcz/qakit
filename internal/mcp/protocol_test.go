@@ -649,6 +649,17 @@ func TestMCPCancelledRequestWithoutProgressToken(t *testing.T) {
 	}
 }
 
+func TestMCPEmptyBatchAndMissingMethodReturnInvalidRequest(t *testing.T) {
+	emptyBatch := sendRequests(t, `[]`)
+	if len(emptyBatch) != 1 || emptyBatch[0].Error == nil || emptyBatch[0].Error.Code != mcp.ErrCodeInvalidRequest {
+		t.Fatalf("expected ErrCodeInvalidRequest for empty batch, got %+v", emptyBatch)
+	}
+	missingMethod := sendRequests(t, `{"jsonrpc":"2.0","id":1}`)
+	if len(missingMethod) != 1 || missingMethod[0].Error == nil || missingMethod[0].Error.Code != mcp.ErrCodeInvalidRequest {
+		t.Fatalf("expected ErrCodeInvalidRequest for missing method, got %+v", missingMethod)
+	}
+}
+
 func contains(values []string, want string) bool {
 	for _, v := range values {
 		if v == want {

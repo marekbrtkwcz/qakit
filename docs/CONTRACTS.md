@@ -27,7 +27,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
   "modules": ["bug-triage"],
   "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
-  "overlayCommit": "<40-char-sha-fallback>",
+  "overlay_commit": "<40-char-sha-fallback>",
   "verify": {
     "gates": [
       { "name": "vet", "command": ["go", "vet", "./..."] },
@@ -46,6 +46,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 - **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
 - **`overlayRequireSigned` (optional, default `false`):** when `true`, every remote overlay commit must pass `git verify-commit` before use (fresh fetch and cache hit). Hand-edited policy, preserved by `sync`.
 - **Audit baseline (`.qakit.audit-baseline.json`, `schemaVersion: 1`):** optional file of `{path, rule, snippet, count}` entries accepted as existing debt; applied automatically by `qakit audit` / `qakit_audit` when present. Matching ignores line numbers and whitespace.
+- **`audit.exclude` (optional):** list of relative paths, directory names, or globs in `.qakit.json` excluded by `qakit audit` / `qakit_audit` in addition to CLI `--exclude` flags; preserved by `sync`.
 - **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
 - **Downgrade guard:** An older `qakit` binary refuses to reconcile a manifest written by a newer release unless `--force` is passed. Developer builds (`dev`) bypass the guard.
 
@@ -62,7 +63,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 }
 ```
 
-- When present, `.qakit.overlay.lock` is authoritative over `overlayCommit` in `.qakit.json`.
+- When present, `.qakit.overlay.lock` is authoritative over `overlay_commit` in `.qakit.json`.
 - A corrupt or invalid lockfile is always surfaced as an error rather than silently falling back to branch `HEAD`.
 
 ## 4. MCP Server Contract (`qakit mcp`)

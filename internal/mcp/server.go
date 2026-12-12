@@ -48,6 +48,9 @@ func parseErrorResponse() Response {
 }
 
 func (sess *session) handleRequest(ctx context.Context, req Request) Response {
+	if strings.TrimSpace(req.Method) == "" {
+		return errResponse(req.ID, ErrCodeInvalidRequest, "invalid request: missing method")
+	}
 	srv := sess.srv
 	if req.Method == "server/discover" {
 		return okResponse(req.ID, srv.discoverResult())
