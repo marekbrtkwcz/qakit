@@ -175,6 +175,29 @@ func TestLoadBundleCorePresetAndModuleLayers(t *testing.T) {
 	if wf, ok := goFiles[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed || !strings.Contains(string(wf.Content), "go test -race -count=2") {
 		t.Errorf("expected managed Go CI workflow for go-api, got %+v (exists=%v)", wf, ok)
 	}
+
+	// python-pytest + security-reg + ci-pipeline should strip .tmpl and include security starter.
+	pyBundle, err := LoadBundle("python-pytest", "security-reg", "ci-pipeline")
+	if err != nil {
+		t.Fatalf("LoadBundle(python-pytest, security-reg, ci-pipeline): %v", err)
+	}
+	pyFiles := map[string]TemplateFile{}
+	for _, f := range pyBundle.Files {
+		pyFiles[f.Path] = f
+	}
+	for _, want := range []string{
+		"pyproject.toml",
+		"src/api_client.py",
+		"tests/test_health_contract.py",
+		"tests/test_security_regression.py",
+	} {
+		if f, ok := pyFiles[want]; !ok || f.Managed {
+			t.Errorf("expected unmanaged %s in python-pytest bundle, got %+v (exists=%v)", want, f, ok)
+		}
+	}
+	if wf, ok := pyFiles[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed || !strings.Contains(string(wf.Content), "pytest -q") {
+		t.Errorf("expected managed Python CI workflow for python-pytest, got %+v (exists=%v)", wf, ok)
+	}
 }
 
 func TestLoadBundleValidationErrors(t *testing.T) {

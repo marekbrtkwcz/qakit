@@ -108,6 +108,24 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		}
 		return toolJSON(res), nil
 
+	case "qakit_overlay_status":
+		var args struct {
+			Dir string `json:"dir"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		// MCP stays 100% offline: Check is always false and denyRemoteFetch is enforced.
+		res, err := engine.OverlayStatus(engine.OverlayStatusOptions{
+			Dir:             args.Dir,
+			Check:           false,
+			OverlayApprover: denyRemoteFetch,
+		})
+		if err != nil {
+			return toolError(err), nil
+		}
+		return toolJSON(res), nil
+
 	case "qakit_init":
 		var args struct {
 			Dir      string   `json:"dir"`

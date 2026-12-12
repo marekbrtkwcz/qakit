@@ -30,6 +30,16 @@ jobs:
         run: mypy src tests
 
       - name: pytest (green twice in a row)
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST }}
+          QAKIT_SEC_TOKEN: ${{ secrets.QAKIT_SEC_TOKEN }}
+          QAKIT_SEC_CONTROL_URL: ${{ vars.QAKIT_SEC_CONTROL_URL }}
+          QAKIT_SEC_BOLA_URL: ${{ vars.QAKIT_SEC_BOLA_URL }}
+          QAKIT_SEC_BFLA_URL: ${{ vars.QAKIT_SEC_BFLA_URL }}
+          QAKIT_SEC_BFLA_METHOD: ${{ vars.QAKIT_SEC_BFLA_METHOD }}
+          QAKIT_SEC_MA_URL: ${{ vars.QAKIT_SEC_MA_URL }}
+          QAKIT_SEC_MA_FIELDS: ${{ vars.QAKIT_SEC_MA_FIELDS }}
         run: |
           pytest -q
           pytest -q

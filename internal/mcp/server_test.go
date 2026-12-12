@@ -111,7 +111,7 @@ func TestMCPHandshakeListsAndPrompts(t *testing.T) {
 
 	// 2. tools/list (includes MCP 2025-03-26 annotations)
 	toolsBytes, _ := json.Marshal(responses[1].Result)
-	for _, want := range []string{"qakit_doctor", "qakit_status", "qakit_init", "qakit_sync", "qakit_add", "qakit_remove", "qakit_diff", "qakit_list", `"readOnlyHint":true`, `"destructiveHint":true`} {
+	for _, want := range []string{"qakit_doctor", "qakit_status", "qakit_init", "qakit_sync", "qakit_add", "qakit_remove", "qakit_diff", "qakit_overlay_status", "qakit_list", `"readOnlyHint":true`, `"destructiveHint":true`} {
 		if !strings.Contains(string(toolsBytes), want) {
 			t.Errorf("expected %q in tools/list: %s", want, string(toolsBytes))
 		}
@@ -509,5 +509,57 @@ func TestMCPVerifyToolSchemaExposesDebugInputs(t *testing.T) {
 	items, ok := gates["items"].(map[string]any)
 	if !ok || items["type"] != "string" {
 		t.Fatalf("qakit_verify.gates.items = %v, want string items", gates["items"])
+	}
+}
+
+func TestMCPOverlayStatusOffline(t *testing.T) {
+	// 1. Repo without an overlay returns a tool error (not an RPC error).
+	noOverlayDir := t.TempDir()
+	initResp := callTool(t, "qakit_init", map[string]any{
+		"dir":      noOverlayDir,
+		"preset":   "ai-overlay",
+		"adapters": []string{"agy"},
+	})
+	if initResp.Error != nil {
+		t.Fatalf("qakit_init failed: %+v", initResp.Error)
+	}
+	errResp := callTool(t, "qakit_overlay_status", map[string]any{"dir": noOverlayDir})
+	if errResp.Error != nil {
+		t.Fatalf("unexpected RPC error: %+v", errResp.Error)
+	}
+	errBytes, _ := json.Marshal(errResp.Result)
+	if !strings.Contains(string(errBytes), `"isError":true`) || !strings.Contains(string(errBytes), "no overlay configured") {
+		t.Fatalf("expected tool error for repo without overlay, got: %s", string(errBytes))
+	}
+
+	// 2. Repo with a pinned remote Git overlay succeeds strictly offline (unreachable host proves zero network fetch).
+	pinnedDir := t.TempDir()
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	const source = "https://127.0.0.1:1/acme/qa-overlay.git#main"
+	manifestJSON := `{"schemaVersion":1,"qakitVersion":"0.10.0","preset":"ai-overlay","adapters":["agy"],"overlay":"` + source + `","files":{}}`
+	lockJSON := `{"schemaVersion":1,"overlay":{"source":"` + source + `","commit":"` + commit + `","resolvedAt":"2026-12-12T15:00:00Z"}}`
+	if err := os.WriteFile(filepath.Join(pinnedDir, ".qakit.json"), []byte(manifestJSON), 0o644); err != nil {
+		t.Fatalf("write .qakit.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pinnedDir, ".qakit.overlay.lock"), []byte(lockJSON), 0o644); err != nil {
+		t.Fatalf("write .qakit.overlay.lock: %v", err)
+	}
+
+	resp := callTool(t, "qakit_overlay_status", map[string]any{"dir": pinnedDir})
+	if resp.Error != nil {
+		t.Fatalf("qakit_overlay_status returned RPC error: %+v", resp.Error)
+	}
+	resBytes, _ := json.Marshal(resp.Result)
+	resStr := string(resBytes)
+	if strings.Contains(resStr, `"isError":true`) {
+		t.Fatalf("expected offline success, got error: %s", resStr)
+	}
+	for _, want := range []string{commit, `\"lockfilePresent\": true`, source} {
+		if !strings.Contains(resStr, want) {
+			t.Errorf("expected %q in qakit_overlay_status result: %s", want, resStr)
+		}
+	}
+	if strings.Contains(resStr, `\"checked\": true`) {
+		t.Errorf("qakit_overlay_status must stay offline (checked must not be true): %s", resStr)
 	}
 }

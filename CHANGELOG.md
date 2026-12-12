@@ -6,6 +6,11 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`security-reg` support for `python-pytest` (`assets/modules/security-reg/presets/python-pytest/`):** added `tests/test_security_regression.py` (`pytest` + `httpx`, `mypy --strict` / `ruff` clean) with the `QAKIT_SEC_ALLOWLIST` origin kill switch, static secret scan, security-header check, and configurable BOLA/BFLA/Mass Assignment probes, plus `QAKIT_SEC_*` env wiring in `ci-pipeline` for `python-pytest`.
+- **Offline `qakit_overlay_status` MCP tool (`internal/mcp/`):** exposes `.qakit.overlay.lock` pin and local cache inspection to MCP clients strictly offline (`readOnlyHint: true`, zero network fetches).
+- **`v1.0.0` documentation (`docs/OVERLAYS.md`, `docs/CONTRACTS.md`):** team overlay authoring/pinning guide and formal stability contracts for CLI exit codes, `.qakit.json`, `.qakit.overlay.lock`, and `qakit mcp`.
+
 ## [0.10.0] — 2026-12-12
 
 ### Added

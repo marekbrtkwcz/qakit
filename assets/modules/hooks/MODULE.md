@@ -19,7 +19,8 @@ Generates `.claude/settings.json` (only when the file does not exist yet; merge 
   command field is read, a cwd named `k6-lab` or `docker run grafana/k6 ...`
   neither triggers nor bypasses the hook.
 - `qa-gates.sh` (Stop): runs the active preset's gates (typecheck + tests for
-  Node presets, `go vet` + `go test -count=1` for `go-api`) and blocks Claude
+  Node presets, `go vet` + `go test -count=1` for `go-api`, `ruff` + `mypy` +
+  `pytest` for `python-pytest`) and blocks Claude
   from finishing when they fail. Set `QAKIT_HOOK_GATES=0` to disable temporarily.
   When Claude Code reports `stop_hook_active`, the hook allows the stop instead
   of blocking in a loop (at most one block per response). When the working tree

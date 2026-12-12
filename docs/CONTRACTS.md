@@ -1,0 +1,72 @@
+# `qakit` Stability Contracts (`v1.0.0` Baseline)
+
+This document defines the public interfaces that `qakit` treats as stable contracts starting with `v1.0.0`. Breaking any contract below requires a major version bump.
+
+## 1. CLI Exit Codes
+
+Every `qakit` command uses explicit, deterministic exit codes:
+
+| Exit Code | Constant | Meaning |
+| :--- | :--- | :--- |
+| `0` | — | Success / clean state (no drift, all gates green, overlay up to date). |
+| `1` | — | Runtime, I/O, validation, or usage error. |
+| `2` | `ExitCodeDrift` | Drift detected by `qakit status`, or outdated overlay pin detected by `qakit overlay status --check`. |
+| `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, or `qakit overlay update` skipped one or more modified managed files (re-run with `--force` to overwrite). |
+| `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
+| `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |
+
+All commands support `--plain` (ASCII-only, no emoji/color), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable. Interactive TUI mode activates only in a TTY with zero flags.
+
+## 2. Manifest Contract (`.qakit.json`, `schemaVersion: 1`)
+
+```json
+{
+  "schemaVersion": 1,
+  "qakitVersion": "0.10.0",
+  "preset": "ai-overlay",
+  "modules": ["bug-triage"],
+  "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
+  "overlay": "https://github.com/acme/qa-overlay.git#main",
+  "overlayCommit": "<40-char-sha-fallback>",
+  "verify": {
+    "gates": [
+      { "name": "vet", "command": ["go", "vet", "./..."] },
+      { "name": "tests", "command": ["go", "test", "-count=1", "./..."] }
+    ]
+  },
+  "files": {
+    "AGENTS.md": { "sha256": "<hex>", "managed": false },
+    ".agents/skills/qa-quality-gates/SKILL.md": { "sha256": "<hex>", "managed": true }
+  }
+}
+```
+
+### Manifest Invariants
+- **`managed: false` files** (such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/test-plans/TEMPLATE.md`, `docs/bug-reports/TEMPLATE.md`, and starter tests) are seeded once if missing and **never** overwritten by `init` or `sync` — even with `--force` — nor recreated if intentionally deleted.
+- **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
+- **Downgrade guard:** An older `qakit` binary refuses to reconcile a manifest written by a newer release unless `--force` is passed. Developer builds (`dev`) bypass the guard.
+
+## 3. Overlay Lockfile Contract (`.qakit.overlay.lock`, `schemaVersion: 1`)
+
+```json
+{
+  "schemaVersion": 1,
+  "overlay": {
+    "source": "https://github.com/acme/qa-overlay.git#main",
+    "commit": "<40-char-lowercase-hex-sha>",
+    "resolvedAt": "2026-12-12T15:00:00Z"
+  }
+}
+```
+
+- When present, `.qakit.overlay.lock` is authoritative over `overlayCommit` in `.qakit.json`.
+- A corrupt or invalid lockfile is always surfaced as an error rather than silently falling back to branch `HEAD`.
+
+## 4. MCP Server Contract (`qakit mcp`)
+
+- **Transport:** JSON-RPC 2.0 over `stdio` (newline-delimited), supporting both `2026-07-28` (`server/discover`) and `2025-03-26` (`initialize`) protocol handshakes, concurrent dispatch, `notifications/progress`, and `notifications/cancelled`.
+- **Network policy:** MCP tool calls **never** perform unapproved network fetches of remote Git overlays (remote cache misses are denied; `qakit_overlay_status` is strictly offline).
+- **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_overlay_status`.
+- **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`.
+- **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`.
+- **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`.

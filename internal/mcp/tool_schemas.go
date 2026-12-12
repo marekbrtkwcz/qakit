@@ -91,6 +91,18 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_overlay_status",
+			Description: "Inspect the pinned external team overlay commit in .qakit.overlay.lock and local cache state (100% offline and read-only; never contacts remote Git servers).",
+			Annotations: readOnlyAnnotations(),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_init",
 			Description: "Initialize QA skills, agent roles, domain presets, and AI client adapters in a repository (supports dry_run).",
 			Annotations: mutatingAnnotations(true),
@@ -106,7 +118,7 @@ func (s *Server) listTools() []Tool {
 					},
 					"detect": map[string]any{
 						"type":        "boolean",
-						"description": "Suggest a preset from playwright.config, go.mod, or package.json when preset is omitted (default true; the suggestion is reported, not installed — set false to silence it).",
+						"description": "Suggest a preset from playwright.config, go.mod, pyproject.toml, or package.json when preset is omitted (default true; the suggestion is reported, not installed — set false to silence it).",
 					},
 					"overlay": map[string]any{
 						"type":        "string",
