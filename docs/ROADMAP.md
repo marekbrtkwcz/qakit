@@ -15,7 +15,7 @@ flowchart LR
     V05["v0.5.0 ✅<br/>6 skilli, Biome, WCAG 2.2,<br/>verify.gates, --overlay, git-hooks"]
     V06["v0.6.0–0.7.0 ✅<br/>vitest, pact, llm-evals,<br/>MCP 2026-07-28, lockfile"]
     V08["v0.8.0–0.9.1 ✅<br/>Homebrew/Scoop/Winget,<br/>test-plans, config/, symlink hardening"]
-    V010["v0.10.0 (w toku)<br/>moduł bug-triage (RCA),<br/>podpakietowy internal/engine"]
+    V010["v0.10.0 ✅<br/>python-pytest, bug-triage,<br/>overlay status, engine subpackages"]
 
     V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010
 ```
@@ -68,7 +68,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.9.1",
+  "qakitVersion": "0.10.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -253,7 +253,7 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Następne (`v0.10.0` — w toku)
+### Wydanie `v0.10.0` — Preset `python-pytest`, moduł `bug-triage`, `overlay status` i porządki w silniku ✅ *(zrealizowane)*
 * [x] **Preset `python-pytest`:** Python 3.11+ (`pytest`, `ruff`, `mypy --strict`, `httpx`), detekcja z `pyproject.toml`/`pytest.ini`, bramki `qakit verify`, `ci-pipeline`, `hooks` i wymaganie `python` w `qakit doctor`.
 * [x] **`qakit overlay status [--check]`:** odczyt stanu pinu i cache’u (offline domyślnie), a z `--check` read-only `git ls-remote` (kod wyjścia `2`, gdy upstream ma nowszy commit, bez modyfikacji lockfile’a).
 * [x] **`qakit doctor` dla `git-hooks`:** ostrzeżenie, gdy moduł `git-hooks` jest podpięty, a lokalnie nie ustawiono `git config core.hooksPath .githooks`.

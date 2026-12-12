@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-12
+
 ### Added
 - **`python-pytest` preset (`assets/presets/python-pytest/`):** Python 3.11+ `pytest` + `ruff` + `mypy` (strict) + `httpx` API & contract testing scaffold (`qa-python-pytest` skill, `pyproject.toml`, typed `src/api_client.py`, offline `httpx.MockTransport` + `@pytest.mark.parametrize` contract tests), `ci-pipeline` GitHub Actions workflow, Claude `hooks` Stop gate, `qakit verify` gates (`ruff`, `mypy`, `pytest`), `qakit doctor` Python 3.11+ check, and `DetectStack` detection from `pyproject.toml` / `pytest.ini`.
 - **`qakit overlay status [--check]` (`internal/cli/overlay.go`, `internal/engine/overlay_status.go`):** read-only inspection of the pinned overlay commit, lockfile timestamp, and local cache state. Offline by default; `--check` queries upstream via read-only `git ls-remote` (honouring `OverlayApprover` / `--yes`) and exits with code `2` when upstream has a newer commit without modifying `.qakit.overlay.lock` or any files.
