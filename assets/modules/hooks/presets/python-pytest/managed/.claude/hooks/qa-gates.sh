@@ -27,9 +27,24 @@ if [ -n "$SIG" ] && [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$SIG" 
   exit 0
 fi
 fail() { echo "qakit gates FAILED: $1" >&2; exit 2; }
-ruff check . >&2 || fail "ruff check ."
-mypy src tests >&2 || fail "mypy src tests"
-pytest -q >&2 || fail "pytest -q"
+# Run the tools where the project installed them, in the same order as
+# `qakit verify`: uv.lock -> uv, poetry.lock -> Poetry, then .venv/venv,
+# then PATH. `uv run --frozen` never rewrites uv.lock; --all-extras also
+# installs dev tools declared as an optional extra.
+if [ -f uv.lock ] && command -v uv >/dev/null 2>&1; then
+  set -- uv run --frozen --all-extras
+elif [ -f poetry.lock ] && command -v poetry >/dev/null 2>&1; then
+  set -- poetry run
+elif [ -x .venv/bin/python ]; then
+  set -- .venv/bin/python -m
+elif [ -x venv/bin/python ]; then
+  set -- venv/bin/python -m
+else
+  set --
+fi
+"$@" ruff check . >&2 || fail "ruff check ."
+"$@" mypy src tests >&2 || fail "mypy src tests"
+"$@" pytest -q >&2 || fail "pytest -q"
 if [ -n "$SIG" ]; then mkdir -p "$STATE_DIR" && printf '%s' "$SIG" > "$STATE"; fi
 echo "qakit gates passed (python-pytest)" >&2
 exit 0

@@ -138,7 +138,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&goModule, "go-module", "", "Optional Go module path for go-api scaffolds (defaults to example.com/<dir-name>)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview planned file changes without writing to disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
-	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, pyproject.toml, playwright.config); keep the ai-overlay default silently")
+	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, Python project files, playwright.config); keep the ai-overlay default silently")
 
 	return cmd
 }

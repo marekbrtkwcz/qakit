@@ -119,9 +119,77 @@ func TestDetectStack(t *testing.T) {
 			wantSignal: "playwright.config.ts",
 		},
 		{
+			name:       "python uv.lock",
+			files:      map[string]string{"uv.lock": "version = 1\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "uv.lock",
+			wantNote:   "uv run --frozen",
+		},
+		{
+			name:       "python poetry.lock",
+			files:      map[string]string{"poetry.lock": "# poetry\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "poetry.lock",
+			wantNote:   "poetry run",
+		},
+		{
+			name:       "python Pipfile",
+			files:      map[string]string{"Pipfile": "[packages]\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "Pipfile",
+		},
+		{
+			name:       "python setup.py",
+			files:      map[string]string{"setup.py": "from setuptools import setup\nsetup()\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "setup.py",
+		},
+		{
+			name:       "python setup.cfg",
+			files:      map[string]string{"setup.cfg": "[metadata]\nname = acme\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "setup.cfg",
+		},
+		{
+			name:       "python tox.ini",
+			files:      map[string]string{"tox.ini": "[tox]\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "tox.ini",
+		},
+		{
+			name:       "python requirements.txt alone",
+			files:      map[string]string{"requirements.txt": "httpx\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "requirements.txt",
+		},
+		{
+			name:       "python requirements-dev.txt alone",
+			files:      map[string]string{"requirements-dev.txt": "pytest\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "requirements-dev.txt",
+		},
+		{
+			name: "requirements.txt does not override Node test tooling",
+			files: map[string]string{
+				"requirements.txt": "mkdocs\n",
+				"package.json":     `{"devDependencies":{"vitest":"^3.0.0"}}`,
+			},
+			wantPreset: "vitest",
+			wantSignal: "package.json: vitest",
+		},
+		{
+			name: "pyproject.toml signals are all cited",
+			files: map[string]string{
+				"pyproject.toml": "[project]\nname = \"acme\"\n",
+				"uv.lock":        "version = 1\n",
+			},
+			wantPreset: "python-pytest",
+			wantSignal: "pyproject.toml | uv.lock",
+		},
+		{
 			name:     "empty repository keeps the default",
 			files:    nil,
-			wantNote: "no package.json, go.mod, pyproject.toml, or Playwright config found",
+			wantNote: "no package.json, go.mod, Python project files",
 		},
 		{
 			name:     "package.json without test tooling",

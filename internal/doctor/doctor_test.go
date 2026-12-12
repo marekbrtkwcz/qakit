@@ -2,7 +2,9 @@ package doctor_test
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -199,5 +201,66 @@ func TestRepoWarningsGitHooksPath(t *testing.T) {
 	runGit("config", "--unset", "core.hooksPath")
 	if got := doctor.RepoWarnings(dir, &manifest.Manifest{Preset: "ai-overlay"}); len(got) != 0 {
 		t.Fatalf("expected no warnings without git-hooks module, got %v", got)
+	}
+}
+
+func TestRunForDirRequiresPythonLockfileManager(t *testing.T) {
+	for _, tc := range []struct{ lockfile, required, optional string }{
+		{"uv.lock", "uv", "poetry"},
+		{"poetry.lock", "poetry", "uv"},
+	} {
+		t.Run(tc.lockfile, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := manifest.Save(dir, manifest.Manifest{
+				SchemaVersion: manifest.SchemaVersion,
+				QakitVersion:  "1.2.0",
+				Preset:        "python-pytest",
+				Adapters:      []string{"agy"},
+				Files:         map[string]manifest.FileEntry{},
+			}); err != nil {
+				t.Fatalf("save manifest: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, tc.lockfile), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			missing := func(string) (string, error) { return "", errors.New("missing") }
+			results, _, err := doctor.RunForDir([]string{"uv", "poetry"}, dir, "linux", missing)
+			if err != nil {
+				t.Fatalf("RunForDir: %v", err)
+			}
+			byName := map[string]doctor.CheckResult{}
+			for _, r := range results {
+				byName[r.Tool.Name] = r
+			}
+			if byName[tc.required].Tool.Optional {
+				t.Errorf("%s must be required when %s exists", tc.required, tc.lockfile)
+			}
+			if !byName[tc.optional].Tool.Optional {
+				t.Errorf("%s must stay optional", tc.optional)
+			}
+		})
+	}
+}
+
+func TestRunForDirIgnoresPythonLockfileForOtherPresets(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "1.2.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "uv.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	results, _, err := doctor.RunForDir([]string{"uv"}, dir, "linux", func(string) (string, error) { return "", errors.New("missing") })
+	if err != nil {
+		t.Fatalf("RunForDir: %v", err)
+	}
+	if !results[0].Tool.Optional {
+		t.Fatalf("uv must stay optional outside python-pytest")
 	}
 }

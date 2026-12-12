@@ -25,8 +25,9 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		Use:   "audit",
 		Short: "Scan for silent test skips, lint/type suppressions, and expired waivers",
 		Long: "Scans source/test files and GitHub Actions workflows for undocumented skips\n" +
-			"(test.skip, t.Skip, @pytest.mark.skip, continue-on-error: true, //nolint,\n" +
-			"eslint-disable, biome-ignore, @ts-expect-error, # noqa, # type: ignore).\n" +
+			"(test.skip, t.Skip, @pytest.mark.skip/xfail, pytest.importorskip, continue-on-error: true,\n" +
+			"//nolint, eslint-disable, biome-ignore, @ts-expect-error, # noqa, # ruff: noqa,\n" +
+			"# pylint: disable, # type: ignore, # pyright: ignore, # mypy: ignore-errors).\n" +
 			"Temporary suppressions require an adjacent comment:\n" +
 			"  qakit-waiver: owner=@alice expires=YYYY-MM-DD reason=\"why\"\n" +
 			"Exits with code 2 when any unwaived, invalid, or expired finding is present.\n\n" +

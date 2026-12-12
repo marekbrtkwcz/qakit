@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
+	"github.com/marekbrtkwcz/qakit/internal/pyenv"
 	"github.com/marekbrtkwcz/qakit/internal/version"
 )
 
@@ -137,6 +138,33 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			// Required for python-pytest projects locked with uv.lock: verify
+			// runs ruff/mypy/pytest through `uv run --frozen`.
+			Name:           "uv",
+			Binary:         "uv",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "winget install --id astral-sh.uv -e",
+				"darwin":  "brew install uv",
+				"linux":   "curl -LsSf https://astral.sh/uv/install.sh | sh",
+			},
+		},
+		{
+			// Required for python-pytest projects locked with poetry.lock:
+			// verify runs ruff/mypy/pytest through `poetry run`.
+			Name:     "poetry",
+			Binary:   "poetry",
+			Category: "runtime",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "pipx install poetry",
+				"darwin":  "pipx install poetry",
+				"linux":   "pipx install poetry",
+			},
+		},
+		{
 			Name:     "k6",
 			Binary:   "k6",
 			Category: "runtime",
@@ -257,6 +285,13 @@ func runForDirWithProbes(names []string, dir, goos string, lookup LookupFunc, p 
 		if err == nil {
 			loaded = &m
 			required, minOverrides = requiredToolsForManifest(m)
+			if strings.EqualFold(strings.TrimSpace(m.Preset), "python-pytest") {
+				// The project is locked with uv or Poetry: verify runs its
+				// tools through that manager, so it is required here.
+				if mgr := pyenv.LockfileManager(dir); mgr != "" {
+					required[string(mgr)] = true
+				}
+			}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nil, nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
 		}

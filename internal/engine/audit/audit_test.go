@@ -379,3 +379,59 @@ func TestParseDiffLines(t *testing.T) {
 		}
 	}
 }
+
+func TestRunDetectsPythonSkipsAndSuppressions(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "tests/test_py.py", `import pytest
+import unittest
+pytestmark = pytest.mark.skip(reason="module off")
+@pytest.mark.xfail
+def test_a(): pass
+def test_b(): pytest.importorskip("numpy")
+def test_c(): pytest.xfail("later")
+@pytest.mark.parametrize("v", [pytest.param(1, marks=pytest.mark.xfail)])
+def test_d(v): pass
+class T(unittest.TestCase):
+    @unittest.expectedFailure
+    def test_e(self): pass
+    def test_f(self): self.skipTest("later")
+    def test_g(self): raise unittest.SkipTest("later")
+x = 1  # pyright: ignore[reportGeneralTypeIssues]
+y = 2  # pylint: disable=unused-variable
+# ruff: noqa
+# flake8: noqa
+# mypy: ignore-errors
+z = 3  # type: ignore[assignment]
+def test_ok(): assert "pytest.mark.skipped" != "xfailed"
+`)
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := map[int]Rule{}
+	for _, f := range res.Findings {
+		if prev, dup := got[f.Line]; dup {
+			t.Fatalf("line %d reported twice (%s, %s)", f.Line, prev, f.Rule)
+		}
+		got[f.Line] = f.Rule
+	}
+	want := map[int]Rule{
+		3: RuleSkipTest, 4: RuleSkipTest, 6: RuleSkipTest, 7: RuleSkipTest, 8: RuleSkipTest,
+		11: RuleSkipTest, 13: RuleSkipTest, 14: RuleSkipTest,
+		15: RuleSuppressType, 16: RuleSuppressLint, 17: RuleSuppressLint, 18: RuleSuppressLint,
+		19: RuleSuppressType,
+		// "# type: ignore" stays suppress-lint so existing baselines keep matching.
+		20: RuleSuppressLint,
+	}
+	for line, rule := range want {
+		if got[line] != rule {
+			t.Errorf("line %d: rule = %q, want %q", line, got[line], rule)
+		}
+	}
+	for line, rule := range got {
+		if _, ok := want[line]; !ok {
+			t.Errorf("unexpected finding on line %d (%s)", line, rule)
+		}
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/pyenv"
 )
 
 // StackDetection is the preset qakit proposes for a repository together with
@@ -26,6 +28,37 @@ var playwrightConfigs = []string{
 	"playwright.config.js",
 	"playwright.config.mjs",
 	"playwright.config.cjs",
+}
+
+// pythonStrongMarkers identify a Python project ahead of package.json, in the
+// order they are cited; pythonWeakMarkers only count when package.json
+// proposed nothing.
+var (
+	pythonStrongMarkers = []string{"pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "setup.py", "setup.cfg", "tox.ini", "pytest.ini"}
+	pythonWeakMarkers   = []string{"requirements.txt", "requirements-dev.txt"}
+)
+
+// detectPython proposes python-pytest when dir contains any of markers,
+// citing every marker found and noting how qakit verify will run the tools.
+func detectPython(dir string, det *StackDetection, markers []string) bool {
+	var found []string
+	for _, name := range markers {
+		if fileExists(filepath.Join(dir, name)) {
+			found = append(found, name)
+		}
+	}
+	if len(found) == 0 {
+		return false
+	}
+	det.Preset = "python-pytest"
+	det.Signals = append(det.Signals, found...)
+	switch pyenv.LockfileManager(dir) {
+	case pyenv.KindUV:
+		det.Notes = append(det.Notes, "uv.lock found: qakit verify runs ruff, mypy, and pytest through `uv run --frozen --all-extras`")
+	case pyenv.KindPoetry:
+		det.Notes = append(det.Notes, "poetry.lock found: qakit verify runs ruff, mypy, and pytest through `poetry run`")
+	}
+	return true
 }
 
 // packageJSON is the slice of package.json the detector reads.
@@ -83,8 +116,10 @@ func (p packageJSON) hasTSBin() bool {
 // It never fails — unreadable input is reported in Notes — and it only reads a
 // handful of well-known paths, so node_modules is never walked.
 //
-// Precedence: Playwright config, then go.mod, then package.json tooling
-// (pact > k6 > evals > playwright dep > qa-tooling bin > vitest > node --test).
+// Precedence: Playwright config, then go.mod, then Python project files
+// (pyproject.toml, uv.lock, poetry.lock, Pipfile, setup.py, setup.cfg, tox.ini,
+// pytest.ini), then package.json tooling (pact > k6 > evals > playwright dep >
+// qa-tooling bin > vitest > node --test), then requirements*.txt.
 func DetectStack(dir string) StackDetection {
 	det := StackDetection{}
 	if strings.TrimSpace(dir) == "" {
@@ -107,14 +142,7 @@ func DetectStack(dir string) StackDetection {
 		return det
 	}
 
-	if fileExists(filepath.Join(dir, "pyproject.toml")) {
-		det.Preset = "python-pytest"
-		det.Signals = append(det.Signals, "pyproject.toml")
-		return det
-	}
-	if fileExists(filepath.Join(dir, "pytest.ini")) {
-		det.Preset = "python-pytest"
-		det.Signals = append(det.Signals, "pytest.ini")
+	if detectPython(dir, &det, pythonStrongMarkers) {
 		return det
 	}
 
@@ -162,11 +190,17 @@ func DetectStack(dir string) StackDetection {
 		det.Signals = append(det.Signals, "package.json: zod")
 	}
 
+	// requirements*.txt alone is weak evidence (Node repositories keep one for
+	// docs tooling), so it only counts when package.json proposed nothing.
+	if det.Preset == "" && detectPython(dir, &det, pythonWeakMarkers) {
+		return det
+	}
+
 	if det.Preset == "" {
 		if ok {
 			det.Notes = append(det.Notes, "package.json declares no QA test tooling; keeping the default preset")
 		} else {
-			det.Notes = append(det.Notes, "no package.json, go.mod, pyproject.toml, or Playwright config found; keeping the default preset")
+			det.Notes = append(det.Notes, "no package.json, go.mod, Python project files (pyproject.toml, requirements.txt, ...), or Playwright config found; keeping the default preset")
 		}
 	}
 	return det

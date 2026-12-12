@@ -136,9 +136,21 @@ var (
 	goLintRule = rulePattern{
 		RuleSuppressLint, regexp.MustCompile(`//\s*nolint(?::|$|\s)`),
 	}
+	// Python rules are tried in order and the first match wins (one finding
+	// per line). "# type: ignore" stays under suppress-lint, where it has
+	// always been reported, so existing audit baselines keep matching it.
 	pyRules = []rulePattern{
-		{RuleSkipTest, regexp.MustCompile(`@pytest\.mark\.skip(?:if)?\b|\bpytest\.skip\s*\(|@unittest\.skip(?:If|Unless)?\b`)},
-		{RuleSuppressLint, regexp.MustCompile(`#\s*(?:noqa|type:\s*ignore)\b`)},
+		// Markers (decorators, `pytestmark = ...`, `pytest.param(..., marks=...)`),
+		// imperative skips/xfails, importorskip, and unittest equivalents.
+		{RuleSkipTest, regexp.MustCompile(`\bpytest\.mark\.(?:skip(?:if)?|xfail)\b` +
+			`|\bpytest\.(?:skip|xfail|importorskip)\s*\(` +
+			`|@unittest\.(?:skip(?:If|Unless)?|expectedFailure)\b` +
+			`|\bunittest\.SkipTest\b|\bself\.skipTest\s*\(`)},
+		{RuleSuppressLint, regexp.MustCompile(`#\s*(?:noqa|type:\s*ignore)\b` +
+			`|#\s*(?:ruff|flake8)\s*:\s*noqa\b` +
+			`|#\s*pylint\s*:\s*disable\b`)},
+		{RuleSuppressType, regexp.MustCompile(`#\s*pyright\s*:\s*ignore\b` +
+			`|#\s*mypy\s*:\s*(?:ignore-errors|disable-error-code)\b`)},
 	}
 	ciWorkflowRules = []rulePattern{
 		{RuleCIContinueOnError, regexp.MustCompile(`^\s*continue-on-error\s*:\s*true\b`)},

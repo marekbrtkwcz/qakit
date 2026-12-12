@@ -163,7 +163,7 @@ func (s *Server) listTools() []Tool {
 					},
 					"detect": map[string]any{
 						"type":        "boolean",
-						"description": "Suggest a preset from playwright.config, go.mod, pyproject.toml, or package.json when preset is omitted (default true; the suggestion is reported, not installed — set false to silence it).",
+						"description": "Suggest a preset from playwright.config, go.mod, Python project files (pyproject.toml, uv.lock, poetry.lock, setup.py, requirements.txt, ...), or package.json when preset is omitted (default true; the suggestion is reported, not installed — set false to silence it).",
 					},
 					"overlay": map[string]any{
 						"type":        "string",

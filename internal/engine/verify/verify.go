@@ -14,6 +14,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/internal/engine/dirlock"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
+	"github.com/marekbrtkwcz/qakit/internal/pyenv"
 )
 
 // verifyRounds is how many times Verify runs the full gate list ("green twice
@@ -103,6 +104,17 @@ func resolvePresetGates(preset, dir string, presetGatesFn func(string) []GateCom
 		presetGatesFn = defaultPresetGates
 	}
 	gates := presetGatesFn(preset)
+	if preset == "python-pytest" && len(gates) > 0 {
+		// Run ruff/mypy/pytest where the project installed them (uv, Poetry,
+		// .venv) instead of requiring an activated virtual environment.
+		runner := pyenv.Detect(dir, lookPathFn)
+		out := make([]GateCommand, len(gates))
+		for i, g := range gates {
+			g.Command = runner.Wrap(g.Command)
+			out[i] = g
+		}
+		return out
+	}
 	if preset == "go-api" && len(gates) > 0 && hasGolangCILint(dir, lookPathFn) {
 		out := make([]GateCommand, 0, len(gates)+1)
 		out = append(out, gates...)

@@ -20,14 +20,30 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      # uv.lock -> uv, poetry.lock -> Poetry, otherwise pip + the [dev] extra.
+      # Each gate step picks the same runner, so tools come from the
+      # project's locked environment (the order `qakit verify` uses).
       - name: Install dependencies
-        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+        run: |
+          if [ -f uv.lock ]; then
+            python -m pip install --upgrade uv
+            uv sync --frozen --all-extras
+          elif [ -f poetry.lock ]; then
+            pipx install poetry
+            poetry install --all-extras
+          else
+            python -m pip install --upgrade pip && pip install -e ".[dev]"
+          fi
 
       - name: Ruff lint
-        run: ruff check .
+        run: |
+          if [ -f uv.lock ]; then set -- uv run --frozen --all-extras; elif [ -f poetry.lock ]; then set -- poetry run; else set --; fi
+          "$@" ruff check .
 
       - name: mypy strict typecheck
-        run: mypy src tests
+        run: |
+          if [ -f uv.lock ]; then set -- uv run --frozen --all-extras; elif [ -f poetry.lock ]; then set -- poetry run; else set --; fi
+          "$@" mypy src tests
 
       - name: pytest (green twice in a row)
         env:
@@ -41,8 +57,9 @@ jobs:
           QAKIT_SEC_MA_URL: ${{ vars.QAKIT_SEC_MA_URL }}
           QAKIT_SEC_MA_FIELDS: ${{ vars.QAKIT_SEC_MA_FIELDS }}
         run: |
-          pytest -q
-          pytest -q
+          if [ -f uv.lock ]; then set -- uv run --frozen --all-extras; elif [ -f poetry.lock ]; then set -- poetry run; else set --; fi
+          "$@" pytest -q
+          "$@" pytest -q
 
   qakit:
     name: qakit drift & silent-skip audit

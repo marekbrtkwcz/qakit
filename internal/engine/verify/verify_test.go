@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -641,5 +642,45 @@ func TestVerifyRejectsMalformedManifestGates(t *testing.T) {
 				t.Fatalf("Run error = %v, want invalid verify gate", err)
 			}
 		})
+	}
+}
+
+func TestResolvePresetGatesRunsPythonToolsInProjectEnvironment(t *testing.T) {
+	onPath := func(names ...string) func(string) (string, error) {
+		return func(file string) (string, error) {
+			for _, n := range names {
+				if n == file {
+					return "/usr/bin/" + file, nil
+				}
+			}
+			return "", fmt.Errorf("%s not found", file)
+		}
+	}
+	commands := func(gates []GateCommand) []string {
+		out := make([]string, 0, len(gates))
+		for _, g := range gates {
+			out = append(out, strings.Join(g.Command, " "))
+		}
+		return out
+	}
+
+	// No lockfile, no venv: tools come from PATH, unchanged.
+	dir := t.TempDir()
+	if got := commands(resolvePresetGates("python-pytest", dir, nil, onPath("uv"))); got[0] != "ruff check ." {
+		t.Fatalf("system gates = %q", got)
+	}
+
+	// uv.lock with uv on PATH: every gate runs through `uv run --frozen`.
+	if err := os.WriteFile(filepath.Join(dir, "uv.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"uv run --frozen --all-extras ruff check .", "uv run --frozen --all-extras mypy src tests", "uv run --frozen --all-extras pytest -q"}
+	if got := commands(resolvePresetGates("python-pytest", dir, nil, onPath("uv"))); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("uv gates = %q, want %q", got, want)
+	}
+
+	// Other presets are never wrapped.
+	if got := commands(resolvePresetGates("api-only", dir, nil, onPath("uv"))); got[0] != "npm run lint" {
+		t.Fatalf("api-only gates wrapped: %q", got)
 	}
 }
