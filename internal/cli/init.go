@@ -19,12 +19,12 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		overlay              string
 		requireSignedOverlay bool
 		adaptersCSV          string
-		modulesCSV  string
-		dir         string
-		goModule    string
-		dryRun      bool
-		force       bool
-		noDetect    bool
+		modulesCSV           string
+		dir                  string
+		goModule             string
+		dryRun               bool
+		force                bool
+		noDetect             bool
 	)
 
 	cmd := &cobra.Command{
