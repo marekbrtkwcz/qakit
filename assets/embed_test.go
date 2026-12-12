@@ -15,7 +15,7 @@ func TestAvailablePresetsAndModules(t *testing.T) {
 	}
 
 	modules := AvailableModules()
-	for _, want := range []string{"ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"} {
+	for _, want := range []string{"bug-triage", "ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"} {
 		if !containsString(modules, want) {
 			t.Errorf("expected module %q in %v", want, modules)
 		}
@@ -59,6 +59,19 @@ func TestLoadModuleInfoAndSupportsPreset(t *testing.T) {
 	for _, p := range AvailablePresets() {
 		if !ci.SupportsPreset(p) {
 			t.Errorf("expected ci-pipeline to support %q", p)
+		}
+	}
+
+	bt, err := LoadModuleInfo("bug-triage")
+	if err != nil {
+		t.Fatalf("LoadModuleInfo(bug-triage): %v", err)
+	}
+	if bt.Name != "bug-triage" || bt.Description == "" {
+		t.Fatalf("unexpected bug-triage info: %+v", bt)
+	}
+	for _, p := range AvailablePresets() {
+		if !bt.SupportsPreset(p) {
+			t.Errorf("expected bug-triage to support %q", p)
 		}
 	}
 

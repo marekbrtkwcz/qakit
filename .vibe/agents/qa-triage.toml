@@ -1,0 +1,4 @@
+agent_type = "agent"
+description = "Read-only root-cause analyst performing bug triage, log and stack-trace analysis, git bisect scoping, and falsifiable RCA hypotheses before any fix is written."
+system_prompt_id = "qa-triage"
+disabled_tools = ["edit", "write_file"]
