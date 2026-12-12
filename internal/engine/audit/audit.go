@@ -24,6 +24,10 @@ const (
 	StatusInvalidWaiver Status = "invalid-waiver"
 	StatusExpiredWaiver Status = "expired-waiver"
 	StatusWaived        Status = "waived"
+	// StatusOptIn marks a skip gated on configuration: a valid
+	// `qakit-optin:` comment names the environment variables that enable the
+	// test. It never fails the audit and is listed in Result.OptIns.
+	StatusOptIn Status = "opt-in"
 )
 
 // Rule identifies the class of silent skip or quality-gate suppression.
@@ -56,12 +60,17 @@ type Options struct {
 	Since string
 }
 
-// Waiver holds the parsed metadata from a `qakit-waiver:` comment.
+// Waiver holds the parsed metadata from a `qakit-waiver:` comment, or from a
+// `qakit-optin:` comment when OptIn is set.
 type Waiver struct {
 	Owner   string `json:"owner,omitempty"`
 	Expires string `json:"expires,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// OptIn marks a `qakit-optin: env=A,B reason="..."` comment: a skip that
+	// only runs when the named environment variables configure the test.
+	OptIn bool     `json:"optIn,omitempty"`
+	Env   []string `json:"env,omitempty"`
 }
 
 // Finding represents one detected skip or suppression site in the repository.
@@ -85,6 +94,10 @@ type Result struct {
 	Waived       int       `json:"waived"`
 	Findings     []Finding `json:"findings,omitempty"`
 	Waivers      []Finding `json:"waivers,omitempty"`
+	// OptedIn counts configuration-gated skips with a valid `qakit-optin:`
+	// comment, listed in OptIns. They never fail the audit.
+	OptedIn int       `json:"optedIn,omitempty"`
+	OptIns  []Finding `json:"optIns,omitempty"`
 	// Baseline is the baseline file that was applied ("" when none).
 	Baseline string `json:"baseline,omitempty"`
 	// Baselined counts findings accepted by the baseline; they do not fail
@@ -122,19 +135,33 @@ var defaultSkipDirs = map[string]bool{
 type rulePattern struct {
 	rule Rule
 	re   *regexp.Regexp
+	// unless, when set, cancels a match of re on the same line.
+	unless *regexp.Regexp
 }
 
 var (
 	jsRules = []rulePattern{
-		{RuleSkipTest, regexp.MustCompile(`\b(?:test|it|describe)\.(?:skip|fixme|only)\s*\(|\bx(?:it|test|describe)\s*\(`)},
-		{RuleSuppressLint, regexp.MustCompile(`(?://|/\*)\s*(?:eslint-disable(?:-next-line|-line)?|biome-ignore)\b`)},
-		{RuleSuppressType, regexp.MustCompile(`//\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
+		// Direct skips/focus, vitest skipIf/runIf, and node:test / mocha
+		// imperative skips (t.skip(), this.skip()).
+		{rule: RuleSkipTest, re: regexp.MustCompile(`\b(?:test|it|describe|suite)\.(?:skip|fixme|only|skipIf|runIf)\s*\(` +
+			`|\bx(?:it|test|describe)\s*\(` +
+			`|\b(?:t|this)\.skip\s*\(`)},
+		// A node:test `skip:` option passed to test/it/describe/suite on the
+		// same line. `{ skip: false }` runs the test; objects such as
+		// `{ skip: 10 }` outside a test call (pagination) are not matched.
+		{
+			rule:   RuleSkipTest,
+			re:     regexp.MustCompile(`\b(?:test|it|describe|suite)\s*\(.*[{,]\s*skip\s*:`),
+			unless: regexp.MustCompile(`[{,]\s*skip\s*:\s*false\b`),
+		},
+		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*(?:eslint-disable(?:-next-line|-line)?|biome-ignore)\b`)},
+		{rule: RuleSuppressType, re: regexp.MustCompile(`//\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
 	}
 	goTestSkipRule = rulePattern{
-		RuleSkipTest, regexp.MustCompile(`\b[tb]\.Skip(?:f|Now)?\s*\(`),
+		rule: RuleSkipTest, re: regexp.MustCompile(`\b[tb]\.Skip(?:f|Now)?\s*\(`),
 	}
 	goLintRule = rulePattern{
-		RuleSuppressLint, regexp.MustCompile(`//\s*nolint(?::|$|\s)`),
+		rule: RuleSuppressLint, re: regexp.MustCompile(`//\s*nolint(?::|$|\s)`),
 	}
 	// Python rules are tried in order and the first match wins (one finding
 	// per line). "# type: ignore" stays under suppress-lint, where it has
@@ -142,21 +169,23 @@ var (
 	pyRules = []rulePattern{
 		// Markers (decorators, `pytestmark = ...`, `pytest.param(..., marks=...)`),
 		// imperative skips/xfails, importorskip, and unittest equivalents.
-		{RuleSkipTest, regexp.MustCompile(`\bpytest\.mark\.(?:skip(?:if)?|xfail)\b` +
+		{rule: RuleSkipTest, re: regexp.MustCompile(`\bpytest\.mark\.(?:skip(?:if)?|xfail)\b` +
 			`|\bpytest\.(?:skip|xfail|importorskip)\s*\(` +
 			`|@unittest\.(?:skip(?:If|Unless)?|expectedFailure)\b` +
 			`|\bunittest\.SkipTest\b|\bself\.skipTest\s*\(`)},
-		{RuleSuppressLint, regexp.MustCompile(`#\s*(?:noqa|type:\s*ignore)\b` +
+		{rule: RuleSuppressLint, re: regexp.MustCompile(`#\s*(?:noqa|type:\s*ignore)\b` +
 			`|#\s*(?:ruff|flake8)\s*:\s*noqa\b` +
 			`|#\s*pylint\s*:\s*disable\b`)},
-		{RuleSuppressType, regexp.MustCompile(`#\s*pyright\s*:\s*ignore\b` +
+		{rule: RuleSuppressType, re: regexp.MustCompile(`#\s*pyright\s*:\s*ignore\b` +
 			`|#\s*mypy\s*:\s*(?:ignore-errors|disable-error-code)\b`)},
 	}
 	ciWorkflowRules = []rulePattern{
-		{RuleCIContinueOnError, regexp.MustCompile(`^\s*continue-on-error\s*:\s*true\b`)},
+		{rule: RuleCIContinueOnError, re: regexp.MustCompile(`^\s*continue-on-error\s*:\s*true\b`)},
 	}
 
 	waiverMarkerRe = regexp.MustCompile(`(?i)qakit-waiver\s*:\s*(.+)$`)
+	optInMarkerRe  = regexp.MustCompile(`(?i)qakit-optin\s*:\s*(.+)$`)
+	envNameRe      = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	waiverFieldRe  = regexp.MustCompile(`(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))`)
 )
 
@@ -240,13 +269,15 @@ func Run(opts Options) (Result, error) {
 		}
 
 		res.ScannedFiles++
-		findings, waivers := scanFile(relSlash, data, rules, today)
+		findings, waivers, optIns := scanFile(relSlash, data, rules, today)
 		if changed != nil {
 			findings = filterChanged(findings, changed[relSlash])
 			waivers = filterChanged(waivers, changed[relSlash])
+			optIns = filterChanged(optIns, changed[relSlash])
 		}
 		res.Findings = append(res.Findings, findings...)
 		res.Waivers = append(res.Waivers, waivers...)
+		res.OptIns = append(res.OptIns, optIns...)
 		return nil
 	})
 	if err != nil {
@@ -255,6 +286,7 @@ func Run(opts Options) (Result, error) {
 
 	sortFindings(res.Findings)
 	sortFindings(res.Waivers)
+	sortFindings(res.OptIns)
 
 	if !opts.IgnoreBaseline {
 		path := ResolveBaselinePath(dir, opts.BaselinePath)
@@ -288,6 +320,7 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 	res.Waived = len(res.Waivers)
+	res.OptedIn = len(res.OptIns)
 	res.Passed = len(res.Findings) == 0
 	return res, nil
 }
@@ -353,7 +386,7 @@ func isBinary(data []byte) bool {
 	return bytes.IndexByte(data[:limit], 0) >= 0
 }
 
-func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time) (findings []Finding, waivers []Finding) {
+func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time) (findings, waivers, optIns []Finding) {
 	lines := splitLines(data)
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -361,7 +394,7 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			continue
 		}
 		for _, rp := range rules {
-			if !rp.re.MatchString(line) {
+			if !rp.re.MatchString(line) || (rp.unless != nil && rp.unless.MatchString(line)) {
 				continue
 			}
 			// Skip-test patterns inside pure comment lines (not lint/type directives) are prose, not executed skips.
@@ -376,10 +409,19 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 				Rule:    rp.rule,
 				Snippet: truncateSnippet(trimmed, 120),
 			}
-			if !found {
+			switch {
+			case !found:
 				f.Status = StatusUnwaived
 				findings = append(findings, f)
-			} else {
+			case w.OptIn:
+				f.Waiver = w
+				f.Status = evaluateOptIn(w, rp.rule, lines)
+				if f.Status == StatusOptIn {
+					optIns = append(optIns, f)
+				} else {
+					findings = append(findings, f)
+				}
+			default:
 				f.Waiver = w
 				status := evaluateWaiver(w, today)
 				f.Status = status
@@ -392,7 +434,7 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			break // one finding per line
 		}
 	}
-	return findings, waivers
+	return findings, waivers, optIns
 }
 
 func isCommentOnlyLine(trimmed string) bool {
@@ -425,15 +467,19 @@ func findAdjacentWaiver(lines []string, idx int) (*Waiver, bool) {
 
 // parseWaiverLine parses `qakit-waiver: owner=@alice expires=2026-12-31 reason="..."`.
 func parseWaiverLine(line string) (*Waiver, bool) {
+	optIn := false
 	m := waiverMarkerRe.FindStringSubmatch(line)
 	if len(m) < 2 {
-		return nil, false
+		if m = optInMarkerRe.FindStringSubmatch(line); len(m) < 2 {
+			return nil, false
+		}
+		optIn = true
 	}
 	body := strings.TrimSpace(m[1])
 	body = strings.TrimSuffix(body, "*/")
 	body = strings.TrimSpace(body)
 
-	w := &Waiver{}
+	w := &Waiver{OptIn: optIn}
 	for _, fm := range waiverFieldRe.FindAllStringSubmatch(body, -1) {
 		key := strings.ToLower(fm[1])
 		val := fm[2]
@@ -451,9 +497,61 @@ func parseWaiverLine(line string) (*Waiver, bool) {
 			w.Expires = val
 		case "reason":
 			w.Reason = val
+		case "env":
+			for _, name := range strings.Split(val, ",") {
+				if name = strings.TrimSpace(name); name != "" {
+					w.Env = append(w.Env, name)
+				}
+			}
 		}
 	}
 	return w, true
+}
+
+// evaluateOptIn validates a `qakit-optin:` comment. It is accepted only on a
+// skip, with a reason, and with environment variable names that the file
+// actually reads outside opt-in comments: the skip must be gated on
+// configuration, not merely labeled as such.
+func evaluateOptIn(w *Waiver, rule Rule, lines []string) Status {
+	if rule != RuleSkipTest {
+		w.Error = fmt.Sprintf("qakit-optin only applies to skipped tests, not %s; use a qakit-waiver", rule)
+		return StatusInvalidWaiver
+	}
+	var problems []string
+	if w.Reason == "" {
+		problems = append(problems, "missing reason")
+	}
+	if len(w.Env) == 0 {
+		problems = append(problems, "missing env (the variables that enable the test)")
+	}
+	for _, name := range w.Env {
+		switch {
+		case !envNameRe.MatchString(name):
+			problems = append(problems, fmt.Sprintf("invalid env name %q (expected UPPER_SNAKE_CASE)", name))
+		case !readsEnvName(lines, name):
+			problems = append(problems, fmt.Sprintf("env %s is never referenced in this file", name))
+		}
+	}
+	if len(problems) > 0 {
+		w.Error = "invalid qakit-optin: " + strings.Join(problems, "; ")
+		return StatusInvalidWaiver
+	}
+	return StatusOptIn
+}
+
+// readsEnvName reports whether name appears as a whole word on a line that is
+// not itself a qakit-optin comment.
+func readsEnvName(lines []string, name string) bool {
+	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+	for _, line := range lines {
+		if optInMarkerRe.MatchString(line) {
+			continue
+		}
+		if re.MatchString(line) {
+			return true
+		}
+	}
+	return false
 }
 
 func evaluateWaiver(w *Waiver, today time.Time) Status {

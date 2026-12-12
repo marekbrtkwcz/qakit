@@ -10,6 +10,7 @@ import { thresholdsFromEnv } from "../src/scoring/thresholds.js";
 // grading canned answers.
 const live = (process.env.EVAL_LIVE || "") === "1";
 
+// qakit-optin: env=EVAL_LIVE reason="live provider calls run only via npm run eval:live"
 describe.skipIf(!live)("live LLM evaluation (real provider calls)", () => {
   test(
     "the configured provider clears the dataset thresholds and writes the report",

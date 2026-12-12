@@ -101,6 +101,7 @@ async function assertControlReachable(request: import("@playwright/test").APIReq
 }
 
 test.describe("Security regression baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_ALLOWLIST reason="runs only against localhost or an allowlisted target"
   test.skip(
     skipWithoutAllowlist,
     `Security regression tests skipped: target "${target}" is not the local default and QAKIT_SEC_ALLOWLIST is not set. Set QAKIT_SEC_ALLOWLIST explicitly to run security checks against this target.`
@@ -130,6 +131,7 @@ test.describe("Security regression baseline", () => {
 // Regression: probes must never follow redirects — a 3xx could lead the fetch
 // outside the QAKIT_SEC_ALLOWLIST (e.g. to a metadata or attacker host).
 test.describe("Redirect hardening baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_ALLOWLIST,QAKIT_SEC_REDIRECT_URL reason="probe runs once configured"
   test.skip(skipWithoutAllowlist || redirectURL === "", "QAKIT_SEC_REDIRECT_URL not set");
 
   test.beforeEach(() => {
@@ -171,6 +173,7 @@ test.describe("Secret hygiene baseline", () => {
 });
 
 test.describe("JWT alg:none baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_JWT_URL reason="probe runs once configured"
   test.skip(jwtURL === "", "QAKIT_SEC_JWT_URL not set");
 
   test.beforeEach(() => {
@@ -185,6 +188,7 @@ test.describe("JWT alg:none baseline", () => {
 });
 
 test.describe("SSRF baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_SSRF_URL reason="probe runs once configured"
   test.skip(ssrfURL === "", "QAKIT_SEC_SSRF_URL not set");
 
   test.beforeEach(() => {
@@ -201,6 +205,7 @@ test.describe("SSRF baseline", () => {
 });
 
 test.describe("Rate Limiting baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_RATELIMIT_URL reason="probe runs once configured"
   test.skip(rateLimitURL === "", "QAKIT_SEC_RATELIMIT_URL not set");
 
   test.beforeEach(() => {
@@ -222,6 +227,7 @@ test.describe("Rate Limiting baseline", () => {
 });
 
 test.describe("BOLA (IDOR) baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_BOLA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
   test.skip(!!bolaReady, `QAKIT_SEC_BOLA_URL probe skipped: ${bolaReady}`);
 
   test.beforeEach(() => {
@@ -244,6 +250,7 @@ test.describe("BOLA (IDOR) baseline", () => {
 });
 
 test.describe("BFLA baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_BFLA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
   test.skip(!!bflaReady, `QAKIT_SEC_BFLA_URL probe skipped: ${bflaReady}`);
 
   test.beforeEach(() => {
@@ -271,6 +278,7 @@ test.describe("BFLA baseline", () => {
 });
 
 test.describe("Mass Assignment baseline", () => {
+  // qakit-optin: env=QAKIT_SEC_MA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
   test.skip(!!maReady, `QAKIT_SEC_MA_URL probe skipped: ${maReady}`);
 
   test.beforeEach(() => {

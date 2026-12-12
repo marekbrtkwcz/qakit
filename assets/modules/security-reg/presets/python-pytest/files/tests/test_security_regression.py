@@ -42,6 +42,7 @@ def _assert_allowed_origin(target_url: str) -> None:
     if not raw_allowlist:
         if target_origin == "http://localhost:3000":
             return
+        # qakit-optin: env=QAKIT_SEC_ALLOWLIST reason="allowlisted targets only"
         pytest.skip(
             f"Security regression tests skipped: target origin {target_origin!r} "
             "is not the local default and QAKIT_SEC_ALLOWLIST is not set."
@@ -89,12 +90,15 @@ def _sec_client() -> httpx.Client:
 def _require_probe_setup(url_env: str) -> tuple[str, dict[str, str]]:
     probe_url = os.environ.get(url_env, "").strip()
     if not probe_url:
+        # qakit-optin: env=QAKIT_SEC_BOLA_URL,QAKIT_SEC_BFLA_URL,QAKIT_SEC_MA_URL reason="probe"
         pytest.skip(f"Security probe {url_env} is not set (qa-security-reg)")
     headers = _probe_headers()
     if not any(k.lower() == "authorization" for k in headers):
+        # qakit-optin: env=QAKIT_SEC_TOKEN reason="probes need the identity under test"
         pytest.skip(f"Security probe {url_env} skipped: QAKIT_SEC_TOKEN is not set")
     control_url = os.environ.get("QAKIT_SEC_CONTROL_URL", "").strip()
     if not control_url:
+        # qakit-optin: env=QAKIT_SEC_CONTROL_URL reason="probes need a control endpoint"
         pytest.skip(f"Security probe {url_env} skipped: QAKIT_SEC_CONTROL_URL is not set")
 
     _assert_allowed_origin(control_url)
@@ -125,6 +129,7 @@ def test_sec02_baseline_security_headers() -> None:
     """Target API must return X-Content-Type-Options: nosniff and safe CORS/Server headers."""
     base_url = os.environ.get("API_BASE_URL", "").strip()
     if not base_url:
+        # qakit-optin: env=API_BASE_URL reason="live probe runs once configured"
         pytest.skip("API_BASE_URL is not set; live security-header probe skipped")
     target = f"{base_url.rstrip('/')}/health"
     _assert_allowed_origin(target)
@@ -192,6 +197,7 @@ def test_sec06_jwt_alg_none_rejected() -> None:
     """JWT: unsigned alg:none tokens must be rejected with 401."""
     jwt_url = os.environ.get("QAKIT_SEC_JWT_URL", "").strip()
     if not jwt_url:
+        # qakit-optin: env=QAKIT_SEC_JWT_URL reason="probe runs once configured"
         pytest.skip("Security probe QAKIT_SEC_JWT_URL is not set (qa-security-reg)")
     _assert_allowed_origin(jwt_url)
     hdr = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode("ascii").rstrip("=")
@@ -211,6 +217,7 @@ def test_sec07_ssrf_metadata_blocked() -> None:
     """SSRF: cloud metadata addresses must be rejected with 400/403/422."""
     ssrf_url = os.environ.get("QAKIT_SEC_SSRF_URL", "").strip()
     if not ssrf_url:
+        # qakit-optin: env=QAKIT_SEC_SSRF_URL reason="probe runs once configured"
         pytest.skip("Security probe QAKIT_SEC_SSRF_URL is not set (qa-security-reg)")
     _assert_allowed_origin(ssrf_url)
     param = os.environ.get("QAKIT_SEC_SSRF_PARAM", "").strip() or "url"
@@ -229,6 +236,7 @@ def test_sec08_rate_limit_enforced() -> None:
     """Rate Limiting: burst traffic must trigger 429 or RateLimit-* headers."""
     rl_url = os.environ.get("QAKIT_SEC_RATELIMIT_URL", "").strip()
     if not rl_url:
+        # qakit-optin: env=QAKIT_SEC_RATELIMIT_URL reason="probe runs once configured"
         pytest.skip("Security probe QAKIT_SEC_RATELIMIT_URL is not set (qa-security-reg)")
     _assert_allowed_origin(rl_url)
     raw_burst = os.environ.get("QAKIT_SEC_RATELIMIT_BURST", "").strip()

@@ -99,3 +99,38 @@ func TestWriteSARIFCleanAudit(t *testing.T) {
 		t.Fatalf("expected an empty results array, got %s (err %v)", buf.String(), err)
 	}
 }
+
+func TestWriteSARIFOptIns(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "tests/live.test.ts", `const live = process.env.LIVE_URL ?? "";
+// qakit-optin: env=LIVE_URL reason="runs against a configured server"
+describe.skipIf(live === "")("live", () => {});
+`)
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil || !res.Passed || res.OptedIn != 1 {
+		t.Fatalf("Run: err=%v passed=%v optedIn=%d findings=%+v", err, res.Passed, res.OptedIn, res.Findings)
+	}
+	var buf bytes.Buffer
+	if err := WriteSARIF(&buf, res, "1.2.3"); err != nil {
+		t.Fatalf("WriteSARIF: %v", err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				Level        string `json:"level"`
+				Suppressions []struct {
+					Kind          string `json:"kind"`
+					Justification string `json:"justification"`
+				} `json:"suppressions"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &log); err != nil {
+		t.Fatalf("SARIF is not valid JSON: %v", err)
+	}
+	results := log.Runs[0].Results
+	if len(results) != 1 || results[0].Level != "note" || len(results[0].Suppressions) != 1 ||
+		results[0].Suppressions[0].Justification != `opt-in env=LIVE_URL reason="runs against a configured server"` {
+		t.Fatalf("unexpected opt-in SARIF result:\n%s", buf.String())
+	}
+}

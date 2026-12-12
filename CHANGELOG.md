@@ -7,6 +7,7 @@ to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- **`qakit-optin` for configuration-gated skips:** `qakit-optin: env=VAR_A,VAR_B reason="..."` next to a skipped test accepts it without an expiry when the file reads every named variable; opt-ins are listed in `optIns` / `optedIn` (JSON, MCP), counted in the CLI summary, and reported as suppressed notes in SARIF. Invalid opt-ins (no reason, no env, unreferenced variable, or on a lint/type suppression) fail as invalid waivers.
 - **Python environments (`internal/pyenv`):** `qakit verify`, the `hooks` Claude Code gate script, and the `ci-pipeline` workflow run ruff, mypy, and pytest through `uv run --frozen --all-extras` when `uv.lock` exists, `poetry run` with `poetry.lock`, otherwise `.venv`/`venv` (`python -m <tool>`), otherwise PATH — no activated virtualenv needed. `qakit doctor` knows `uv` and `poetry` and requires the one the project is locked with.
 - **Python audit rules:** `qakit audit` now flags `pytest.mark.xfail` (also `pytestmark` and `pytest.param(..., marks=...)`), `pytest.xfail()`, `pytest.importorskip()`, `@unittest.expectedFailure`, `self.skipTest()`, `unittest.SkipTest` (skip-test), `# ruff: noqa`, `# flake8: noqa`, `# pylint: disable` (suppress-lint), and `# pyright: ignore`, `# mypy: ignore-errors`, `# mypy: disable-error-code` (suppress-type). `# type: ignore` stays suppress-lint so existing baselines keep matching.
 - **Python stack detection:** `qakit init` also proposes `python-pytest` from `uv.lock`, `poetry.lock`, `Pipfile`, `setup.py`, `setup.cfg`, and `tox.ini`, and from `requirements*.txt` when `package.json` proposes nothing; every marker found is cited and the runner `qakit verify` will use is noted.
@@ -15,6 +16,13 @@ to semantic versioning.
 - **`qakit doctor --fix` / MCP `qakit_doctor_fix`:** sets `git core.hooksPath=.githooks` when the `git-hooks` module is attached and adds missing `@AGENTS.md` references to `CLAUDE.md`/`GEMINI.md`. `qakit_doctor` stays read-only.
 - **`qakit list --verbose` / `qakit_list` `verbose`:** per preset: files, skills, and required tools with minimum versions (same mapping as `qakit doctor`); per module: skills, agent roles, and managed and unmanaged files.
 - **`env` in custom `verify.gates`:** extra `KEY=VALUE` entries for the gate process; malformed gates fail `qakit verify` (other commands still load the manifest).
+
+### Fixed
+- **Scaffolds pass their own `qakit audit`:** a fresh `security-reg` install failed the audit the `ci-pipeline` workflow runs (web-e2e 8, python-pytest 8, go-api 4 findings), and the `llm-evals` live run and `pact` provider verification relied on a scanner gap. Their configuration-gated skips now carry `qakit-optin` comments, and a regression test initializes every preset with every compatible module and requires a clean audit. This repository's CI now audits `assets/` too.
+- **`qakit audit` JavaScript coverage:** `describe.skipIf`/`runIf`, `test.skipIf`, `t.skip()`, `this.skip()`, and a node:test `{ skip: ... }` option on a `test`/`it`/`describe`/`suite` call are reported as skip-test (`{ skip: false }` is not).
+
+### Upgrade notes
+- Starter test files are repository-owned, so `qakit sync` does not rewrite them. In a project scaffolded earlier, `qakit audit` may now report the configuration-gated skips in `security-reg` tests, `tests/live.eval.test.ts` (llm-evals), or `tests/provider/health.verify.test.ts` (pact): add the matching `qakit-optin: env=... reason="..."` comment above each skip (see the current templates), or accept them once with `qakit audit --write-baseline`.
 
 ## [1.2.0] — 2026-12-12
 

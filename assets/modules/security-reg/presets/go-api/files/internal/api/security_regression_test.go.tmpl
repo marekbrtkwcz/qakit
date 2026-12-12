@@ -42,6 +42,7 @@ func assertAllowedOrigin(t *testing.T, targetURL string) {
 		if targetOrigin == "http://localhost:3000" {
 			return
 		}
+		// qakit-optin: env=QAKIT_SEC_ALLOWLIST reason="runs only against localhost or an allowlisted target"
 		t.Skipf("Security regression tests skipped: target origin %q is not the local default and QAKIT_SEC_ALLOWLIST is not set. Set QAKIT_SEC_ALLOWLIST explicitly to run security checks against this target.", targetOrigin)
 	}
 	for _, entry := range strings.Split(rawAllowlist, ",") {
@@ -66,6 +67,7 @@ func probeURL(t *testing.T, envVar string) string {
 	t.Helper()
 	u := strings.TrimSpace(os.Getenv(envVar))
 	if u == "" {
+		// qakit-optin: env=QAKIT_SEC_BOLA_URL,QAKIT_SEC_BFLA_URL,QAKIT_SEC_MA_URL reason="probe runs once configured"
 		t.Skipf("Security probe %s is not set — BOLA/IDOR, BFLA, or Mass Assignment baseline skipped (qa-security-reg)", envVar)
 	}
 	return u
@@ -102,6 +104,7 @@ func probeToken(t *testing.T) string {
 	t.Helper()
 	token := strings.TrimSpace(os.Getenv("QAKIT_SEC_TOKEN"))
 	if token == "" {
+		// qakit-optin: env=QAKIT_SEC_TOKEN reason="probes need the identity under test"
 		t.Skipf("Security probe skipped: QAKIT_SEC_TOKEN is not set — probes are authenticated attacks; set the identity under test (qa-security-reg)")
 	}
 	return token
@@ -114,6 +117,7 @@ func probeControlURL(t *testing.T) string {
 	t.Helper()
 	u := strings.TrimSpace(os.Getenv("QAKIT_SEC_CONTROL_URL"))
 	if u == "" {
+		// qakit-optin: env=QAKIT_SEC_CONTROL_URL reason="probes need a control endpoint"
 		t.Skipf("Security probe skipped: QAKIT_SEC_CONTROL_URL is not set — a reachable control endpoint proves denials are real (qa-security-reg)")
 	}
 	return u

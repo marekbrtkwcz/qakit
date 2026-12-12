@@ -101,7 +101,7 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 		})
 	}
 
-	results := make([]sarifResult, 0, len(res.Findings)+len(res.Waivers))
+	results := make([]sarifResult, 0, len(res.Findings)+len(res.Waivers)+len(res.OptIns)+len(res.BaselinedFindings))
 	for _, f := range res.Findings {
 		msg := fmt.Sprintf("%s (%s): %s", ruleDescriptions[f.Rule], f.Status, strings.TrimSpace(f.Snippet))
 		if f.Waiver != nil && f.Waiver.Error != "" {
@@ -124,6 +124,21 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 			RuleID:       string(f.Rule),
 			Level:        "note",
 			Message:      sarifText{Text: fmt.Sprintf("%s (waived): %s", ruleDescriptions[f.Rule], strings.TrimSpace(f.Snippet))},
+			Locations:    sarifLocations(f),
+			Suppressions: []sarifSuppression{{Kind: "inSource", Justification: justification}},
+			Properties:   map[string]any{"status": f.Status},
+		})
+	}
+
+	for _, f := range res.OptIns {
+		justification := ""
+		if f.Waiver != nil {
+			justification = fmt.Sprintf("opt-in env=%s reason=%q", strings.Join(f.Waiver.Env, ","), f.Waiver.Reason)
+		}
+		results = append(results, sarifResult{
+			RuleID:       string(f.Rule),
+			Level:        "note",
+			Message:      sarifText{Text: fmt.Sprintf("%s (opt-in, runs when configured): %s", ruleDescriptions[f.Rule], strings.TrimSpace(f.Snippet))},
 			Locations:    sarifLocations(f),
 			Suppressions: []sarifSuppression{{Kind: "inSource", Justification: justification}},
 			Properties:   map[string]any{"status": f.Status},

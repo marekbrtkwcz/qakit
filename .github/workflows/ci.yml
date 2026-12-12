@@ -74,10 +74,11 @@ jobs:
         run: go build -trimpath -ldflags "-X github.com/marekbrtkwcz/qakit/internal/cli.Version=99.0.0" -o ./qakit ./cmd/qakit
 
       - name: Dogfood qakit audit on this repository
-        # assets/modules holds templates installed into other repositories
-        # (their intentional skips are that repository's business), and
-        # audit_test.go holds the scanner's own detection fixtures.
-        run: ./qakit audit --plain --exclude assets/modules --exclude internal/engine/audit/audit_test.go
+        # Templates under assets/ are scanned too: their configuration-gated
+        # skips carry qakit-optin comments, so a new undeclared skip in a
+        # template fails here. audit_test.go holds the scanner's own
+        # detection fixtures.
+        run: ./qakit audit --plain --exclude internal/engine/audit/audit_test.go
 
       - name: Verify ai-overlay + bug-triage + mcp-config + ci-pipeline + hooks
         run: |

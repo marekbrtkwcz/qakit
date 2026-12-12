@@ -44,7 +44,7 @@
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "5612b860c60650746b34685036dfd8ebe6485af2ae2eeb8543580af3fb4cb0c5",
+      "sha256": "9d1d2e045a72ef8aa5b74c2d0c001a536ba4af5f5418010178b002fe7a797be5",
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
@@ -52,7 +52,7 @@
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "e3fdb355cf8e6c57585c9b2c07b95fb5a5e7a3a0957a47b53d4ed5245c84aed8",
+      "sha256": "2bf82edb5eea587bc727f5839daa97a39f30da47b80a032c090032b4dd1ff81b",
       "managed": true
     },
     ".agents/skills/qa-triage/SKILL.md": {
@@ -76,7 +76,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "1b18661843c66d6f0d10456413719aaf083e74f05a062fe6697cd96e0a38911c",
+      "sha256": "008896b55979779e1bc13d9c3b587466d531031b66294a03af2f6cd9f53f471c",
       "managed": true
     },
     ".claude/agents/qa-triage.md": {
@@ -92,7 +92,7 @@
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "5612b860c60650746b34685036dfd8ebe6485af2ae2eeb8543580af3fb4cb0c5",
+      "sha256": "9d1d2e045a72ef8aa5b74c2d0c001a536ba4af5f5418010178b002fe7a797be5",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
@@ -108,7 +108,7 @@
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "26c87e4c2d62b1e54e334f5dd9b41e38d035f235fa1d89fdcf397ddf23694380",
+      "sha256": "d88543ea5b2139c072ad0b4119fbdc6aef06d455100608d957a68184412a38cb",
       "managed": true
     },
     ".github/agents/qa-triage.agent.md": {
@@ -152,7 +152,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "ee277e592dc28ff518a33ac8c36969d8d2dc73b04481c3a531910a7580c3e308",
+      "sha256": "5737ef55f70f08efbded46ed74f15f26e7157915fa200eecf9a92b17bd9adcdd",
       "managed": true
     },
     ".vibe/prompts/qa-triage.md": {

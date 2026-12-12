@@ -221,10 +221,18 @@ Reports are written before the exit code is decided, so a failing run still leav
 | *(default)* | Fails (exit 2) on any unwaived skip/suppression, invalid waiver, or expired waiver |
 | `--write-baseline` | Accepts every current finding as existing debt in `.qakit.audit-baseline.json` and exits 0; commit the file |
 | `--baseline <path>` / `--no-baseline` | Use another baseline file / ignore the baseline and report everything |
-| `--sarif <path>` | SARIF 2.1.0 report: findings as errors at file:line, active waivers and baselined findings as suppressed notes |
+| `--sarif <path>` | SARIF 2.1.0 report: findings as errors at file:line, active waivers, opt-ins, and baselined findings as suppressed notes |
+| `--since <ref>` | Report only findings on lines changed since the merge base of `<ref>` and `HEAD` (incl. staged, unstaged, untracked) |
 | `--exclude <path\|glob>` | Skip paths (repeatable) |
 
+Two kinds of adjacent comment (same line, or up to two comment lines above) accept a finding:
+
+- **`qakit-waiver: owner=@name expires=YYYY-MM-DD reason="..."`** — temporary debt on any rule; it fails again once it expires.
+- **`qakit-optin: env=VAR_A,VAR_B reason="..."`** — a *skipped test* that runs once configured (live probes, provider verification, paid API calls). It never expires, applies to `skip-test` findings only, and is valid only when the file actually reads every named variable; anything else is an invalid waiver. Opt-ins are listed separately (`optIns` in JSON, `opt-in(s)` in the summary) so reviewers still see what does not run by default.
+
 The baseline is applied automatically when `.qakit.audit-baseline.json` exists (CLI, `qakit_audit` over MCP, git hooks, and CI alike). Entries match by file, rule, and normalized source line — not line numbers — so edits elsewhere in a file keep them matched; a second copy of a baselined line is a new finding. Fixed entries are reported so the baseline only shrinks: review changes to it like code.
+
+Every scaffold passes its own audit: the configuration-gated probes in `security-reg`, the `llm-evals` live run, and the `pact` provider verification carry `qakit-optin` comments, and a test initializes every preset with every compatible module and audits the result.
 
 The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset. Set the repository variable `QAKIT_CODE_SCANNING=true` to also upload the audit SARIF to GitHub code scanning (public repositories or GitHub Advanced Security), so findings appear as PR annotations on the offending line; the job holds `security-events: write` only for that upload, and fork PRs skip it.
 

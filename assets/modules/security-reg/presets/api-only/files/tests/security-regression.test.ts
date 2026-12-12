@@ -126,6 +126,7 @@ async function assertControlReachable(probe: string): Promise<void> {
   );
 }
 
+// qakit-optin: env=QAKIT_SEC_ALLOWLIST reason="runs only against localhost or an allowlisted target"
 describe("Security regression baseline", { skip: skipWithoutAllowlist }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(target);
@@ -170,6 +171,7 @@ describe("Secret hygiene baseline", () => {
 });
 
 // JWT hardening: alg:none / unsigned token must be rejected with 401.
+// qakit-optin: env=QAKIT_SEC_JWT_URL reason="probe runs once configured"
 describe("JWT alg:none baseline", { skip: jwtURL === "" ? "QAKIT_SEC_JWT_URL not set" : false }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(jwtURL);
@@ -183,6 +185,7 @@ describe("JWT alg:none baseline", { skip: jwtURL === "" ? "QAKIT_SEC_JWT_URL not
 });
 
 // SSRF baseline: cloud metadata / loopback targets must be rejected.
+// qakit-optin: env=QAKIT_SEC_SSRF_URL reason="probe runs once configured"
 describe("SSRF baseline", { skip: ssrfURL === "" ? "QAKIT_SEC_SSRF_URL not set" : false }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(ssrfURL);
@@ -203,6 +206,7 @@ describe("SSRF baseline", { skip: ssrfURL === "" ? "QAKIT_SEC_SSRF_URL not set" 
 });
 
 // Rate Limiting baseline: burst requests must trigger 429 or expose RateLimit headers.
+// qakit-optin: env=QAKIT_SEC_RATELIMIT_URL reason="probe runs once configured"
 describe("Rate Limiting baseline", { skip: rateLimitURL === "" ? "QAKIT_SEC_RATELIMIT_URL not set" : false }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(rateLimitURL);
@@ -224,6 +228,7 @@ describe("Rate Limiting baseline", { skip: rateLimitURL === "" ? "QAKIT_SEC_RATE
 });
 
 // BOLA / IDOR: another user's resource must not be reachable with this identity.
+// qakit-optin: env=QAKIT_SEC_BOLA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
 describe("BOLA (IDOR) baseline", { skip: bolaReady }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(bolaURL);
@@ -244,6 +249,7 @@ describe("BOLA (IDOR) baseline", { skip: bolaReady }, () => {
 });
 
 // BFLA: a privileged function must not be invokable with this identity.
+// qakit-optin: env=QAKIT_SEC_BFLA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
 describe("BFLA baseline", { skip: bflaReady }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(bflaURL);
@@ -268,6 +274,7 @@ describe("BFLA baseline", { skip: bflaReady }, () => {
 });
 
 // Mass Assignment: elevated fields must be rejected or at least never reflected.
+// qakit-optin: env=QAKIT_SEC_MA_URL,QAKIT_SEC_TOKEN,QAKIT_SEC_CONTROL_URL reason="probe runs once configured"
 describe("Mass Assignment baseline", { skip: maReady }, () => {
   beforeEach(() => {
     assertAllowlistedTarget(maURL);

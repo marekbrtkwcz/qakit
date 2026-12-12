@@ -435,3 +435,103 @@ def test_ok(): assert "pytest.mark.skipped" != "xfailed"
 		}
 	}
 }
+
+func TestRunDetectsConditionalJSSkips(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "tests/a.test.ts", `import { describe, it, test } from "vitest";
+describe("suite", { skip: notConfigured }, () => {});
+test("x", { timeout: 5, skip: "later" }, () => {});
+describe.skipIf(!live)("live", () => {});
+it.runIf(enabled)("y", () => {});
+test("z", (t) => { t.skip("later"); });
+it("m", function () { this.skip(); });
+test("ok", { skip: false }, () => {});
+const page = await db.findMany({ skip: 10, take: 5 });
+`)
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	lines := map[int]bool{}
+	for _, f := range res.Findings {
+		if f.Rule != RuleSkipTest {
+			t.Errorf("line %d: rule %q, want skip-test", f.Line, f.Rule)
+		}
+		lines[f.Line] = true
+	}
+	for _, want := range []int{2, 3, 4, 5, 6, 7} {
+		if !lines[want] {
+			t.Errorf("line %d: conditional skip not reported", want)
+		}
+	}
+	for _, clean := range []int{8, 9} {
+		if lines[clean] {
+			t.Errorf("line %d: false positive", clean)
+		}
+	}
+}
+
+func TestRunAcceptsConfigGatedOptIns(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	writeTestFile(t, dir, "tests/test_probe.py", `import os
+import pytest
+
+JWT_URL = os.environ.get("QAKIT_SEC_JWT_URL", "")
+TOKEN = os.environ.get("QAKIT_SEC_TOKEN", "")
+
+
+def test_jwt() -> None:
+    if not JWT_URL or not TOKEN:
+        # qakit-optin: env=QAKIT_SEC_JWT_URL,QAKIT_SEC_TOKEN reason="probe runs only when configured"
+        pytest.skip("QAKIT_SEC_JWT_URL is not set")
+
+
+def test_same_line() -> None:
+    pytest.skip("off")  # qakit-optin: env=QAKIT_SEC_TOKEN reason="needs a token"
+`)
+	res, err := Run(Options{Dir: dir, Now: now})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !res.Passed || len(res.Findings) != 0 {
+		t.Fatalf("valid opt-ins must pass, got %+v", res.Findings)
+	}
+	if res.OptedIn != 2 || len(res.OptIns) != 2 {
+		t.Fatalf("OptedIn = %d (%d listed), want 2", res.OptedIn, len(res.OptIns))
+	}
+	first := res.OptIns[0]
+	if first.Status != StatusOptIn || first.Waiver == nil || !first.Waiver.OptIn ||
+		strings.Join(first.Waiver.Env, ",") != "QAKIT_SEC_JWT_URL,QAKIT_SEC_TOKEN" {
+		t.Fatalf("unexpected opt-in metadata: %+v / %+v", first, first.Waiver)
+	}
+	if res.Waived != 0 {
+		t.Fatalf("opt-ins must not count as waivers, Waived = %d", res.Waived)
+	}
+}
+
+func TestRunRejectsInvalidOptIns(t *testing.T) {
+	cases := map[string]string{
+		"missing reason": `pytest.skip("x")  # qakit-optin: env=API_BASE_URL`,
+		"missing env":    `pytest.skip("x")  # qakit-optin: reason="later"`,
+		"bad env name":   `pytest.skip("x")  # qakit-optin: env=api-url reason="later"`,
+		"env never read": `pytest.skip("x")  # qakit-optin: env=NOT_IN_FILE reason="later"`,
+		"not a skip":     `x = 1  # noqa: F401  qakit-optin: env=API_BASE_URL reason="later"`,
+	}
+	for name, line := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, dir, "tests/test_x.py", "import os\nimport pytest\nBASE = os.environ.get(\"API_BASE_URL\", \"\")\n"+line+"\n")
+			res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if res.Passed || res.Invalid != 1 || len(res.OptIns) != 0 {
+				t.Fatalf("invalid opt-in must fail as invalid, got passed=%v invalid=%d findings=%+v", res.Passed, res.Invalid, res.Findings)
+			}
+			if f := res.Findings[0]; f.Waiver == nil || f.Waiver.Error == "" {
+				t.Fatalf("invalid opt-in must explain why: %+v", f)
+			}
+		})
+	}
+}

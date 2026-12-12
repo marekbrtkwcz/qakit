@@ -22,6 +22,7 @@ const (
 	AuditStatusInvalidWaiver = audit.StatusInvalidWaiver
 	AuditStatusExpiredWaiver = audit.StatusExpiredWaiver
 	AuditStatusWaived        = audit.StatusWaived
+	AuditStatusOptIn         = audit.StatusOptIn
 
 	AuditRuleSkipTest          = audit.RuleSkipTest
 	AuditRuleSuppressLint      = audit.RuleSuppressLint

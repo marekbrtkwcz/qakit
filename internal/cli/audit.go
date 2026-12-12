@@ -30,6 +30,9 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			"# pylint: disable, # type: ignore, # pyright: ignore, # mypy: ignore-errors).\n" +
 			"Temporary suppressions require an adjacent comment:\n" +
 			"  qakit-waiver: owner=@alice expires=YYYY-MM-DD reason=\"why\"\n" +
+			"A skip gated on configuration (the test runs once env vars are set) takes:\n" +
+			"  qakit-optin: env=API_BASE_URL,API_TOKEN reason=\"why\"\n" +
+			"which is accepted only on a skip whose file reads every named variable.\n" +
 			"Exits with code 2 when any unwaived, invalid, or expired finding is present.\n\n" +
 			"Adopting on a legacy repository: `qakit audit --write-baseline` accepts the\n" +
 			"current findings as debt (" + engine.AuditBaselineFileName + "); later audits\n" +
@@ -103,8 +106,8 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			if len(res.Findings) > 0 {
 				fmt.Fprintln(out)
 			}
-			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s)\n",
-				res.Unwaived, res.Invalid, res.Expired, res.Waived)
+			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s), %d opt-in(s)\n",
+				res.Unwaived, res.Invalid, res.Expired, res.Waived, res.OptedIn)
 			if res.Baseline != "" {
 				fmt.Fprintf(out, "Baseline: %d known finding(s) accepted by %s\n", res.Baselined, res.Baseline)
 				if res.StaleBaseline > 0 {
@@ -113,7 +116,8 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if !res.Passed {
-				hint := "Add an adjacent comment: qakit-waiver: owner=@name expires=YYYY-MM-DD reason=\"why\""
+				hint := "Add an adjacent comment: qakit-waiver: owner=@name expires=YYYY-MM-DD reason=\"why\"\n" +
+					"   A skip that only runs when configured: qakit-optin: env=VAR_NAME reason=\"why\" (VAR_NAME must be read in the file)"
 				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("💡", plain), hint)
 				return exitError(ExitCodeDrift, fmt.Errorf("audit failed: %d finding(s) (%d unwaived, %d invalid, %d expired; exit code %d)",
 					len(res.Findings), res.Unwaived, res.Invalid, res.Expired, ExitCodeDrift))

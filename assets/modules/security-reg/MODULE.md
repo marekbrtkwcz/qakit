@@ -11,7 +11,8 @@ With `ai-overlay` the module installs the skill only.
 
 Besides the baseline security-header check, the suites contain configurable
 probes for the three rule categories of the skill. Each probe targets an
-explicit URL and skips (with a warning) when the variable is not set — baselines
+explicit URL and skips (with a warning, and a `qakit-optin` comment so `qakit audit`
+lists it as opt-in rather than failing) when the variable is not set — baselines
 never guess application internals:
 
 - `QAKIT_SEC_BOLA_URL` — BOLA/IDOR: cross-user access to this URL must return
