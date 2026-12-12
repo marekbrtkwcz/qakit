@@ -15,9 +15,10 @@ import (
 
 func newInitCmd(opts *globalOptions) *cobra.Command {
 	var (
-		preset      string
-		overlay     string
-		adaptersCSV string
+		preset               string
+		overlay              string
+		requireSignedOverlay bool
+		adaptersCSV          string
 		modulesCSV  string
 		dir         string
 		goModule    string
@@ -75,7 +76,8 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				DetectPreset: !noDetect,
 				// An --overlay flag is explicit consent; an overlay inherited
 				// from an existing .qakit.json still needs approval.
-				OverlayApprover: overlayApprover(cmd, opts, overlay != ""),
+				OverlayApprover:      overlayApprover(cmd, opts, overlay != ""),
+				OverlayRequireSigned: requireSignedOverlay,
 			})
 			if err != nil {
 				return err
@@ -132,6 +134,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&preset, "preset", "", fmt.Sprintf("Preset to install (%s); omit to keep the preset from an existing .qakit.json, or the %s default on a fresh repository (stack detection only suggests, pass --preset to install it)", strings.Join(assets.AvailablePresets(), ", "), "ai-overlay"))
 	cmd.Flags().StringVar(&overlay, "overlay", "", "Optional team overlay directory or Git URL (pass 'none' to clear an existing overlay)")
+	cmd.Flags().BoolVar(&requireSignedOverlay, "require-signed-overlay", false, "Require remote Git overlay commits to pass `git verify-commit` and persist overlayRequireSigned in .qakit.json")
 	cmd.Flags().StringVar(&adaptersCSV, "adapters", "", fmt.Sprintf("Comma-separated AI client adapters (%s, all); omit to keep adapters from an existing .qakit.json (default all)", strings.Join(adapter.Available(), ", ")))
 	cmd.Flags().StringVar(&modulesCSV, "modules", "", fmt.Sprintf("Comma-separated modules to attach (%s); omit to keep modules from an existing .qakit.json", strings.Join(assets.AvailableModules(), ", ")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")

@@ -281,6 +281,13 @@ func ResolveDirWithTimeout(targetDir, source string, timeout time.Duration) (str
 // silently move the pin. refresh bypasses the cache entirely
 // (`qakit overlay update`).
 func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, timeout time.Duration, approver Approver) (string, string, func(), error) {
+	return ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit, refresh, false, timeout, approver)
+}
+
+// ResolveDirPinnedWithPolicy is ResolveDirPinned with an explicit
+// forceRequireSigned flag so initial `qakit init --require-signed-overlay` can
+// enforce `git verify-commit` before any .qakit.json exists on disk.
+func ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit string, refresh, forceRequireSigned bool, timeout time.Duration, approver Approver) (string, string, func(), error) {
 	noop := func() {}
 	source = strings.TrimSpace(source)
 	if source == "" {
@@ -292,7 +299,13 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		if err := validateOverlayRef(repo, ref); err != nil {
 			return "", "", noop, err
 		}
-		requireSigned := requireSignedOverlay(targetDir)
+		refIsCommit := ref != "" && lockfile.ValidCommit(ref)
+		// When the URL itself pins a 40-char commit SHA (#<sha>), treat it as
+		// the target commit so cache lookup and checkout both target that SHA.
+		if pinnedCommit == "" && refIsCommit {
+			pinnedCommit = ref
+		}
+		requireSigned := forceRequireSigned || requireSignedOverlay(targetDir)
 		if !refresh {
 			if pinnedCommit != "" {
 				cacheDir := CacheDir(source, pinnedCommit)
@@ -332,7 +345,10 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		defer cancel()
 
 		args := []string{"clone", "--depth", "1", "--quiet"}
-		if ref != "" {
+		// `git clone --branch` accepts branches and tags, never raw commit SHAs.
+		// Commit-pinned URLs (#<40-char-sha>) clone the default branch and then
+		// fetch + checkout the exact SHA below.
+		if ref != "" && !refIsCommit {
 			args = append(args, "--branch", ref)
 		}
 		// "--" ends option parsing so the repository URL can never be
@@ -354,30 +370,35 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		// HEAD, which may have moved since the lockfile was written. Fetch and
 		// check out the pinned SHA instead — a plain sync/status must never move
 		// the lockfile. An unreachable pinned SHA is an error, not a silent
-		// upgrade to the latest commit.
-		if !refresh && pinnedCommit != "" && commit != pinnedCommit {
+		// upgrade to the latest commit. Also applies when the URL itself pins
+		// a raw commit SHA (#<sha>).
+		targetCommit := pinnedCommit
+		if refIsCommit {
+			targetCommit = ref
+		}
+		if (!refresh || refIsCommit) && targetCommit != "" && commit != targetCommit {
 			// Defense in depth: the pin must be a plain commit SHA — never an
 			// option like --upload-pack=<cmd> — and "--" ends option parsing.
-			if !lockfile.ValidCommit(pinnedCommit) {
+			if !lockfile.ValidCommit(targetCommit) {
 				_ = os.RemoveAll(tmpDir)
-				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %q is not a valid commit SHA; refusing to pass it to git", source, pinnedCommit)
+				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %q is not a valid commit SHA; refusing to pass it to git", source, targetCommit)
 			}
-			fetch := gitCmd(ctx, "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", "--", pinnedCommit)
+			fetch := gitCmd(ctx, "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", "--", targetCommit)
 			if out, err := fetch.CombinedOutput(); err != nil {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s is not reachable (HEAD is %s): %w: %s",
-					source, pinnedCommit, commit, err, strings.TrimSpace(string(out)))
+					source, targetCommit, commit, err, strings.TrimSpace(string(out)))
 			}
-			checkout := gitCmd(ctx, "-C", tmpDir, "checkout", "--quiet", pinnedCommit)
+			checkout := gitCmd(ctx, "-C", tmpDir, "checkout", "--quiet", targetCommit)
 			if out, err := checkout.CombinedOutput(); err != nil {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: checkout pinned commit %s: %w: %s",
-					source, pinnedCommit, err, strings.TrimSpace(string(out)))
+					source, targetCommit, err, strings.TrimSpace(string(out)))
 			}
 			commit = gitHead(tmpDir)
-			if commit != pinnedCommit {
+			if commit != targetCommit {
 				_ = os.RemoveAll(tmpDir)
-				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s resolved to %s; refusing to move the pin", source, pinnedCommit, commit)
+				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s resolved to %s; refusing to move the pin", source, targetCommit, commit)
 			}
 		}
 
@@ -401,10 +422,20 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		if err := os.MkdirAll(filepath.Dir(cacheDir), 0o755); err != nil {
 			return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
 		}
-		_ = os.RemoveAll(cacheDir)
+		// Try publishing directly first so a concurrent process's valid cache
+		// entry is never deleted out from under it. If Rename fails because
+		// cacheDir already exists, reuse it when its HEAD matches; only replace
+		// a stale or corrupt directory.
 		if err := manifest.RenameWithRetry(tmpDir, cacheDir); err != nil {
-			// Cache is best-effort: fall back to the temp copy.
-			return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
+			if info, statErr := os.Stat(cacheDir); statErr == nil && info.IsDir() && gitHead(cacheDir) == commit {
+				_ = os.RemoveAll(tmpDir)
+				return cacheDir, commit, noop, nil
+			}
+			_ = os.RemoveAll(cacheDir)
+			if err := manifest.RenameWithRetry(tmpDir, cacheDir); err != nil {
+				// Cache is best-effort: fall back to the temp copy.
+				return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
+			}
 		}
 		return cacheDir, commit, noop, nil
 	}
@@ -447,6 +478,22 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 	}
 	if timeout <= 0 {
 		timeout = DefaultGitTimeout
+	}
+
+	// A source pinned directly to a 40-char commit SHA (#<sha>) never moves:
+	// verify the remote is reachable and return that SHA.
+	if ref != "" && lockfile.ValidCommit(ref) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		cmd := gitCmd(ctx, "ls-remote", "--", repo, "HEAD")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			msg := strings.TrimSpace(string(out))
+			if msg != "" {
+				return "", fmt.Errorf("query upstream overlay %q: %w: %s", source, err, msg)
+			}
+			return "", fmt.Errorf("query upstream overlay %q: %w", source, err)
+		}
+		return ref, nil
 	}
 
 	target := "HEAD"

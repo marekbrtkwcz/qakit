@@ -187,6 +187,28 @@ func TestDetectStack(t *testing.T) {
 			wantSignal: "pyproject.toml | uv.lock",
 		},
 		{
+			name:       "vitest.config.js reports actual filename",
+			files:      map[string]string{"vitest.config.js": "export default {};\n"},
+			wantPreset: "vitest",
+			wantSignal: "vitest.config.js",
+		},
+		{
+			name:       "vitest.config.mts is detected",
+			files:      map[string]string{"vitest.config.mts": "export default {};\n"},
+			wantPreset: "vitest",
+			wantSignal: "vitest.config.mts",
+		},
+		{
+			name: "polyglot repo notes additional stacks",
+			files: map[string]string{
+				"playwright.config.ts": "export default {};\n",
+				"go.mod":               "module example.com/app\n",
+			},
+			wantPreset: "web-e2e",
+			wantSignal: "playwright.config.ts",
+			wantNote:   "go.mod (go-api)",
+		},
+		{
 			name:     "empty repository keeps the default",
 			files:    nil,
 			wantNote: "no package.json, go.mod, Python project files",

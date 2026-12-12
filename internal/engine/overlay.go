@@ -43,3 +43,7 @@ func pruneOverlayCache(source, keepCommit string) {
 func resolveOverlayDirPinned(targetDir, source, pinnedCommit string, refresh bool, timeout time.Duration, approver OverlayApprover) (string, string, func(), error) {
 	return overlay.ResolveDirPinned(targetDir, source, pinnedCommit, refresh, timeout, approver)
 }
+
+func resolveOverlayDirPinnedWithPolicy(targetDir, source, pinnedCommit string, refresh, forceRequireSigned bool, timeout time.Duration, approver OverlayApprover) (string, string, func(), error) {
+	return overlay.ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit, refresh, forceRequireSigned, timeout, approver)
+}

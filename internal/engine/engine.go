@@ -51,6 +51,10 @@ type InitOptions struct {
 	// OverlayApprover approves fetching the overlay source. An explicitly
 	// requested Overlay is user consent already; an inherited one is not.
 	OverlayApprover OverlayApprover
+	// OverlayRequireSigned enforces `git verify-commit` on remote overlay
+	// commits immediately (even before .qakit.json exists) and persists
+	// overlayRequireSigned: true in .qakit.json.
+	OverlayRequireSigned bool
 }
 
 // InitResult summarizes what init planned or applied.
@@ -151,8 +155,9 @@ func Init(opts InitOptions) (InitResult, error) {
 		QakitVersion: opts.QakitVersion,
 		Prev:         prev,
 
-		OverlayApprover: opts.OverlayApprover,
-		OverlayCommit:   pinned,
+		OverlayApprover:      opts.OverlayApprover,
+		OverlayCommit:        pinned,
+		OverlayRequireSigned: opts.OverlayRequireSigned,
 	})
 	if err != nil {
 		return InitResult{}, err

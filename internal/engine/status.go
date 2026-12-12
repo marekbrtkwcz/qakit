@@ -138,16 +138,20 @@ func Status(opts StatusOptions) (StatusResult, error) {
 // placeholders in starter files, deduplicates shared paths, and returns sorted
 // target paths. All content is normalized to LF.
 func renderPlannedFilesForDir(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string, approver OverlayApprover, pinnedCommit string) ([]string, []string, []string, map[string]adapter.PlannedFile, string, error) {
+	return renderPlannedFilesForDirWithPolicy(dir, preset, requestedModules, requestedAdapters, explicitGoModule, overlay, approver, pinnedCommit, false)
+}
+
+func renderPlannedFilesForDirWithPolicy(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string, approver OverlayApprover, pinnedCommit string, forceRequireSigned bool) ([]string, []string, []string, map[string]adapter.PlannedFile, string, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
 		return nil, nil, nil, nil, "", err
 	}
 	overlayCommit := ""
 	if overlay != "" {
-		// Approval is enforced inside resolveOverlayDirPinned, and only when a
+		// Approval is enforced inside resolveOverlayDirPinnedWithPolicy, and only when a
 		// network fetch is actually needed: a warm cache at the pinned commit
 		// resolves offline without any consent (CI, git hooks).
-		overlayDir, commit, cleanup, err := resolveOverlayDirPinned(dir, overlay, pinnedCommit, false, defaultOverlayGitTimeout, approver)
+		overlayDir, commit, cleanup, err := resolveOverlayDirPinnedWithPolicy(dir, overlay, pinnedCommit, false, forceRequireSigned, defaultOverlayGitTimeout, approver)
 		if err != nil {
 			return nil, nil, nil, nil, "", err
 		}

@@ -34,6 +34,10 @@ type reconcileInput struct {
 	// field as fallback); the overlay cache is reused offline only when it
 	// matches.
 	OverlayCommit string
+	// OverlayRequireSigned enforces `git verify-commit` on the remote overlay
+	// commit (even on the first init before .qakit.json exists) and records
+	// overlayRequireSigned: true in the manifest.
+	OverlayRequireSigned bool
 	// QuietStarterDrift silences the "starter file differs from the template"
 	// warning. Routine maintenance (sync, remove) must not re-warn about every
 	// ordinary user edit to starter files like package.json — that is noise.
@@ -74,7 +78,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
-	adapterNames, modules, paths, byPath, overlayCommit, err := renderPlannedFilesForDir(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay, in.OverlayApprover, in.OverlayCommit)
+	adapterNames, modules, paths, byPath, overlayCommit, err := renderPlannedFilesForDirWithPolicy(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay, in.OverlayApprover, in.OverlayCommit, in.OverlayRequireSigned)
 	if err != nil {
 		return reconcileOutput{}, err
 	}
@@ -91,10 +95,12 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 	}
 
 	var prevVerify *manifest.VerifyConfig
-	requireSigned := false
+	var prevAudit *manifest.AuditConfig
+	requireSigned := in.OverlayRequireSigned
 	if in.Prev != nil {
 		prevVerify = in.Prev.Verify
-		requireSigned = in.Prev.OverlayRequireSigned
+		prevAudit = in.Prev.Audit
+		requireSigned = requireSigned || in.Prev.OverlayRequireSigned
 	}
 	next := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,
@@ -105,6 +111,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		Modules:       modules,
 		Adapters:      adapterNames,
 		Verify:        prevVerify,
+		Audit:         prevAudit,
 		Files:         map[string]manifest.FileEntry{},
 		// Repository policy, edited by hand: carried over like verify.gates.
 		OverlayRequireSigned: requireSigned,

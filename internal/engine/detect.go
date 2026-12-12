@@ -30,6 +30,26 @@ var playwrightConfigs = []string{
 	"playwright.config.cjs",
 }
 
+// vitestConfigs lists the Vitest configuration filenames, in the order they are
+// checked.
+var vitestConfigs = []string{
+	"vitest.config.ts",
+	"vitest.config.mts",
+	"vitest.config.cts",
+	"vitest.config.js",
+	"vitest.config.mjs",
+	"vitest.config.cjs",
+}
+
+func firstExistingFile(dir string, names []string) string {
+	for _, name := range names {
+		if fileExists(filepath.Join(dir, name)) {
+			return name
+		}
+	}
+	return ""
+}
+
 // pythonStrongMarkers identify a Python project ahead of package.json, in the
 // order they are cited; pythonWeakMarkers only count when package.json
 // proposed nothing.
@@ -132,6 +152,7 @@ func DetectStack(dir string) StackDetection {
 		if fileExists(filepath.Join(dir, name)) {
 			det.Preset = "web-e2e"
 			det.Signals = append(det.Signals, name)
+			appendSecondaryStackNotes(dir, &det, "web-e2e")
 			return det
 		}
 	}
@@ -139,10 +160,12 @@ func DetectStack(dir string) StackDetection {
 	if fileExists(filepath.Join(dir, "go.mod")) {
 		det.Preset = "go-api"
 		det.Signals = append(det.Signals, "go.mod")
+		appendSecondaryStackNotes(dir, &det, "go-api")
 		return det
 	}
 
 	if detectPython(dir, &det, pythonStrongMarkers) {
+		appendSecondaryStackNotes(dir, &det, "python-pytest")
 		return det
 	}
 
@@ -179,9 +202,9 @@ func DetectStack(dir string) StackDetection {
 	case ok && pkg.has("vitest"):
 		det.Preset = "vitest"
 		det.Signals = append(det.Signals, "package.json: vitest")
-	case fileExists(filepath.Join(dir, "vitest.config.ts")) || fileExists(filepath.Join(dir, "vitest.config.js")):
+	case firstExistingFile(dir, vitestConfigs) != "":
 		det.Preset = "vitest"
-		det.Signals = append(det.Signals, "vitest.config.ts")
+		det.Signals = append(det.Signals, firstExistingFile(dir, vitestConfigs))
 	case ok && pkg.runsScript("node --test"):
 		det.Preset = "api-only"
 		det.Signals = append(det.Signals, `package.json: "node --test" script`)
@@ -227,6 +250,31 @@ func loadPackageJSONFile(dir string, det *StackDetection, name string) (packageJ
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+// appendSecondaryStackNotes notes additional language/stack markers present at
+// the repository root (e.g. a Go backend alongside a Playwright E2E suite) so
+// polyglot repositories get a hint about --dir or explicit --preset choices
+// without changing the primary preset precedence.
+func appendSecondaryStackNotes(dir string, det *StackDetection, primary string) {
+	var others []string
+	if primary != "go-api" && fileExists(filepath.Join(dir, "go.mod")) {
+		others = append(others, "go.mod (go-api)")
+	}
+	if primary != "python-pytest" {
+		for _, m := range pythonStrongMarkers {
+			if fileExists(filepath.Join(dir, m)) {
+				others = append(others, m+" (python-pytest)")
+				break
+			}
+		}
+	}
+	if primary != "web-e2e" && fileExists(filepath.Join(dir, "package.json")) {
+		others = append(others, "package.json (Node/TS)")
+	}
+	if len(others) > 0 {
+		det.Notes = append(det.Notes, "additional stack markers found at root: "+strings.Join(others, ", ")+" (use --preset to pick another or --dir for subdirectories)")
+	}
 }
 
 // containsTSFiles reports whether dir holds at least one TypeScript file,

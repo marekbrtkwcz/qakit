@@ -592,3 +592,58 @@ func TestWriteLockEdgeCases(t *testing.T) {
 		t.Fatalf("expected lockfile to be removed")
 	}
 }
+
+func TestResolveDirPinnedSupportsCommitSHARef(t *testing.T) {
+	useTempOverlayCache(t)
+	repoDir, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/v1/SKILL.md": "---\nname: v1\ndescription: Version 1.\n---\n\n# V1\n",
+	})
+	firstSHA := gitHead(repoDir)
+
+	// Add a second commit so HEAD moves past firstSHA.
+	v2Path := filepath.Join(repoDir, "skills", "v2", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(v2Path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(v2Path, []byte("---\nname: v2\ndescription: Version 2.\n---\n\n# V2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"-C", repoDir, "add", "."},
+		{"-C", repoDir, "-c", "user.name=qakit-test", "-c", "user.email=qakit-test@example.com", "commit", "-q", "-m", "v2"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	pinnedSource := repoURL + "#" + firstSHA
+	dir, commit, cleanup, err := ResolveDirPinned(t.TempDir(), pinnedSource, "", false, DefaultGitTimeout, nil)
+	if err != nil {
+		t.Fatalf("ResolveDirPinned with #<sha>: %v", err)
+	}
+	defer cleanup()
+	if commit != firstSHA {
+		t.Fatalf("resolved commit = %q, want %q", commit, firstSHA)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "skills", "v2", "SKILL.md")); !os.IsNotExist(err) {
+		t.Fatalf("checked out HEAD instead of pinned commit SHA")
+	}
+
+	remote, err := RemoteHead(pinnedSource, DefaultGitTimeout)
+	if err != nil || remote != firstSHA {
+		t.Fatalf("RemoteHead(%q) = %q, %v; want %q", pinnedSource, remote, err, firstSHA)
+	}
+}
+
+func TestResolveDirPinnedWithPolicyEnforcesSignedWithoutManifest(t *testing.T) {
+	useTempOverlayCache(t)
+	_, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/unsigned/SKILL.md": "---\nname: unsigned\ndescription: Unsigned.\n---\n\n# Unsigned\n",
+	})
+	_, _, cleanup, err := ResolveDirPinnedWithPolicy(t.TempDir(), repoURL, "", false, true, DefaultGitTimeout, nil)
+	defer cleanup()
+	if err == nil || !strings.Contains(err.Error(), "no valid trusted signature") {
+		t.Fatalf("expected signature verification failure on unsigned commit, got: %v", err)
+	}
+}
