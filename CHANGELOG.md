@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-12
+
 ### Added
 - **`security-reg` support for `llm-evals` (`assets/modules/security-reg/presets/llm-evals/`):** added `tests/security-guardrails.eval.test.ts` (Vitest + Zod) with static secret scanning across `tests/` and `datasets/`, fail-closed output-schema & PII/canary guardrail checks, and an opt-in `QAKIT_SEC_LLM_URL` direct/indirect prompt-injection probe gated by `QAKIT_SEC_ALLOWLIST`, plus `QAKIT_SEC_*` env wiring in `ci-pipeline` for `llm-evals`.
 - **`security-reg` support for `python-pytest` (`assets/modules/security-reg/presets/python-pytest/`):** added `tests/test_security_regression.py` (`pytest` + `httpx`, `mypy --strict` / `ruff` clean) with the `QAKIT_SEC_ALLOWLIST` origin kill switch, static secret scan, security-header check, and configurable BOLA/BFLA/Mass Assignment probes, plus `QAKIT_SEC_*` env wiring in `ci-pipeline` for `python-pytest`.

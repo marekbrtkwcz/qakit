@@ -16,8 +16,9 @@ flowchart LR
     V06["v0.6.0–0.7.0 ✅<br/>vitest, pact, llm-evals,<br/>MCP 2026-07-28, lockfile"]
     V08["v0.8.0–0.9.1 ✅<br/>Homebrew/Scoop/Winget,<br/>test-plans, config/, symlink hardening"]
     V010["v0.10.0 ✅<br/>python-pytest, bug-triage,<br/>overlay status, engine subpackages"]
+    V100["v1.0.0 ✅<br/>Kontrakty, OVERLAYS.md,<br/>security-reg (py/llm), hardening"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100
 ```
 
 ---
@@ -68,7 +69,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.10.0",
+  "qakitVersion": "1.0.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -262,8 +263,14 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Kolejne etapy (`v1.0.0+` — w przygotowaniu / backlog)
-* [x] **Kontrakty i dokumentacja `v1.0.0`:** `docs/CONTRACTS.md`, `docs/OVERLAYS.md`, offline’owy tool MCP `qakit_overlay_status`, wsparcie `security-reg` dla `python-pytest` oraz `llm-evals` (guardrails + prompt injection), a także anty-slopowe checki Tier-1 i higiena danych/czasu w core i domenowych skillach.
+### Wydanie `v1.0.0` — Stabilne kontrakty, `security-reg` dla Python/LLM i pełny hardening ✅ *(zrealizowane)*
+* [x] **Kontrakty i dokumentacja `v1.0.0`:** `docs/CONTRACTS.md` (CLI exit codes, `.qakit.json`, `.qakit.overlay.lock`, `qakit mcp`) oraz `docs/OVERLAYS.md`.
+* [x] **Offline’owy tool MCP `qakit_overlay_status`** i rozszerzenie `security-reg` na `python-pytest` oraz `llm-evals` (guardrails + prompt injection).
+* [x] **Zaostrzone skille i hardening silnika/CLI/MCP:** anty-slopowe checki Tier-1 w `qa-review`, higiena danych/czasu, same-FS cache overlayów, atomowy `OverlayUpdate`, obsługa tagów anotowanych, ograniczenie bufora `verify` i pełne pokrycie regresyjne.
+
+---
+
+### Kolejne etapy (`v1.1.0+` — backlog)
 * [ ] **Skaner „cichych skipów” i wygasających waiverów:** opcjonalny check (w `qakit doctor` / `qakit verify` lub jako moduł) wykrywający nieudokumentowane `test.skip`, `t.Skip`, `@pytest.mark.skip`, `continue-on-error: true`, `//nolint`, `eslint-disable`, `@ts-expect-error` oraz pilnujący 4 pól waivera (*co, dlaczego, właściciel, data wygaśnięcia*) z raportowaniem wygasłych wpisów jako finding.
 * [ ] **Rozszerzenie modułu `hooks` o GitHub Copilot (`.github/hooks/`):** deterministyczny kill switch k6 oraz bramki Stop w formacie `hooks.json` dla adaptera `copilot`, obok obecnych hooków Claude Code.
 * [ ] **Meta-evals skilli `qakit` (dogfooding `llm-evals`):** 6-testowa suita regresji samych skilli i ról `qakit` (*activation-positive*, *activation-negative*, *collision*, *contract*, *safety* — m.in. Approval Gate w `qa-review` i read-only w `qa-triage`, *persistence*) uruchamiana przed wydaniami.

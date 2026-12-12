@@ -22,7 +22,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--jso
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.10.0",
+  "qakitVersion": "1.0.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
