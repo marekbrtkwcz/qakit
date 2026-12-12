@@ -198,6 +198,22 @@ func TestLoadBundleCorePresetAndModuleLayers(t *testing.T) {
 	if wf, ok := pyFiles[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed || !strings.Contains(string(wf.Content), "pytest -q") {
 		t.Errorf("expected managed Python CI workflow for python-pytest, got %+v (exists=%v)", wf, ok)
 	}
+
+	// llm-evals + security-reg + ci-pipeline should include unmanaged LLM guardrail starter.
+	llmBundle, err := LoadBundle("llm-evals", "security-reg", "ci-pipeline")
+	if err != nil {
+		t.Fatalf("LoadBundle(llm-evals, security-reg, ci-pipeline): %v", err)
+	}
+	llmFiles := map[string]TemplateFile{}
+	for _, f := range llmBundle.Files {
+		llmFiles[f.Path] = f
+	}
+	if f, ok := llmFiles["tests/security-guardrails.eval.test.ts"]; !ok || f.Managed {
+		t.Errorf("expected unmanaged tests/security-guardrails.eval.test.ts in llm-evals bundle, got %+v (exists=%v)", f, ok)
+	}
+	if wf, ok := llmFiles[".github/workflows/qa-quality-gates.yml"]; !ok || !wf.Managed || !strings.Contains(string(wf.Content), "QAKIT_SEC_LLM_URL") {
+		t.Errorf("expected managed llm-evals CI workflow with QAKIT_SEC_LLM_URL, got %+v (exists=%v)", wf, ok)
+	}
 }
 
 func TestLoadBundleValidationErrors(t *testing.T) {

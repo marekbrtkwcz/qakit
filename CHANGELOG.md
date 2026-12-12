@@ -7,9 +7,13 @@ to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- **`security-reg` support for `llm-evals` (`assets/modules/security-reg/presets/llm-evals/`):** added `tests/security-guardrails.eval.test.ts` (Vitest + Zod) with static secret scanning across `tests/` and `datasets/`, fail-closed output-schema & PII/canary guardrail checks, and an opt-in `QAKIT_SEC_LLM_URL` direct/indirect prompt-injection probe gated by `QAKIT_SEC_ALLOWLIST`, plus `QAKIT_SEC_*` env wiring in `ci-pipeline` for `llm-evals`.
 - **`security-reg` support for `python-pytest` (`assets/modules/security-reg/presets/python-pytest/`):** added `tests/test_security_regression.py` (`pytest` + `httpx`, `mypy --strict` / `ruff` clean) with the `QAKIT_SEC_ALLOWLIST` origin kill switch, static secret scan, security-header check, and configurable BOLA/BFLA/Mass Assignment probes, plus `QAKIT_SEC_*` env wiring in `ci-pipeline` for `python-pytest`.
 - **Offline `qakit_overlay_status` MCP tool (`internal/mcp/`):** exposes `.qakit.overlay.lock` pin and local cache inspection to MCP clients strictly offline (`readOnlyHint: true`, zero network fetches).
 - **`v1.0.0` documentation (`docs/OVERLAYS.md`, `docs/CONTRACTS.md`):** team overlay authoring/pinning guide and formal stability contracts for CLI exit codes, `.qakit.json`, `.qakit.overlay.lock`, and `qakit mcp`.
+
+### Changed
+- **Tightened core and domain skills (`qa-review`, `qa-quality-gates`, `qa-planner`, `qa-security-reg`, `qa-web-e2e`, `qa-vitest`, `qa-api-testing`):** added Tier-1 "lying test" slop blocking in `qa-review`, evidence-only reporting rules in `qa-quality-gates`, diff-to-check change-relevance scoping in `qa-planner`, LLM guardrail & artifact PII-scrubbing rules in `qa-security-reg`/`qa-web-e2e`, and boundary-only mocking & timezone/clock pinning in `qa-vitest`/`qa-api-testing`.
 
 ## [0.10.0] — 2026-12-12
 

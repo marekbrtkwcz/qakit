@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.10.0",
+  "qakitVersion": "dev",
   "preset": "ai-overlay",
   "modules": [
     "bug-triage"
@@ -40,11 +40,11 @@
       "managed": true
     },
     ".agents/skills/qa-planner/SKILL.md": {
-      "sha256": "a4b8c89641e32bb62b78eb611041855826e8102558c6390fd50ba596019fb835",
+      "sha256": "f447a2559339920afc8e5b91f5e8c81eea2e144a159c97f4e879db3e1ba26141",
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "c7416db149766fd0f70495dcc28cd7aee5df0123438153e706dd29f0bd4cdde6",
+      "sha256": "f84c2596afef73d65b7f519477627b7844067db80fb823c3c25dec4a80ac0f27",
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
@@ -52,7 +52,7 @@
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "7c9e478727774e768a1c43707191c276fda9b065d5f31984ff2fa25bbfee8d0b",
+      "sha256": "74e629e1bb825184ff5cae26770b5c5d5639588bbca84038658fb0f828c42af2",
       "managed": true
     },
     ".agents/skills/qa-triage/SKILL.md": {
@@ -68,7 +68,7 @@
       "managed": true
     },
     ".claude/agents/qa-planner.md": {
-      "sha256": "a7b0b74e7aa1274fd09ca2173f8020d606a5eebb2913d8a219260da9e55769dc",
+      "sha256": "e222170cb5f4f81c1b3ea3939163ea86b428a9eb8693662436ce55990f160175",
       "managed": true
     },
     ".claude/agents/qa-refactor.md": {
@@ -76,7 +76,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "a7d586e0093217cb1574a50f857660741a44f3bcc2d9b238365c9693012aaf18",
+      "sha256": "aa85e38871f4ce294547b0c29499400f59b6686d5ffa10575afe09e62dbc43ff",
       "managed": true
     },
     ".claude/agents/qa-triage.md": {
@@ -92,7 +92,7 @@
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "c7416db149766fd0f70495dcc28cd7aee5df0123438153e706dd29f0bd4cdde6",
+      "sha256": "f84c2596afef73d65b7f519477627b7844067db80fb823c3c25dec4a80ac0f27",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
@@ -100,7 +100,7 @@
       "managed": true
     },
     ".github/agents/qa-planner.agent.md": {
-      "sha256": "01622765b7a5a8695234b8805dc3f66c40f0208a382429d33bc8501ee3656b4b",
+      "sha256": "aae39d75cf6f7e64354725f64042e10aacb8a8f3be691aa0f7038770bae9b355",
       "managed": true
     },
     ".github/agents/qa-refactor.agent.md": {
@@ -108,7 +108,7 @@
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "65d6ab937f17cf8131da48e4245d926e124ca050e27d211689b0a07f377125df",
+      "sha256": "376b2ec6be6c99f58ef5a63c4593df68610debe54a8c114719705e332a4fc31f",
       "managed": true
     },
     ".github/agents/qa-triage.agent.md": {
@@ -144,7 +144,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-planner.md": {
-      "sha256": "63fdce58cd4926989d5de97dcad12181bdfa566fc04fca33b63072b4b7092698",
+      "sha256": "00b085db5a1e30fd64c0f582d67ed2155c8c6cfc07674651d1c0f5d3d2689094",
       "managed": true
     },
     ".vibe/prompts/qa-refactor.md": {
@@ -152,7 +152,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "fb67f44e044de01c23ac653812a2ee9ef512dee6f63892b5b45c3d33e10f1d1d",
+      "sha256": "e19b5224bfc49f15fa4819fbf03af5c98d37e477a46b1de6fa2471054fbcb216",
       "managed": true
     },
     ".vibe/prompts/qa-triage.md": {

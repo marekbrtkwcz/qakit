@@ -28,4 +28,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Deterministic smoke evals (green twice in a row)
+        env:
+          QAKIT_SEC_ALLOWLIST: ${{ vars.QAKIT_SEC_ALLOWLIST }}
+          QAKIT_SEC_TOKEN: ${{ secrets.QAKIT_SEC_TOKEN }}
+          QAKIT_SEC_LLM_URL: ${{ vars.QAKIT_SEC_LLM_URL }}
         run: npm test && npm test

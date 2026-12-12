@@ -259,3 +259,11 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`qakit doctor` dla `git-hooks`:** ostrzeżenie, gdy moduł `git-hooks` jest podpięty, a lokalnie nie ustawiono `git config core.hooksPath .githooks`.
 * [x] **Moduł `+bug-triage`:** rola `qa-triage` (`disallowedTools: Edit, Write`), skill `qa-bug-triage` (5-krokowa pętla RCA → red test → minimalny fix → `qakit verify` 2× → `qa-review`) oraz szablon `docs/bug-reports/TEMPLATE.md`.
 * [x] **Refaktor `internal/engine/`:** wydzielenie niezależnych podpakietów `dirlock`, `overlay` i `verify` za cienką fasadą w `internal/engine`.
+
+---
+
+### Kolejne etapy (`v1.0.0+` — w przygotowaniu / backlog)
+* [x] **Kontrakty i dokumentacja `v1.0.0`:** `docs/CONTRACTS.md`, `docs/OVERLAYS.md`, offline’owy tool MCP `qakit_overlay_status`, wsparcie `security-reg` dla `python-pytest` oraz `llm-evals` (guardrails + prompt injection), a także anty-slopowe checki Tier-1 i higiena danych/czasu w core i domenowych skillach.
+* [ ] **Skaner „cichych skipów” i wygasających waiverów:** opcjonalny check (w `qakit doctor` / `qakit verify` lub jako moduł) wykrywający nieudokumentowane `test.skip`, `t.Skip`, `@pytest.mark.skip`, `continue-on-error: true`, `//nolint`, `eslint-disable`, `@ts-expect-error` oraz pilnujący 4 pól waivera (*co, dlaczego, właściciel, data wygaśnięcia*) z raportowaniem wygasłych wpisów jako finding.
+* [ ] **Rozszerzenie modułu `hooks` o GitHub Copilot (`.github/hooks/`):** deterministyczny kill switch k6 oraz bramki Stop w formacie `hooks.json` dla adaptera `copilot`, obok obecnych hooków Claude Code.
+* [ ] **Meta-evals skilli `qakit` (dogfooding `llm-evals`):** 6-testowa suita regresji samych skilli i ról `qakit` (*activation-positive*, *activation-negative*, *collision*, *contract*, *safety* — m.in. Approval Gate w `qa-review` i read-only w `qa-triage`, *persistence*) uruchamiana przed wydaniami.

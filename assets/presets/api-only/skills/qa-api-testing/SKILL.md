@@ -16,5 +16,6 @@ description: Enforce API & contract testing standards — typed client layer, st
 ## Non-Negotiable Bans
 - **Factories, Faker Stability & Clean Test Bodies:** Use one base payload factory plus an override helper (`overrides`) instead of proliferating single-case factory functions; store `@faker-js/faker` values in variables before requests and assertions, forbid branching logic (`if`/`switch`/`while`) inside a single test body, and avoid vague `toBeTruthy()` matchers.
 - **Lifecycle Cleanup Only:** Tear down created records in `afterEach` / fixture hooks rather than ad-hoc `try/finally` blocks.
-- **Zero Secret Leakage:** Redact `Authorization`, `Cookie`, and API key headers before logging request/response diagnostics.
+- **Zero Secret Leakage:** Redact `Authorization`, `Cookie`, and API key headers before logging request/response diagnostics, and use synthetic fixtures instead of production PII copies.
+- **Deterministic Time & Boundary Stubs:** Freeze/inject clocks and pin timezones for TTL/expiry tests; stub only external 3rd-party boundaries and keep stub payloads validated against the same Zod schemas as live responses.
 - **Lint & Deterministic Runs:** Every change must pass `npm run lint` (Biome), `npm run typecheck`, and 2 consecutive `npm test` runs without shared mutable state.

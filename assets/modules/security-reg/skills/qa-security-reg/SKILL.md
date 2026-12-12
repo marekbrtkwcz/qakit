@@ -11,6 +11,8 @@ description: Enforce security regression testing standards (BOLA/IDOR, BFLA, Mas
 - **Auth & Abuse Controls:** Verify JWT hardening (`alg: none`, invalid signature, expired tokens -> `401`) and Rate Limiting (`429` or `RateLimit-*` enforcement on sensitive endpoints).
 - **Transport, CORS & Session Hardening:** Assert security headers (`Content-Security-Policy`, `X-Content-Type-Options`, `Strict-Transport-Security`), cookie flags (`HttpOnly`, `Secure`, `SameSite`), and safe CORS (never reflect arbitrary `Origin` with `Access-Control-Allow-Credentials: true`).
 - **Secret Hygiene:** Keep a deterministic secret-pattern scan over test files so live API keys, tokens, or private keys can never be committed.
+- **LLM Guardrails (when testing LLM/RAG features):** Cover direct and indirect prompt injection (including untrusted retrieved context or tool outputs), PII/secret leakage in model responses, strict output-schema enforcement, and fail-closed refusal behavior.
+- **Test Artifact & PII Hygiene:** Use synthetic/anonymized fixtures instead of production data copies, and scrub PII/tokens from traces, screenshots, and HAR files before uploading CI artifacts.
 
 ## Non-Negotiable Safety Rules
 - **Hard Kill Switch:** Every security regression suite MUST compare exact URL origins (`new URL(x).origin`) against an explicit allowlist (`QAKIT_SEC_ALLOWLIST`) — never use `startsWith(...)` — and abort immediately if the target origin is not in an explicitly configured allowlist. Never target production. Without an explicit `QAKIT_SEC_ALLOWLIST`, suites MUST skip (not run) against any target other than the local default — never auto-allow the target URL.

@@ -13,7 +13,7 @@ description: Enforce Playwright E2E standards — 3-layer API architecture, Page
 - **Zero Console & 5xx Background Noise:** Import `test` from `src/fixtures/test.ts` so uncaught `pageerror` exceptions and unexpected HTTP `5xx` responses fail the test automatically.
 - **UI + API Verification:** For state-mutating flows (create/update/delete), assert both the visible UI outcome and the persisted API state.
 - **Contract Validation:** Validate API payloads used for setup or verification against Zod schemas (`schema.parse(...)`).
-- **Failure Diagnostics & Linting:** Keep `trace: "retain-on-failure"`, `screenshot: "only-on-failure"`, and `video: "retain-on-failure"` in `playwright.config.ts`, and pass `npm run lint` (Biome) + `npm run typecheck`.
+- **Failure Diagnostics & Linting:** Keep `trace: "retain-on-failure"`, `screenshot: "only-on-failure"`, and `video: "retain-on-failure"` in `playwright.config.ts`, scrub PII/auth tokens from recorded HARs and trace artifacts, and pass `npm run lint` (Biome) + `npm run typecheck`.
 
 ## Non-Negotiable Bans
 - **Zero `waitForTimeout`:** Never use arbitrary sleeps (`page.waitForTimeout`, `setTimeout`). Use web-first assertions (`expect(locator).toBeVisible()`) or explicit network/state waits.
