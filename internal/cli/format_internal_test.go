@@ -12,7 +12,7 @@ import (
 func TestDoctorBadge(t *testing.T) {
 	cases := []struct {
 		found, optional, plain bool
-		want                    string
+		want                   string
 	}{
 		{found: true, plain: true, want: "[OK]      "},
 		{found: true, plain: false, want: "✅ OK      "},
@@ -134,11 +134,11 @@ func TestAuditStatusBadge(t *testing.T) {
 
 func TestShortSHA(t *testing.T) {
 	cases := map[string]string{
-		"":                                              "none",
-		"abc":                                           "abc",
-		"abcdefghijkl":                                  "abcdefghijkl",
-		"abcdefghijklm":                                  "abcdefghijkl",
-		"abcdef1234567890abcdef1234567890abcdef12":      "abcdef123456",
+		"":              "none",
+		"abc":           "abc",
+		"abcdefghijkl":  "abcdefghijkl",
+		"abcdefghijklm": "abcdefghijkl",
+		"abcdef1234567890abcdef1234567890abcdef12": "abcdef123456",
 	}
 	for in, want := range cases {
 		got := shortSHA(in)
