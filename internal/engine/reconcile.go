@@ -388,10 +388,32 @@ func readIfExists(fullPath string) ([]byte, bool, error) {
 
 // safeJoin rejects manifest paths that are absolute or escape the target directory,
 // so a tampered .qakit.json can never make sync delete files outside the repository.
+//
+// It also rejects a symbolic link at any existing component below dir: a
+// cloned repository whose `.claude` (or any parent of a managed file) links
+// to e.g. ~/.config would otherwise make init/sync write and remove files
+// outside the repository, and status/diff read them. dir itself may be a
+// symlink (e.g. /home -> /var/home); only components inside it are checked.
+// Missing components are fine: MkdirAll creates real directories for them.
 func safeJoin(dir, relPath string) (string, error) {
 	native := filepath.FromSlash(relPath)
 	if !filepath.IsLocal(native) {
 		return "", fmt.Errorf("refusing unsafe path %q in %s", relPath, manifest.FileName)
+	}
+	cur := dir
+	for _, part := range strings.Split(native, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", fmt.Errorf("inspect %s: %w", relPath, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			rel, _ := filepath.Rel(dir, cur)
+			return "", fmt.Errorf("refusing to follow symbolic link %q for managed path %q: it could point outside the repository; replace it with a real directory or file", filepath.ToSlash(rel), relPath)
+		}
 	}
 	return filepath.Join(dir, native), nil
 }

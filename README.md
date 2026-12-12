@@ -26,8 +26,8 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `llm-evals`, `python-pytest`, `web-e2e` | `qa-security-reg` skill and security regression baseline (BOLA/BFLA/Mass Assignment, CORS, JWT, SSRF, Rate Limiting, LLM guardrails, secret scan) with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
-| `hooks` | All presets | Claude Code (`.claude/settings.json`) and GitHub Copilot (`.github/hooks/qakit.json`) hooks enforcing QA gates deterministically: a PreToolUse/`preToolUse` kill switch blocking heavy k6 profiles (any casing/quoting, `--vus`/`--duration` thresholds, Bash/PowerShell/k6 MCP) and a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates` from `.qakit.json`). |
-| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks`. |
+| `hooks` | All presets | Claude Code (`.claude/settings.json`) and GitHub Copilot (`.github/hooks/qakit.json`) hooks enforcing QA gates deterministically: a PreToolUse/`preToolUse` kill switch blocking heavy k6 profiles (any casing/quoting, `--vus`/`--duration` thresholds, Bash/PowerShell/k6 MCP) and a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates` from `.qakit.json`). The k6 kill switch is a guardrail against accidental heavy runs, not a security boundary (a wrapper script or alias bypasses it). |
+| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them). |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
@@ -193,6 +193,8 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
   }
 }
 ```
+
+> **Security:** gates are arbitrary commands with your user's permissions — treat `verify.gates` like a `Makefile` or `npm test` script. Review them before running `qakit verify` or enabling `git-hooks`/`hooks` in a repository you did not write. Over MCP, `qakit_verify` runs custom gates only when they match the committed `HEAD` version of `.qakit.json`, so an agent cannot edit the manifest and execute new commands without a reviewed commit.
 
 ### `qakit verify` options
 

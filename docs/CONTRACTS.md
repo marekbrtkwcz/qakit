@@ -44,6 +44,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--jso
 ### Manifest Invariants
 - **`managed: false` files** (such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/test-plans/TEMPLATE.md`, `docs/bug-reports/TEMPLATE.md`, and starter tests) are seeded once if missing and **never** overwritten by `init` or `sync` — even with `--force` — nor recreated if intentionally deleted.
 - **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
+- **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
 - **Downgrade guard:** An older `qakit` binary refuses to reconcile a manifest written by a newer release unless `--force` is passed. Developer builds (`dev`) bypass the guard.
 
 ## 3. Overlay Lockfile Contract (`.qakit.overlay.lock`, `schemaVersion: 1`)
@@ -67,6 +68,6 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--jso
 - **Transport:** JSON-RPC 2.0 over `stdio` (newline-delimited), supporting both `2026-07-28` (`server/discover`) and `2025-03-26` (`initialize`) protocol handshakes, concurrent dispatch, `notifications/progress`, and `notifications/cancelled`.
 - **Network policy:** MCP tool calls **never** perform unapproved network fetches of remote Git overlays (remote cache misses are denied; `qakit_overlay_status` is strictly offline).
 - **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`.
-- **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`.
+- **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`. Custom `verify.gates` are arbitrary commands, so over MCP they run **only if identical to the `.qakit.json` committed at `HEAD`**; uncommitted or edited gates (or a directory outside Git) return a tool error before any gate starts. Preset default gates are unaffected, and the CLI (`qakit verify`) is not restricted.
 - **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`.
 - **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`.

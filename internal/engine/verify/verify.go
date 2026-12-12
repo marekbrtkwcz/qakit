@@ -146,6 +146,11 @@ type Options struct {
 	// Hooks receives live progress events while gates run. All fields are
 	// optional; a zero Hooks keeps verify silent.
 	Hooks Hooks
+	// RequireCommittedGates refuses to run custom verify.gates from
+	// .qakit.json unless they match the committed HEAD version. The MCP
+	// server sets it so an agent cannot edit the manifest and run arbitrary
+	// commands through qakit_verify; preset default gates are unaffected.
+	RequireCommittedGates bool
 
 	// Test-only dependency injection (defaults to defaultPresetGates and exec.LookPath).
 	presetGatesFn func(string) []GateCommand
@@ -219,6 +224,12 @@ func Run(opts Options) (Result, error) {
 	unlock()
 	if err != nil {
 		return Result{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+
+	if opts.RequireCommittedGates {
+		if err := checkCommittedGates(opts.Dir, prev); err != nil {
+			return Result{}, err
+		}
 	}
 
 	gates, err := filterGates(resolveManifestGates(prev, opts.Dir, opts.presetGatesFn, opts.lookPathFn), opts.Gates)

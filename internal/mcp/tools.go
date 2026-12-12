@@ -202,6 +202,9 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			FailFast: args.FailFast,
 			Context:  ctx,
 			Hooks:    verifyHooks(newProgressReporter(ctx, sess, proto.progressToken)),
+			// Custom gates are arbitrary commands: over MCP they must be
+			// committed, so editing .qakit.json is not a shell bypass.
+			RequireCommittedGates: true,
 		})
 		if err != nil {
 			return toolError(err), nil

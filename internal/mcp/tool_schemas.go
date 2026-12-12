@@ -162,7 +162,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_verify",
-			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON. Narrow the run with `gates` or stop at the first failure with `fail_fast`. Long run: send a progressToken in `_meta` to receive notifications/progress per gate, and notifications/cancelled to stop it (the gate process tree is killed, result.cancelled=true).",
+			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON. Narrow the run with `gates` or stop at the first failure with `fail_fast`. Long run: send a progressToken in `_meta` to receive notifications/progress per gate, and notifications/cancelled to stop it (the gate process tree is killed, result.cancelled=true). Custom verify.gates from .qakit.json run only when they match the version committed at HEAD; edited or uncommitted gates are refused.",
 			Annotations: &ToolAnnotations{
 				ReadOnlyHint:    boolPtr(false),
 				DestructiveHint: boolPtr(false),

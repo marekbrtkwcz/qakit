@@ -6,6 +6,10 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Security
+- **Managed paths never follow symbolic links (`internal/engine/reconcile.go`):** `init`, `sync`, `add`, `remove`, `status`, and `diff` now refuse a symlink at any path component below the target directory. Previously a repository whose `.claude/` (or any parent of a managed file) was a symlink made `qakit` write and remove managed files outside the repository, and `status`/`diff` read the link target. The target directory itself may still be a symlink.
+- **`qakit_verify` over MCP only runs committed custom gates (`internal/engine/verify/committed.go`):** custom `verify.gates` are arbitrary commands; an agent could edit `.qakit.json` and call `qakit_verify` to run them without the client's shell-permission prompt. The MCP tool now requires the gates to match `.qakit.json` at `HEAD` (`verify.ErrUncommittedGates` otherwise). Preset default gates and the `qakit verify` CLI are unchanged.
+
 ### Fixed
 - **Emoji badge alignment in CLI tables (`internal/cli/format.go`):** table columns (`status`, `init`/`add`/`sync`/`remove`, `doctor`, `audit`, `verify`) are now padded by terminal display width (`uniseg.StringWidth`) instead of rune count, and badges that relied on a U+FE0F variation selector (rendered one or two columns depending on the terminal) were replaced with single-code-point wide emoji: `🟡 modified` / `🟡 conflict-skip` / `🟡 OPTIONAL`, `🔁 overwrite`, `⏩ skip-exists`, `🔒 skip-unmanaged`, `🚮 remove`, `🚫 invalid-waiver`, and the `--fail-fast` header `🛑`. `--plain`, `--json`, and `NO_COLOR` output is unchanged.
 

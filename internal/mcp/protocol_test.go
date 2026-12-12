@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -74,7 +75,32 @@ func writeGatedRepo(t *testing.T, gates ...map[string]any) string {
 	if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), b, 0o644); err != nil {
 		t.Fatalf("seed .qakit.json: %v", err)
 	}
+	// qakit_verify only runs custom gates committed at HEAD.
+	gitCommitAll(t, dir)
 	return filepath.ToSlash(dir)
+}
+
+// gitCommitAll initializes dir as a Git repository (if needed) and commits
+// every file in it.
+func gitCommitAll(t *testing.T, dir string) {
+	t.Helper()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=qakit-test", "GIT_AUTHOR_EMAIL=qakit-test@example.com",
+			"GIT_COMMITTER_NAME=qakit-test", "GIT_COMMITTER_EMAIL=qakit-test@example.com",
+			"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		run("init", "-q", "-b", "main")
+	}
+	run("add", "-A")
+	run("commit", "-q", "--allow-empty", "-m", "seed")
 }
 
 // metaField is the _meta fragment every stateless request carries.
@@ -441,6 +467,41 @@ func decodeProgress(t *testing.T, frame map[string]json.RawMessage) progressFram
 		t.Fatalf("unmarshal progress params %s: %v", raw, err)
 	}
 	return p
+}
+
+// An agent must not be able to edit .qakit.json and run arbitrary commands via
+// qakit_verify: custom gates that differ from HEAD are refused before any gate
+// process starts.
+func TestMCPVerifyRefusesUncommittedCustomGates(t *testing.T) {
+	dir := writeGatedRepo(t, helperGate(t, "reviewed", "pass"))
+	payload := map[string]any{
+		"schemaVersion": 1,
+		"qakitVersion":  "0.9.9-test",
+		"preset":        "api-only",
+		"adapters":      []string{"agy"},
+		"verify":        map[string]any{"gates": []map[string]any{helperGate(t, "injected", "pass")}},
+		"files":         map[string]any{},
+	}
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.FromSlash(dir), ".qakit.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	client := newMCPClient(t, "0.3.0-test")
+	client.send(statelessToolCall(1, "qakit_verify", `{"dir":"`+dir+`"}`, "verify-injected"))
+	resp := client.waitFrame(60*time.Second, "verify response", responseFor(1))
+	raw, _ := json.Marshal(resp["result"])
+	if !strings.Contains(string(raw), `"isError":true`) || !strings.Contains(string(raw), "not committed") {
+		t.Fatalf("expected an uncommitted-gates tool error, got %s", raw)
+	}
+	for _, frame := range client.frames() {
+		if isProgress(frame) {
+			t.Fatalf("a gate started despite the refusal:\n%s", client.dump())
+		}
+	}
 }
 
 // qakit_verify runs for minutes, so it must report progress instead of leaving the
