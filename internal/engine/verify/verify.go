@@ -1,20 +1,16 @@
 package verify
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine/dirlock"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
-	"github.com/marekbrtkwcz/qakit/internal/pyenv"
 )
 
 // verifyRounds is how many times Verify runs the full gate list ("green twice
@@ -29,119 +25,6 @@ const verifyOutputTail = 4096
 // (Go duration syntax, e.g. "30m"; a bare number is read as seconds).
 const defaultGateTimeout = 10 * time.Minute
 
-// GateCommand is a single named verification gate.
-type GateCommand struct {
-	Name    string
-	Command []string
-	// Env holds extra KEY=VALUE entries for the child process (empty inherits the parent env).
-	Env []string
-}
-
-func defaultPresetGates(preset string) []GateCommand {
-	switch preset {
-	case "api-only", "vitest", "pact", "llm-evals", "qa-tooling":
-		return []GateCommand{
-			{Name: "lint", Command: []string{"npm", "run", "lint"}},
-			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
-			{Name: "tests", Command: []string{"npm", "test"}},
-		}
-	case "web-e2e":
-		return []GateCommand{
-			{Name: "lint", Command: []string{"npm", "run", "lint"}},
-			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
-			{Name: "tests", Command: []string{"npx", "playwright", "test"}},
-		}
-	case "perf-k6":
-		return []GateCommand{
-			{Name: "lint", Command: []string{"npm", "run", "lint"}},
-			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
-			// Unit tests cover the in-script kill switch (K6_VUS cap in
-			// k6/profiles.ts) — the authoritative limit, no k6 binary needed.
-			{Name: "tests", Command: []string{"npm", "test"}},
-			{Name: "smoke", Command: []string{"npm", "run", "smoke"}},
-		}
-	case "go-api":
-		return []GateCommand{
-			{Name: "vet", Command: []string{"go", "vet", "./..."}},
-			// -count=1 bypasses the Go test cache: round 2 must really re-run
-			// the tests, not replay a cached "(ok)" result.
-			{Name: "tests", Command: []string{"go", "test", "-count=1", "./..."}},
-		}
-	case "python-pytest":
-		return []GateCommand{
-			{Name: "lint", Command: []string{"ruff", "check", "."}},
-			{Name: "typecheck", Command: []string{"mypy", "src", "tests"}},
-			{Name: "tests", Command: []string{"pytest", "-q"}},
-		}
-	default:
-		// ai-overlay ships skills and roles only; there are no code gates to run.
-		return nil
-	}
-}
-
-// resolveManifestGates prefers explicit verify.gates configured in .qakit.json
-// and falls back to the active preset's default gates.
-func resolveManifestGates(m manifest.Manifest, dir string, presetGatesFn func(string) []GateCommand, lookPathFn func(string) (string, error)) []GateCommand {
-	if m.Verify != nil && len(m.Verify.Gates) > 0 {
-		out := make([]GateCommand, 0, len(m.Verify.Gates))
-		for _, g := range m.Verify.Gates {
-			out = append(out, GateCommand{
-				Name:    g.Name,
-				Command: g.Command,
-				Env:     g.Env,
-			})
-		}
-		return out
-	}
-	return resolvePresetGates(strings.ToLower(strings.TrimSpace(m.Preset)), dir, presetGatesFn, lookPathFn)
-}
-
-// resolvePresetGates returns the preset's gates for dir, appending optional
-// repo-configured gates such as golangci-lint when .golangci.yml and the binary
-// are both present.
-func resolvePresetGates(preset, dir string, presetGatesFn func(string) []GateCommand, lookPathFn func(string) (string, error)) []GateCommand {
-	if presetGatesFn == nil {
-		presetGatesFn = defaultPresetGates
-	}
-	gates := presetGatesFn(preset)
-	if preset == "python-pytest" && len(gates) > 0 {
-		// Run ruff/mypy/pytest where the project installed them (uv, Poetry,
-		// .venv) instead of requiring an activated virtual environment.
-		runner := pyenv.Detect(dir, lookPathFn)
-		out := make([]GateCommand, len(gates))
-		for i, g := range gates {
-			g.Command = runner.Wrap(g.Command)
-			out[i] = g
-		}
-		return out
-	}
-	if preset == "go-api" && len(gates) > 0 && hasGolangCILint(dir, lookPathFn) {
-		out := make([]GateCommand, 0, len(gates)+1)
-		out = append(out, gates...)
-		out = append(out, GateCommand{Name: "lint", Command: []string{"golangci-lint", "run", "./..."}})
-		return out
-	}
-	return gates
-}
-
-func hasGolangCILint(dir string, lookPathFn func(string) (string, error)) bool {
-	if lookPathFn == nil {
-		lookPathFn = exec.LookPath
-	}
-	hasConfig := false
-	for _, name := range []string{".golangci.yml", ".golangci.yaml"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			hasConfig = true
-			break
-		}
-	}
-	if !hasConfig {
-		return false
-	}
-	_, err := lookPathFn("golangci-lint")
-	return err == nil
-}
-
 // Options configures the verify workflow.
 type Options struct {
 	Dir string
@@ -151,6 +34,12 @@ type Options struct {
 	// FailFast stops the run after the first failing gate run instead of
 	// finishing the remaining gates and the second round.
 	FailFast bool
+	// Rounds overrides how many consecutive rounds to run (0 uses the default
+	// verifyRounds = 2 for "green twice in a row"). Negative values are an error.
+	Rounds int
+	// Timeout overrides the per-gate timeout (0 falls back to QAKIT_VERIFY_TIMEOUT
+	// or defaultGateTimeout). Negative values are an error.
+	Timeout time.Duration
 	// Context cancels the run (MCP notifications/cancelled, Ctrl-C). A nil
 	// Context is context.Background(). Cancelling kills the running gate's
 	// process tree and stops the remaining gates; the result then reports
@@ -232,6 +121,16 @@ func Run(opts Options) (Result, error) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	if opts.Rounds < 0 {
+		return Result{}, fmt.Errorf("rounds must be positive, got %d", opts.Rounds)
+	}
+	if opts.Timeout < 0 {
+		return Result{}, fmt.Errorf("timeout must be positive, got %s", opts.Timeout)
+	}
+	rounds := opts.Rounds
+	if rounds == 0 {
+		rounds = verifyRounds
+	}
 
 	// Lock only the manifest read: gates can run for minutes, and holding the
 	// per-directory mutex for the whole run would block qakit_status and other
@@ -254,10 +153,15 @@ func Run(opts Options) (Result, error) {
 	// fail verify, but not unrelated commands (status, sync, doctor) that load
 	// the same manifest.
 	if prev.Verify != nil {
+		seenGates := make(map[string]bool, len(prev.Verify.Gates))
 		for _, g := range prev.Verify.Gates {
 			if err := g.Validate(); err != nil {
 				return Result{}, fmt.Errorf("invalid verify gate in %s: %w", manifest.FileName, err)
 			}
+			if seenGates[g.Name] {
+				return Result{}, fmt.Errorf("invalid verify gate in %s: duplicate gate name %q", manifest.FileName, g.Name)
+			}
+			seenGates[g.Name] = true
 		}
 	}
 	gates, err := filterGates(resolveManifestGates(prev, opts.Dir, opts.presetGatesFn, opts.lookPathFn), opts.Gates)
@@ -268,7 +172,7 @@ func Run(opts Options) (Result, error) {
 		Dir:      opts.Dir,
 		Preset:   prev.Preset,
 		Modules:  prev.Modules,
-		Rounds:   verifyRounds,
+		Rounds:   rounds,
 		FailFast: opts.FailFast,
 		Passed:   true,
 	}
@@ -287,7 +191,7 @@ func Run(opts Options) (Result, error) {
 		res.ConfiguredGates = append(res.ConfiguredGates, g.Name)
 	}
 	if opts.Hooks.OnPlan != nil {
-		opts.Hooks.OnPlan(gates, verifyRounds)
+		opts.Hooks.OnPlan(gates, rounds)
 	}
 
 	ctx := opts.Context
@@ -295,14 +199,14 @@ func Run(opts Options) (Result, error) {
 		ctx = context.Background()
 	}
 
-	for round := 1; round <= verifyRounds; round++ {
+	for round := 1; round <= rounds; round++ {
 		for _, g := range gates {
 			// A cancellation that arrives between two gates must stop the run
 			// too — no gate is started after the caller gave up.
 			if ctx.Err() != nil {
 				return cancelledResult(res, round), nil
 			}
-			run, runErr := runGate(ctx, opts.Dir, g, round, opts.Hooks)
+			run, runErr := runGate(ctx, opts.Dir, g, round, opts.Timeout, opts.Hooks)
 			if runErr != nil {
 				return Result{}, runErr
 			}
@@ -328,31 +232,6 @@ func Run(opts Options) (Result, error) {
 	return res, nil
 }
 
-// flakyGates returns, in first-run order, the gates whose pass/fail outcome
-// differs between rounds of one complete run.
-func flakyGates(runs []GateRun) []string {
-	passed := map[string]bool{}
-	failed := map[string]bool{}
-	var order []string
-	for _, r := range runs {
-		if !passed[r.Gate] && !failed[r.Gate] {
-			order = append(order, r.Gate)
-		}
-		if r.ExitCode == 0 {
-			passed[r.Gate] = true
-		} else {
-			failed[r.Gate] = true
-		}
-	}
-	var out []string
-	for _, g := range order {
-		if passed[g] && failed[g] {
-			out = append(out, g)
-		}
-	}
-	return out
-}
-
 // cancelledResult marks a run stopped by the caller's Context: the gate list is
 // incomplete, so Passed stays false and Rounds counts only the rounds that
 // actually started a gate.
@@ -368,59 +247,20 @@ func cancelledResult(res Result, round int) Result {
 	return res
 }
 
-// filterGates narrows gates to the requested names, preserving the repository
-// order and rejecting unknown names (a typo must never silently run everything).
-func filterGates(gates []GateCommand, names []string) ([]GateCommand, error) {
-	wanted := make([]string, 0, len(names))
-	for _, name := range names {
-		if trimmed := strings.TrimSpace(name); trimmed != "" {
-			wanted = append(wanted, trimmed)
-		}
-	}
-	if len(wanted) == 0 {
-		return gates, nil
-	}
-
-	byName := make(map[string]GateCommand, len(gates))
-	available := make([]string, 0, len(gates))
-	for _, g := range gates {
-		if _, ok := byName[g.Name]; !ok {
-			byName[g.Name] = g
-			available = append(available, g.Name)
-		}
-	}
-
-	keep := make(map[string]bool, len(wanted))
-	for _, name := range wanted {
-		if _, ok := byName[name]; !ok {
-			if len(available) == 0 {
-				return nil, fmt.Errorf("no gates are configured for this repository, so --gate %q cannot match anything", name)
-			}
-			return nil, fmt.Errorf("unknown gate %q (available: %s)", name, strings.Join(available, ", "))
-		}
-		keep[name] = true
-	}
-
-	selected := make([]GateCommand, 0, len(keep))
-	for _, g := range gates {
-		if keep[g.Name] {
-			selected = append(selected, g)
-			delete(keep, g.Name)
-		}
-	}
-	return selected, nil
-}
-
 // runGate executes one gate command in the target directory, bounded by the
 // gate timeout (defaultGateTimeout, overridable via QAKIT_VERIFY_TIMEOUT) and
 // by the caller's ctx (a cancelled request kills the gate's process tree).
-func runGate(parent context.Context, dir string, gate GateCommand, round int, hooks Hooks) (GateRun, error) {
+func runGate(parent context.Context, dir string, gate GateCommand, round int, overrideTimeout time.Duration, hooks Hooks) (GateRun, error) {
 	if len(gate.Command) == 0 {
 		return GateRun{}, fmt.Errorf("gate %q has an empty command", gate.Name)
 	}
-	timeout, err := gateTimeout()
-	if err != nil {
-		return GateRun{}, err
+	timeout := overrideTimeout
+	if timeout == 0 {
+		var err error
+		timeout, err = gateTimeout()
+		if err != nil {
+			return GateRun{}, err
+		}
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
@@ -456,7 +296,7 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 	}
 
 	start := time.Now()
-	err = cmd.Start()
+	err := cmd.Start()
 	if err != nil {
 		duration := time.Since(start).Milliseconds()
 		return finish(GateRun{
@@ -501,9 +341,9 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 	}
 	output := strings.TrimSpace(string(out))
 	if len(output) > verifyOutputTail {
-		run.Output = "...\n" + output[len(output)-verifyOutputTail:]
+		run.Output = "...\n" + trimLeftUTF8(output[len(output)-verifyOutputTail:])
 	} else if stream.truncated {
-		run.Output = "...\n" + output
+		run.Output = "...\n" + trimLeftUTF8(output)
 	} else {
 		run.Output = output
 	}
@@ -544,99 +384,4 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 		}
 	}
 	return finish(run)
-}
-
-// streamerBufLimit bounds the in-memory tail retained by lineStreamer so a
-// noisy gate cannot exhaust memory in long-lived processes (e.g. `qakit mcp`).
-const streamerBufLimit = verifyOutputTail * 2
-
-// pendingLimit bounds the unconsumed pending buffer: a gate that emits
-// megabytes without a newline must not grow it without bound.
-const pendingLimit = 64 * 1024
-
-// lineStreamer buffers a bounded tail of a gate's output while forwarding
-// complete lines to VerifyHooks.OnOutput, so callers can show progress live.
-type lineStreamer struct {
-	buf       bytes.Buffer
-	truncated bool
-	pending   []byte
-	gate      string
-	round     int
-	hooks     Hooks
-}
-
-func newLineStreamer(gate string, round int, hooks Hooks) *lineStreamer {
-	return &lineStreamer{gate: gate, round: round, hooks: hooks}
-}
-
-func (s *lineStreamer) appendTail(p []byte) {
-	if len(p) >= streamerBufLimit {
-		s.buf.Reset()
-		s.buf.Write(p[len(p)-streamerBufLimit:])
-		s.truncated = true
-		return
-	}
-	if s.buf.Len()+len(p) > streamerBufLimit {
-		excess := s.buf.Len() + len(p) - streamerBufLimit
-		keep := append([]byte(nil), s.buf.Bytes()[excess:]...)
-		s.buf.Reset()
-		s.buf.Write(keep)
-		s.truncated = true
-	}
-	s.buf.Write(p)
-}
-
-func (s *lineStreamer) Write(p []byte) (int, error) {
-	s.appendTail(p)
-	if s.hooks.OnOutput == nil {
-		return len(p), nil
-	}
-	s.pending = append(s.pending, p...)
-	for {
-		idx := bytes.IndexByte(s.pending, '\n')
-		if idx < 0 {
-			break
-		}
-		line := strings.TrimRight(string(s.pending[:idx]), "\r")
-		s.pending = s.pending[idx+1:]
-		s.hooks.OnOutput(s.gate, s.round, line)
-	}
-	// Bound the pending buffer AFTER line splitting: a single Write larger
-	// than the limit with multiple complete lines must not drop them.
-	if len(s.pending) > pendingLimit {
-		s.pending = append([]byte(nil), s.pending[len(s.pending)-pendingLimit:]...)
-	}
-	return len(p), nil
-}
-
-// flush emits a trailing line that never got its newline.
-func (s *lineStreamer) flush() {
-	if s.hooks.OnOutput != nil && len(s.pending) > 0 {
-		s.hooks.OnOutput(s.gate, s.round, strings.TrimRight(string(s.pending), "\r"))
-		s.pending = nil
-	}
-}
-
-func (s *lineStreamer) Bytes() []byte { return s.buf.Bytes() }
-
-// gateTimeout resolves the per-gate timeout from QAKIT_VERIFY_TIMEOUT.
-// Accepts Go duration syntax ("30m", "45s"); a bare number means seconds.
-func gateTimeout() (time.Duration, error) {
-	raw := strings.TrimSpace(os.Getenv("QAKIT_VERIFY_TIMEOUT"))
-	if raw == "" {
-		return defaultGateTimeout, nil
-	}
-	if d, err := time.ParseDuration(raw); err == nil {
-		if d <= 0 {
-			return 0, fmt.Errorf("QAKIT_VERIFY_TIMEOUT must be positive, got %q", raw)
-		}
-		return d, nil
-	}
-	if secs, err := strconv.Atoi(raw); err == nil {
-		if secs <= 0 {
-			return 0, fmt.Errorf("QAKIT_VERIFY_TIMEOUT must be positive, got %q", raw)
-		}
-		return time.Duration(secs) * time.Second, nil
-	}
-	return 0, fmt.Errorf("invalid QAKIT_VERIFY_TIMEOUT %q (use Go duration syntax like \"30m\" or a positive number of seconds)", raw)
 }

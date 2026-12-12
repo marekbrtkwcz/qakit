@@ -684,3 +684,58 @@ func TestResolvePresetGatesRunsPythonToolsInProjectEnvironment(t *testing.T) {
 		t.Fatalf("api-only gates wrapped: %q", got)
 	}
 }
+
+func TestVerifyRejectsDuplicateCustomGateNames(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{
+				{Name: "tests", Command: []string{"echo", "1"}},
+				{Name: "tests", Command: []string{"echo", "2"}},
+			},
+		},
+		Files: map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(Options{Dir: dir}); err == nil || !strings.Contains(err.Error(), "duplicate gate name") {
+		t.Fatalf("expected duplicate gate name error, got %v", err)
+	}
+}
+
+func TestTrimLeftUTF8(t *testing.T) {
+	s := "żółć"
+	// Drop the first byte of the 2-byte UTF-8 rune 'ż' (0xC5 0xBC): trimLeftUTF8
+	// must skip the stray continuation byte 0xBC so the remainder is valid UTF-8.
+	got := trimLeftUTF8(s[1:])
+	if got != "ółć" {
+		t.Fatalf("trimLeftUTF8(%q) = %q, want %q", s[1:], got, "ółć")
+	}
+}
+
+func TestVerifyRoundsAndTimeoutOptions(t *testing.T) {
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	res, err := Run(Options{
+		Dir:           dir,
+		Rounds:        1,
+		Timeout:       30 * time.Second,
+		presetGatesFn: staticGates(verifyHelperGate(t, "ok", "pass")),
+	})
+	if err != nil {
+		t.Fatalf("Run(Rounds=1): %v", err)
+	}
+	if !res.Passed || res.Rounds != 1 || len(res.Gates) != 1 {
+		t.Fatalf("expected 1 passing round, got %+v", res)
+	}
+	if _, err := Run(Options{Dir: dir, Rounds: -1}); err == nil {
+		t.Fatal("expected error for negative Rounds")
+	}
+	if _, err := Run(Options{Dir: dir, Timeout: -time.Second}); err == nil {
+		t.Fatal("expected error for negative Timeout")
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,6 +26,8 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		dir       string
 		failFast  bool
 		gates     []string
+		rounds    int
+		timeout   time.Duration
 		junitPath string
 		sarifPath string
 	)
@@ -72,6 +75,8 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				Dir:      dir,
 				Gates:    gates,
 				FailFast: failFast,
+				Rounds:   rounds,
+				Timeout:  timeout,
 				Context:  ctx,
 				Hooks:    hooks,
 			})
@@ -161,7 +166,11 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if res.Passed {
-				fmt.Fprintf(out, "\n%sAll gates green %d times in a row.\n", headerPrefix("✅", plain), res.Rounds)
+				if res.Rounds == 1 {
+					fmt.Fprintf(out, "\n%sAll gates green (1 round; re-run with --rounds 2 for the green-twice gate).\n", headerPrefix("✅", plain))
+				} else {
+					fmt.Fprintf(out, "\n%sAll gates green %d times in a row.\n", headerPrefix("✅", plain), res.Rounds)
+				}
 				printVerifyReportPaths(out, plain, junitPath, sarifPath)
 				return nil
 			}
@@ -192,6 +201,8 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
+	cmd.Flags().IntVar(&rounds, "rounds", 0, "Number of consecutive rounds to run (default 2 for 'green twice')")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout (Go duration, e.g. 5m; overrides QAKIT_VERIFY_TIMEOUT)")
 	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report to this path")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report to this path")
 
