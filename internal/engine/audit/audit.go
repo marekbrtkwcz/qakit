@@ -3,9 +3,11 @@ package audit
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -46,6 +48,11 @@ type Options struct {
 	BaselinePath string
 	// IgnoreBaseline reports every finding, as if no baseline existed.
 	IgnoreBaseline bool
+	// Since limits the audit to lines changed since the given git ref
+	// (e.g. "HEAD~3", a branch name, or a commit SHA). Empty scans everything.
+	// Only findings on added/modified lines are reported; unchanged lines are
+	// not re-reported even if they contain skips.
+	Since string
 }
 
 // Waiver holds the parsed metadata from a `qakit-waiver:` comment.
@@ -169,6 +176,16 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 
+	// When --since is set, resolve the changed lines once and filter findings
+	// to those lines only.
+	var changed map[string]map[int]bool
+	if opts.Since != "" {
+		changed, err = changedLinesSince(dir, opts.Since)
+		if err != nil {
+			return Result{}, fmt.Errorf("resolve --since %s: %w", opts.Since, err)
+		}
+	}
+
 	res := Result{Dir: dir}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -211,6 +228,10 @@ func Run(opts Options) (Result, error) {
 
 		res.ScannedFiles++
 		findings, waivers := scanFile(relSlash, data, rules, today)
+		if changed != nil {
+			findings = filterChanged(findings, changed[relSlash])
+			waivers = filterChanged(waivers, changed[relSlash])
+		}
 		res.Findings = append(res.Findings, findings...)
 		res.Waivers = append(res.Waivers, waivers...)
 		return nil
@@ -291,6 +312,22 @@ func rulesForFile(relSlash string) []rulePattern {
 }
 
 func isBinary(data []byte) bool {
+	// UTF-16/UTF-32 BOMs mark text encodings, not binary content: a file
+	// starting with a BOM is text even though it contains NUL bytes.
+	if len(data) >= 2 {
+		if data[0] == 0xFF && data[1] == 0xFE { // UTF-16 LE
+			return false
+		}
+		if data[0] == 0xFE && data[1] == 0xFF { // UTF-16 BE
+			return false
+		}
+	}
+	if len(data) >= 4 && data[0] == 0xFF && data[1] == 0xFE && data[2] == 0x00 && data[3] == 0x00 { // UTF-32 LE
+		return false
+	}
+	if len(data) >= 4 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0xFE && data[3] == 0xFF { // UTF-32 BE
+		return false
+	}
 	limit := len(data)
 	if limit > 8192 {
 		limit = 8192
@@ -443,6 +480,79 @@ func truncateSnippet(s string, maxLen int) string {
 		return s
 	}
 	return s[:maxLen-3] + "..."
+}
+
+// changedLinesSince runs `git diff --unified=0 <since>...HEAD` in dir and
+// returns a map of file -> set of added/modified line numbers (1-based).
+// Files that were deleted or are untracked are absent from the map.
+func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--unified=0", since+"...HEAD")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff %s...HEAD: %w", since, err)
+	}
+	return parseDiffLines(string(out)), nil
+}
+
+// parseDiffLines parses unified diff output with --unified=0 and extracts
+// added line numbers per file. Only `+++ b/<path>` and `@@ ... +<start>,<count> @@`
+// hunks are considered; context lines are absent with -U0.
+func parseDiffLines(diff string) map[string]map[int]bool {
+	res := map[string]map[int]bool{}
+	var current string
+	for _, line := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(line, "+++ b/") {
+			current = strings.TrimPrefix(line, "+++ b/")
+			if current == "/dev/null" {
+				current = ""
+			}
+			if current != "" && res[current] == nil {
+				res[current] = map[int]bool{}
+			}
+			continue
+		}
+		if current == "" || !strings.HasPrefix(line, "@@") {
+			continue
+		}
+		// @@ -a,b +c,d @@  -> added lines are c..c+d-1
+		plus := strings.Index(line, "+")
+		if plus < 0 {
+			continue
+		}
+		rest := line[plus+1:]
+		end := strings.IndexAny(rest, " @")
+		if end >= 0 {
+			rest = rest[:end]
+		}
+		start, count := 0, 1
+		if idx := strings.Index(rest, ","); idx >= 0 {
+			fmt.Sscanf(rest[:idx], "%d", &start)
+			fmt.Sscanf(rest[idx+1:], "%d", &count)
+		} else {
+			fmt.Sscanf(rest, "%d", &start)
+		}
+		for i := 0; i < count; i++ {
+			res[current][start+i] = true
+		}
+	}
+	return res
+}
+
+// filterChanged keeps only findings whose line is in the changed set.
+func filterChanged(findings []Finding, changed map[int]bool) []Finding {
+	if changed == nil {
+		return nil
+	}
+	var out []Finding
+	for _, f := range findings {
+		if changed[f.Line] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func sortFindings(items []Finding) {

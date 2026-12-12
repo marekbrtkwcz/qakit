@@ -87,6 +87,7 @@ func resolveManifestGates(m manifest.Manifest, dir string, presetGatesFn func(st
 			out = append(out, GateCommand{
 				Name:    g.Name,
 				Command: g.Command,
+				Env:     g.Env,
 			})
 		}
 		return out
@@ -223,6 +224,7 @@ func Run(opts Options) (Result, error) {
 	// Lock only the manifest read: gates can run for minutes, and holding the
 	// per-directory mutex for the whole run would block qakit_status and other
 	// MCP tools on the same repository.
+	dirlock.MaybePrune()
 	unlock := dirlock.Lock(opts.Dir)
 	prev, err := manifest.Load(opts.Dir)
 	unlock()
@@ -526,6 +528,10 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 // noisy gate cannot exhaust memory in long-lived processes (e.g. `qakit mcp`).
 const streamerBufLimit = verifyOutputTail * 2
 
+// pendingLimit bounds the unconsumed pending buffer: a gate that emits
+// megabytes without a newline must not grow it without bound.
+const pendingLimit = 64 * 1024
+
 // lineStreamer buffers a bounded tail of a gate's output while forwarding
 // complete lines to VerifyHooks.OnOutput, so callers can show progress live.
 type lineStreamer struct {
@@ -564,6 +570,11 @@ func (s *lineStreamer) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	s.pending = append(s.pending, p...)
+	// Bound the pending buffer: drop the oldest bytes when a gate emits a
+	// huge run without a newline so memory stays capped in long-lived MCP.
+	if len(s.pending) > pendingLimit {
+		s.pending = append([]byte(nil), s.pending[len(s.pending)-pendingLimit:]...)
+	}
 	for {
 		idx := bytes.IndexByte(s.pending, '\n')
 		if idx < 0 {
@@ -593,11 +604,17 @@ func gateTimeout() (time.Duration, error) {
 	if raw == "" {
 		return defaultGateTimeout, nil
 	}
-	if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+	if d, err := time.ParseDuration(raw); err == nil {
+		if d <= 0 {
+			return 0, fmt.Errorf("QAKIT_VERIFY_TIMEOUT must be positive, got %q", raw)
+		}
 		return d, nil
 	}
-	if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+	if secs, err := strconv.Atoi(raw); err == nil {
+		if secs <= 0 {
+			return 0, fmt.Errorf("QAKIT_VERIFY_TIMEOUT must be positive, got %q", raw)
+		}
 		return time.Duration(secs) * time.Second, nil
 	}
-	return 0, fmt.Errorf("invalid QAKIT_VERIFY_TIMEOUT %q (use Go duration syntax like \"30m\" or seconds)", raw)
+	return 0, fmt.Errorf("invalid QAKIT_VERIFY_TIMEOUT %q (use Go duration syntax like \"30m\" or a positive number of seconds)", raw)
 }

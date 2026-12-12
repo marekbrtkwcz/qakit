@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -24,6 +25,26 @@ type FileEntry struct {
 type VerifyGate struct {
 	Name    string   `json:"name"`
 	Command []string `json:"command"`
+	// Env holds extra KEY=VALUE entries for the child process. Each entry must
+	// be a valid KEY=VALUE pair with a non-empty key.
+	Env []string `json:"env,omitempty"`
+}
+
+// Validate checks that the gate's env entries are well-formed KEY=VALUE pairs.
+func (g VerifyGate) Validate() error {
+	if strings.TrimSpace(g.Name) == "" {
+		return fmt.Errorf("verify gate name must not be empty")
+	}
+	if len(g.Command) == 0 {
+		return fmt.Errorf("verify gate %q has an empty command", g.Name)
+	}
+	for _, e := range g.Env {
+		key, _, found := strings.Cut(e, "=")
+		if !found || strings.TrimSpace(key) == "" {
+			return fmt.Errorf("verify gate %q has invalid env entry %q (expected KEY=VALUE)", g.Name, e)
+		}
+	}
+	return nil
 }
 
 // VerifyConfig holds repository-level verification gates in .qakit.json.
@@ -75,6 +96,13 @@ func Load(dir string) (Manifest, error) {
 	}
 	if m.Files == nil {
 		m.Files = map[string]FileEntry{}
+	}
+	if m.Verify != nil {
+		for _, g := range m.Verify.Gates {
+			if err := g.Validate(); err != nil {
+				return Manifest{}, fmt.Errorf("invalid verify gate in %s: %w", FileName, err)
+			}
+		}
 	}
 	return m, nil
 }

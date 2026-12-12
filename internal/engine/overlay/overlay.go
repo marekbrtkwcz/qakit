@@ -179,7 +179,16 @@ func PruneCache(source, keepCommit string) {
 		if commit == keepCommit {
 			continue
 		}
-		_ = os.RemoveAll(dir)
+		// Rename the stale cache dir aside before removing it, so a concurrent
+		// reader that already resolved this path keeps its open file handles
+		// valid (POSIX rename is atomic; the old path simply disappears).
+		tombstone := filepath.Join(base, ".pruned-"+e.Name())
+		_ = os.RemoveAll(tombstone)
+		if err := os.Rename(dir, tombstone); err == nil {
+			_ = os.RemoveAll(tombstone)
+		} else {
+			_ = os.RemoveAll(dir)
+		}
 	}
 }
 
@@ -239,7 +248,9 @@ func WriteLock(dir, overlay, commit string) error {
 
 // gitHead returns the commit SHA at HEAD of dir, or "" when it cannot be read.
 func gitHead(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := gitCmd(ctx, "-C", dir, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return ""
 	}

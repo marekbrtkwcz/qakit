@@ -50,11 +50,12 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 	var (
 		checkCSV string
 		dir      string
+		fix      bool
 	)
 
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check local runtimes and AI CLI binaries without modifying the system",
+		Short: "Check local runtimes and AI CLI binaries; --fix repairs common repo config issues",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var names []string
@@ -71,6 +72,11 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			missingRequired := countMissingRequired(results)
 			warnings := doctor.RepoWarnings(dir, m)
 
+			var fixes []doctor.FixResult
+			if fix {
+				fixes = doctor.FixRepoIssues(dir, m)
+			}
+
 			if opts.json {
 				payload := struct {
 					OS              string               `json:"os"`
@@ -81,6 +87,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					MissingRequired int                  `json:"missingRequired"`
 					Tools           []doctor.CheckResult `json:"tools"`
 					Warnings        []string             `json:"warnings,omitempty"`
+					Fixes           []doctor.FixResult   `json:"fixes,omitempty"`
 				}{
 					OS:              runtime.GOOS,
 					Arch:            runtime.GOARCH,
@@ -88,6 +95,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					MissingRequired: missingRequired,
 					Tools:           results,
 					Warnings:        warnings,
+					Fixes:           fixes,
 				}
 				if m != nil {
 					payload.Preset = m.Preset
@@ -117,6 +125,19 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
 			}
 
+			if fix {
+				if len(fixes) == 0 {
+					fmt.Fprintf(out, "\n%sNo automatic fixes needed.\n", headerPrefix("🔧", plain))
+				}
+				for _, f := range fixes {
+					badge := "applied"
+					if !f.Applied {
+						badge = "FAILED"
+					}
+					fmt.Fprintf(out, "\n%s[%s] %s: %s\n", headerPrefix("🔧", plain), badge, f.Action, f.Detail)
+				}
+			}
+
 			if missingRequired > 0 {
 				return fmt.Errorf("%d required tool(s) missing", missingRequired)
 			}
@@ -126,5 +147,6 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&checkCSV, "check", "", fmt.Sprintf("Comma-separated tools to check (%s)", strings.Join(doctor.ToolNames(), ",")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory to inspect for .qakit.json preset requirements")
+	cmd.Flags().BoolVar(&fix, "fix", false, "Automatically repair common repo config issues (git hooks path, AGENTS.md references in CLAUDE.md/GEMINI.md)")
 	return cmd
 }

@@ -18,6 +18,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		baselinePath  string
 		noBaseline    bool
 		writeBaseline bool
+		since         string
 	)
 
 	cmd := &cobra.Command{
@@ -39,6 +40,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				Exclude:        excludes,
 				BaselinePath:   baselinePath,
 				IgnoreBaseline: noBaseline || writeBaseline,
+				Since:          since,
 			})
 			if err != nil {
 				return err
@@ -82,7 +84,11 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
-			fmt.Fprintf(out, "%sqakit audit dir=%s scanned=%d\n\n", headerPrefix("🔎", plain), res.Dir, res.ScannedFiles)
+			sinceNote := ""
+			if since != "" {
+				sinceNote = fmt.Sprintf(" since=%s", since)
+			}
+			fmt.Fprintf(out, "%sqakit audit dir=%s scanned=%d%s\n\n", headerPrefix("🔎", plain), res.Dir, res.ScannedFiles, sinceNote)
 
 			for _, f := range res.Findings {
 				badge := auditStatusBadge(f.Status, plain)
@@ -124,6 +130,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&writeBaseline, "write-baseline", false, "Accept all current findings as existing debt: write the baseline and exit 0")
 	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
+	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
 	return cmd
 }
 

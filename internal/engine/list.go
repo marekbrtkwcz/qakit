@@ -1,6 +1,10 @@
 package engine
 
 import (
+	"io/fs"
+	"sort"
+	"strings"
+
 	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
 )
@@ -29,6 +33,29 @@ type ListResult struct {
 	Presets  []PresetInfo         `json:"presets"`
 	Modules  []ModuleCatalogEntry `json:"modules"`
 	Adapters []AdapterInfo        `json:"adapters"`
+}
+
+// VerbosePresetInfo extends PresetInfo with the files a preset installs.
+type VerbosePresetInfo struct {
+	PresetInfo
+	Files    []string `json:"files,omitempty"`
+	Skills   []string `json:"skills,omitempty"`
+	Requires []string `json:"requires,omitempty"`
+}
+
+// VerboseModuleInfo extends ModuleCatalogEntry with the files a module adds.
+type VerboseModuleInfo struct {
+	ModuleCatalogEntry
+	Files         []string `json:"files,omitempty"`
+	ManagedFiles  []string `json:"managed_files,omitempty"`
+	UnmanagedFiles []string `json:"unmanaged_files,omitempty"`
+}
+
+// ListVerboseResult is the verbose catalog returned by ListVerbose.
+type ListVerboseResult struct {
+	Presets  []VerbosePresetInfo `json:"presets"`
+	Modules  []VerboseModuleInfo `json:"modules"`
+	Adapters []AdapterInfo       `json:"adapters"`
 }
 
 // List returns the catalog of available presets, attachable modules, and AI client adapters.
@@ -70,6 +97,122 @@ func List() (ListResult, error) {
 		Modules:  modules,
 		Adapters: adapters,
 	}, nil
+}
+
+// ListVerbose returns the catalog with per-preset and per-module file lists,
+// skills, and runtime requirements — for `qakit list --verbose`.
+func ListVerbose() (ListVerboseResult, error) {
+	base, err := List()
+	if err != nil {
+		return ListVerboseResult{}, err
+	}
+
+	res := ListVerboseResult{Adapters: base.Adapters}
+
+	for _, p := range base.Presets {
+		vp := VerbosePresetInfo{PresetInfo: p}
+		vp.Files = presetFiles(p.Name)
+		vp.Skills = presetSkills(p.Name)
+		vp.Requires = presetRequires(p.Name)
+		res.Presets = append(res.Presets, vp)
+	}
+
+	for _, m := range base.Modules {
+		vm := VerboseModuleInfo{ModuleCatalogEntry: m}
+		vm.ManagedFiles, vm.UnmanagedFiles = moduleFiles(m.Name)
+		vm.Files = append(vm.Files, vm.ManagedFiles...)
+		vm.Files = append(vm.Files, vm.UnmanagedFiles...)
+		sort.Strings(vm.Files)
+		res.Modules = append(res.Modules, vm)
+	}
+
+	return res, nil
+}
+
+// presetFiles lists the starter file paths a preset installs (best-effort:
+// reads the embedded preset directory tree).
+func presetFiles(preset string) []string {
+	return embeddedFileList("presets/" + preset)
+}
+
+// presetSkills lists the skill names a preset bundles.
+func presetSkills(preset string) []string {
+	skills := embeddedFileList("presets/" + preset + "/skills")
+	out := make([]string, 0, len(skills))
+	for _, s := range skills {
+		// skills/<name>/SKILL.md -> <name>
+		parts := strings.Split(s, "/")
+		if len(parts) >= 2 {
+			out = append(out, parts[0])
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// presetRequires returns the runtime requirements declared by a preset.
+func presetRequires(preset string) []string {
+	switch preset {
+	case "web-e2e", "api-only", "vitest", "pact", "llm-evals", "qa-tooling", "perf-k6":
+		return []string{"node", "npm"}
+	case "go-api":
+		return []string{"go"}
+	case "python-pytest":
+		return []string{"python", "pip"}
+	default:
+		return nil
+	}
+}
+
+// moduleFiles returns (managed, unmanaged) file lists for an attachable module.
+func moduleFiles(module string) (managed, unmanaged []string) {
+	managed = embeddedFileList("modules/" + module + "/managed")
+	unmanaged = embeddedFileList("modules/" + module + "/files")
+	return managed, unmanaged
+}
+
+// embeddedFileList walks an embedded FS subtree and returns slash-separated
+// relative paths of all regular files.
+func embeddedFileList(root string) []string {
+	var out []string
+	walkEmbedded(root, func(rel string) {
+		out = append(out, rel)
+	})
+	sort.Strings(out)
+	return out
+}
+
+func walkEmbedded(root string, fn func(rel string)) {
+	walkFS(assets.FS, root, func(p string) {
+		rel, err := stripPrefix(p, root)
+		if err != nil {
+			return
+		}
+		fn(rel)
+	})
+}
+
+// walkFS walks an fs.FS subtree, calling fn for each regular file with its
+// full path (including root).
+func walkFS(fsys fs.FS, root string, fn func(path string)) {
+	_ = fs.WalkDir(fsys, root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // skip unreadable entries
+		}
+		if d.IsDir() {
+			return nil
+		}
+		fn(path)
+		return nil
+	})
+}
+
+// stripPrefix removes the root prefix from p, returning a slash-separated
+// relative path.
+func stripPrefix(p, root string) (string, error) {
+	rel := strings.TrimPrefix(p, root)
+	rel = strings.TrimPrefix(rel, "/")
+	return rel, nil
 }
 
 func presetDescription(name string) string {

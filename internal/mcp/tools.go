@@ -47,6 +47,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		var args struct {
 			Dir   string   `json:"dir"`
 			Tools []string `json:"tools"`
+			Fix   bool     `json:"fix"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -74,12 +75,25 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if warnings := doctor.RepoWarnings(args.Dir, m); len(warnings) > 0 {
 			payload["warnings"] = warnings
 		}
+		if args.Fix {
+			fixes := doctor.FixRepoIssues(args.Dir, m)
+			payload["fixes"] = fixes
+		}
 		return toolJSON(payload), nil
 
 	case "qakit_list":
-		var args struct{}
+		var args struct {
+			Verbose bool `json:"verbose"`
+		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
+		}
+		if args.Verbose {
+			res, err := engine.ListVerbose()
+			if err != nil {
+				return toolError(err), nil
+			}
+			return toolJSON(res), nil
 		}
 		res, err := engine.List()
 		if err != nil {
@@ -118,11 +132,12 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Dir        string   `json:"dir"`
 			Exclude    []string `json:"exclude"`
 			NoBaseline bool     `json:"no_baseline"`
+			Since      string   `json:"since"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude, IgnoreBaseline: args.NoBaseline})
+		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude, IgnoreBaseline: args.NoBaseline, Since: args.Since})
 		if err != nil {
 			return toolError(err), nil
 		}

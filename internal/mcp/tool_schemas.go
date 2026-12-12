@@ -38,7 +38,7 @@ func (s *Server) listTools() []Tool {
 	return []Tool{
 		{
 			Name:        "qakit_doctor",
-			Description: "Check local runtimes and AI CLI binaries without modifying the system (auto-detects preset requirements from .qakit.json when dir is provided).",
+			Description: "Check local runtimes and AI CLI binaries (auto-detects preset requirements from .qakit.json when dir is provided). With fix=true, also repairs common repo config issues (git hooks path, AGENTS.md references in CLAUDE.md/GEMINI.md).",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
@@ -53,17 +53,26 @@ func (s *Server) listTools() []Tool {
 						"items":       map[string]any{"type": "string", "enum": tools},
 						"description": fmt.Sprintf("Optional list of tool names to check (%s).", strings.Join(tools, ", ")),
 					},
+					"fix": map[string]any{
+						"type":        "boolean",
+						"description": "When true, automatically repair common repository configuration issues (git core.hooksPath, AGENTS.md references in CLAUDE.md/GEMINI.md). Default false.",
+					},
 				},
 			},
 		},
 		{
 			Name:        "qakit_list",
-			Description: "List available qakit presets, attachable modules (with compatibility), and AI client adapters.",
+			Description: "List available qakit presets, attachable modules (with compatibility), and AI client adapters. With verbose=true, includes files, skills, and runtime requirements for each preset/module.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
 				"type":                 "object",
-				"properties":           map[string]any{},
+				"properties": map[string]any{
+					"verbose": map[string]any{
+						"type":        "boolean",
+						"description": "Include per-preset/per-module file lists, skills, and runtime requirements (default false).",
+					},
+				},
 			},
 		},
 		{
@@ -107,6 +116,10 @@ func (s *Server) listTools() []Tool {
 					"no_baseline": map[string]any{
 						"type":        "boolean",
 						"description": "Ignore .qakit.audit-baseline.json and report every finding (default false: baselined findings are listed in baselinedFindings and do not fail the audit).",
+					},
+					"since": map[string]any{
+						"type":        "string",
+						"description": "Only report findings on lines changed since this git ref (e.g. 'HEAD~3', a branch, or a commit SHA). Requires the target dir to be inside a git work tree.",
 					},
 				},
 			},

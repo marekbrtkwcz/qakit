@@ -492,3 +492,87 @@ func hasManifestModule(modules []string, name string) bool {
 	}
 	return false
 }
+
+// FixResult describes one automatic repair applied by FixRepoIssues.
+type FixResult struct {
+	Action  string `json:"action"`
+	Detail  string `json:"detail"`
+	Applied bool   `json:"applied"`
+}
+
+// FixRepoIssues repairs common repository configuration problems detected by
+// RepoWarnings and overlay reference warnings. It only touches repository-local
+// configuration (git config, CLAUDE.md/GEMINI.md references); it never modifies
+// system state. Returns the list of applied fixes.
+func FixRepoIssues(dir string, m *manifest.Manifest) []FixResult {
+	var fixes []FixResult
+	if m == nil {
+		return fixes
+	}
+	if strings.TrimSpace(dir) == "" {
+		dir = "."
+	}
+
+	// Fix 1: git-hooks module attached but core.hooksPath not pointing at .githooks.
+	if hasManifestModule(m.Modules, "git-hooks") {
+		ctx, cancel := context.WithTimeout(context.Background(), defaultProbeTimeout)
+		defer cancel()
+		inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
+		if err == nil && strings.TrimSpace(string(inTree)) == "true" {
+			rawOut, _ := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output()
+			raw := strings.TrimSpace(string(rawOut))
+			norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(raw), "./"), "/")
+			if norm != ".githooks" {
+				cmd := exec.CommandContext(ctx, "git", "-C", dir, "config", "core.hooksPath", ".githooks")
+				if out, err := cmd.CombinedOutput(); err != nil {
+					fixes = append(fixes, FixResult{
+						Action:  "git-hooks",
+						Detail:  fmt.Sprintf("failed to set core.hooksPath: %s", strings.TrimSpace(string(out))),
+						Applied: false,
+					})
+				} else {
+					fixes = append(fixes, FixResult{
+						Action:  "git-hooks",
+						Detail:  "set git core.hooksPath=.githooks (qakit git hooks are now active)",
+						Applied: true,
+					})
+				}
+			}
+		}
+	}
+
+	// Fix 2: CLAUDE.md exists without referencing AGENTS.md.
+	if path := filepath.Join(dir, "CLAUDE.md"); fileExists(path) {
+		if data, err := os.ReadFile(path); err == nil && !bytes.Contains(data, []byte("AGENTS.md")) {
+			fixed := append(data, []byte("\n@AGENTS.md\n")...)
+			if err := os.WriteFile(path, fixed, 0o644); err == nil {
+				fixes = append(fixes, FixResult{
+					Action:  "claude-md",
+					Detail:  "added '@AGENTS.md' reference to CLAUDE.md",
+					Applied: true,
+				})
+			}
+		}
+	}
+
+	// Fix 3: GEMINI.md exists without referencing AGENTS.md.
+	if path := filepath.Join(dir, "GEMINI.md"); fileExists(path) {
+		if data, err := os.ReadFile(path); err == nil && !bytes.Contains(data, []byte("AGENTS.md")) {
+			fixed := append(data, []byte("\n@./AGENTS.md\n")...)
+			if err := os.WriteFile(path, fixed, 0o644); err == nil {
+				fixes = append(fixes, FixResult{
+					Action:  "gemini-md",
+					Detail:  "added '@./AGENTS.md' reference to GEMINI.md",
+					Applied: true,
+				})
+			}
+		}
+	}
+
+	return fixes
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}

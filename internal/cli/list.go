@@ -10,22 +10,36 @@ import (
 )
 
 func newListCmd(opts *globalOptions) *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List available presets, attachable modules, and AI client adapters",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
+
+			if verbose {
+				res, err := engine.ListVerbose()
+				if err != nil {
+					return err
+				}
+				if opts.json {
+					return writeJSON(out, res)
+				}
+				printVerbose(out, res, plain)
+				return nil
+			}
+
 			res, err := engine.List()
 			if err != nil {
 				return err
 			}
 
-			out := cmd.OutOrStdout()
 			if opts.json {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			fmt.Fprintf(out, "%sPresets:\n", headerPrefix("📦", plain))
 			for _, p := range res.Presets {
 				fmt.Fprintf(out, "  %-14s %s\n", p.Name, p.Description)
@@ -47,4 +61,62 @@ func newListCmd(opts *globalOptions) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show files, skills, and runtime requirements for each preset/module")
+	return cmd
+}
+
+func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVerboseResult, plain bool) {
+	w := func(format string, a ...any) {
+		fmt.Fprintf(out, format, a...)
+	}
+
+	w("%sPresets (verbose):\n", headerPrefix("📦", plain))
+	for _, p := range res.Presets {
+		w("  %s — %s\n", p.Name, p.Description)
+		if len(p.Requires) > 0 {
+			w("    requires:  %s\n", strings.Join(p.Requires, ", "))
+		}
+		if len(p.Skills) > 0 {
+			w("    skills:    %s\n", strings.Join(p.Skills, ", "))
+		}
+		if len(p.Files) > 0 {
+			w("    files (%d):\n", len(p.Files))
+			for _, f := range p.Files {
+				if len(p.Files) > 20 && !strings.Contains(f, "SKILL.md") && !strings.Contains(f, "MODULE.md") {
+					continue // keep output compact for large presets
+				}
+				w("      %s\n", f)
+			}
+			if len(p.Files) > 20 {
+				w("      ... and %d more files\n", len(p.Files)-20)
+			}
+		}
+	}
+
+	w("\n%sModules (verbose, qakit add <module>):\n", headerPrefix("🧩", plain))
+	for _, m := range res.Modules {
+		compat := "all presets"
+		if len(m.Presets) > 0 {
+			compat = strings.Join(m.Presets, ", ")
+		}
+		w("  %s — %s [%s]\n", m.Name, m.Description, compat)
+		if len(m.ManagedFiles) > 0 {
+			w("    managed files (%d):   %s\n", len(m.ManagedFiles), truncateList(m.ManagedFiles, 5))
+		}
+		if len(m.UnmanagedFiles) > 0 {
+			w("    unmanaged files (%d): %s\n", len(m.UnmanagedFiles), truncateList(m.UnmanagedFiles, 5))
+		}
+	}
+
+	w("\n%sAdapters (--adapters):\n", headerPrefix("🔌", plain))
+	for _, a := range res.Adapters {
+		w("  %-14s %s\n", a.Name, a.Description)
+	}
+}
+
+func truncateList(items []string, max int) string {
+	if len(items) <= max {
+		return strings.Join(items, ", ")
+	}
+	return strings.Join(items[:max], ", ") + fmt.Sprintf(", ... (+%d more)", len(items)-max)
 }

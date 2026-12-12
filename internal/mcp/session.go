@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -62,8 +63,9 @@ func newSession(srv *Server) *session {
 func (sess *session) serve(in io.Reader, out io.Writer) error {
 	sess.enc = json.NewEncoder(out)
 
+	const maxLineSize = 4 * 1024 * 1024
 	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
@@ -72,6 +74,18 @@ func (sess *session) serve(in io.Reader, out io.Writer) error {
 		sess.dispatchLine(line)
 	}
 	scanErr := scanner.Err()
+	if scanErr != nil && errors.Is(scanErr, bufio.ErrTooLong) {
+		// A single JSON-RPC frame exceeded the buffer: report it clearly so
+		// the client knows the message was too large, not malformed.
+		_ = sess.write(Response{
+			JSONRPC: JSONRPCVersion,
+			ID:      json.RawMessage("null"),
+			Error: &RPCError{
+				Code:    ErrCodeParseError,
+				Message: fmt.Sprintf("JSON-RPC message exceeds the %d-byte line limit; reduce the request size", maxLineSize),
+			},
+		})
+	}
 
 	// STDIN closed: finish the requests already accepted (their responses still
 	// matter — a client may have piped its whole session in) and only then
