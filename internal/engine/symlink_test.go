@@ -14,6 +14,7 @@ import (
 func symlinkOrSkip(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (Windows without symlink privilege); behavior covered on Linux and macOS CI"
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 }

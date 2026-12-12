@@ -42,11 +42,15 @@ type Manifest struct {
 	Overlay       string `json:"overlay,omitempty"`
 	// OverlayCommit pins the resolved commit SHA of a remote Git overlay so
 	// later runs reuse the cached clone offline and detect upstream changes.
-	OverlayCommit string               `json:"overlay_commit,omitempty"`
-	Modules       []string             `json:"modules,omitempty"`
-	Adapters      []string             `json:"adapters"`
-	Verify        *VerifyConfig        `json:"verify,omitempty"`
-	Files         map[string]FileEntry `json:"files"`
+	OverlayCommit string `json:"overlay_commit,omitempty"`
+	// OverlayRequireSigned makes every remote overlay commit pass
+	// `git verify-commit` (GPG or SSH signature trusted by the local git
+	// configuration) before its content is applied, also on a cache hit.
+	OverlayRequireSigned bool                 `json:"overlayRequireSigned,omitempty"`
+	Modules              []string             `json:"modules,omitempty"`
+	Adapters             []string             `json:"adapters"`
+	Verify               *VerifyConfig        `json:"verify,omitempty"`
+	Files                map[string]FileEntry `json:"files"`
 }
 
 // SHA256Hex returns the lowercase hex-encoded SHA-256 digest of data.

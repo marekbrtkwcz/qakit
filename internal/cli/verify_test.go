@@ -40,6 +40,16 @@ func TestVerifyPrintHelperProcess(t *testing.T) {
 	case "sleep":
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
+	case "flip":
+		// Pass on the first call, fail afterwards: a flaky gate.
+		marker := os.Getenv("QAKIT_CLI_VERIFY_FLIP_MARKER")
+		if _, err := os.Stat(marker); err == nil {
+			os.Exit(1)
+		}
+		if err := os.WriteFile(marker, nil, 0o644); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
 	default:
 		os.Exit(3)
 	}
@@ -308,5 +318,35 @@ func TestCLIVerifyNoGatesSkipsReports(t *testing.T) {
 	}
 	if _, err := os.Stat(junit); !os.IsNotExist(err) {
 		t.Fatalf("expected no JUnit report for a gate-less repository, stat err = %v", err)
+	}
+}
+
+// A gate that passes in round 1 and fails in round 2 is called out as flaky in
+// the summary and in the JSON payload.
+func TestCLIVerifyReportsFlakyGate(t *testing.T) {
+	dir := verifyPrintTestRepo(t)
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "flip")
+
+	t.Setenv("QAKIT_CLI_VERIFY_FLIP_MARKER", filepath.Join(t.TempDir(), "m1"))
+	out, _, err := runCLI("verify", "--dir", dir, "--plain")
+	if err == nil {
+		t.Fatalf("flaky verify must fail, output:\n%s", out)
+	}
+	if !strings.Contains(out, "Flaky: custom-check passed in one round and failed in another") {
+		t.Fatalf("expected a flaky summary, got:\n%s", out)
+	}
+
+	t.Setenv("QAKIT_CLI_VERIFY_FLIP_MARKER", filepath.Join(t.TempDir(), "m2"))
+	jsonOut, _, _ := runCLI("verify", "--dir", dir, "--json")
+	var payload struct {
+		Passed     bool     `json:"passed"`
+		FlakyGates []string `json:"flakyGates"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &payload); err != nil {
+		t.Fatalf("invalid JSON %q: %v", jsonOut, err)
+	}
+	if payload.Passed || len(payload.FlakyGates) != 1 || payload.FlakyGates[0] != "custom-check" {
+		t.Fatalf("unexpected JSON payload: %+v", payload)
 	}
 }

@@ -91,8 +91,10 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 	}
 
 	var prevVerify *manifest.VerifyConfig
+	requireSigned := false
 	if in.Prev != nil {
 		prevVerify = in.Prev.Verify
+		requireSigned = in.Prev.OverlayRequireSigned
 	}
 	next := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,
@@ -104,6 +106,8 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		Adapters:      adapterNames,
 		Verify:        prevVerify,
 		Files:         map[string]manifest.FileEntry{},
+		// Repository policy, edited by hand: carried over like verify.gates.
+		OverlayRequireSigned: requireSigned,
 	}
 
 	var (

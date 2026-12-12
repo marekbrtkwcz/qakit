@@ -25,6 +25,16 @@ func TestVerifyHelperProcess(t *testing.T) {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "helper gate failure")
 		os.Exit(7)
+	case "flip":
+		// Pass on the first call, fail on every later one: a flaky gate.
+		marker := os.Getenv("QAKIT_VERIFY_FLIP_MARKER")
+		if _, err := os.Stat(marker); err == nil {
+			os.Exit(1)
+		}
+		if err := os.WriteFile(marker, nil, 0o644); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
 	case "hang":
 		// Killed by the gate timeout in TestVerifyGateTimesOut.
 		time.Sleep(60 * time.Second)

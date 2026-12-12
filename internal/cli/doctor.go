@@ -102,7 +102,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			contextPart := ""
 			if m != nil {
 				contextPart = fmt.Sprintf(" preset=%s", m.Preset)

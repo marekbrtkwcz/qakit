@@ -25,7 +25,7 @@ func newListCmd(opts *globalOptions) *cobra.Command {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			fmt.Fprintf(out, "%sPresets:\n", headerPrefix("📦", plain))
 			for _, p := range res.Presets {
 				fmt.Fprintf(out, "  %-14s %s\n", p.Name, p.Description)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rivo/uniseg"
+	"golang.org/x/term"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
@@ -18,9 +19,22 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-func isPlainMode(plainFlag bool) bool {
-	return plainFlag || os.Getenv("NO_COLOR") != ""
+// isPlainMode reports whether output to out must be ASCII-only: --plain,
+// NO_COLOR, or out being a file that is not a terminal (redirect, pipe, CI
+// log), where emoji only clutter logs and grep. In-memory writers (tests,
+// embedding callers) keep the caller's choice.
+func isPlainMode(plainFlag bool, out io.Writer) bool {
+	if plainFlag || os.Getenv("NO_COLOR") != "" {
+		return true
+	}
+	if f, ok := out.(*os.File); ok && !isTerminal(f) {
+		return true
+	}
+	return false
 }
+
+// isTerminal is a variable so tests can simulate a TTY.
+var isTerminal = func(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
 // padRight pads s with spaces to width terminal columns. Unlike fmt's %-Ns,
 // which counts runes, it measures display width so a wide emoji badge keeps

@@ -50,6 +50,15 @@ qakit init --preset web-e2e --overlay https://github.com/acme/qa-overlay.git#mai
 - **CI / non-interactive environments:** pass `--yes` when a cold cache needs to fetch the pinned commit from Git.
 - **Clearing an overlay:** run `qakit init --overlay none` to detach the overlay and remove `.qakit.overlay.lock`.
 
+### Requiring Signed Overlay Commits
+The commit pin guarantees *which* overlay content you get; a signature also proves *who* authored it. Opt in per repository by adding to `.qakit.json` (preserved by `sync`):
+
+```json
+{ "overlayRequireSigned": true }
+```
+
+Every remote overlay commit then has to pass `git verify-commit` before its content is applied — on a fresh fetch and on a cache hit (a cache populated before the policy was enabled is verified too). Trust comes from your git configuration: the GPG keyring, or `gpg.ssh.allowedSignersFile` for SSH-signed commits. An unsigned or untrusted commit aborts `init`/`sync`/`status`/`overlay update` and is never published to the overlay cache. Local directory overlays are not affected.
+
 ## 4. Checking & Updating the Pin
 
 Check whether upstream has a newer commit without modifying `.qakit.overlay.lock` or any repository files:

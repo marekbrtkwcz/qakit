@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.1.0",
+  "qakitVersion": "dev",
   "preset": "ai-overlay",
   "modules": [
     "bug-triage"
@@ -44,7 +44,7 @@
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "ad05a3175e35b3d9117df3c41a280f203da87adc07e18e5cd86ae33aa3e5feb5",
+      "sha256": "5612b860c60650746b34685036dfd8ebe6485af2ae2eeb8543580af3fb4cb0c5",
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
@@ -92,7 +92,7 @@
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "ad05a3175e35b3d9117df3c41a280f203da87adc07e18e5cd86ae33aa3e5feb5",
+      "sha256": "5612b860c60650746b34685036dfd8ebe6485af2ae2eeb8543580af3fb4cb0c5",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {

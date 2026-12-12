@@ -6,6 +6,16 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **Flaky gate detection in `qakit verify` / `qakit_verify`:** a gate that passes in one round and fails in the other is listed in `flakyGates` (JSON) and called out with a `Flaky:` summary line; `qa-quality-gates` tells agents to stabilize such tests instead of changing product logic.
+- **`qakit audit` baseline for legacy repositories:** `--write-baseline` records current findings in `.qakit.audit-baseline.json` (matched by file, rule, and normalized line, not line numbers); later audits — CLI, MCP, hooks, CI — fail only on new findings and report fixed entries so the baseline shrinks. `--baseline <path>` / `--no-baseline` control it.
+- **`qakit audit --sarif <path>`:** SARIF 2.1.0 report with findings as errors at file:line and active waivers / baselined findings as suppressed notes (owner, expiry, reason), written even when the audit fails.
+- **`qakit` job in every `ci-pipeline` workflow:** all 10 preset workflows now run `qakit status` and `qakit audit` (previously only the default preset ran `qakit status`, and no workflow ran the audit).
+- **Signed overlay commits (`overlayRequireSigned` in `.qakit.json`):** opt-in `git verify-commit` check (GPG or SSH signatures trusted by the local git config) on every remote overlay commit, including cache hits; unsigned or untrusted commits are never applied or cached.
+
+### Changed
+- **Automatic plain output when stdout is not a terminal:** redirects, pipes, and CI logs get ASCII-only output without needing `--plain` or `NO_COLOR`.
+
 ### Security
 - **Managed paths never follow symbolic links (`internal/engine/reconcile.go`):** `init`, `sync`, `add`, `remove`, `status`, and `diff` now refuse a symlink at any path component below the target directory. Previously a repository whose `.claude/` (or any parent of a managed file) was a symlink made `qakit` write and remove managed files outside the repository, and `status`/`diff` read the link target. The target directory itself may still be a symlink.
 - **`qakit_verify` over MCP only runs committed custom gates (`internal/engine/verify/committed.go`):** custom `verify.gates` are arbitrary commands; an agent could edit `.qakit.json` and call `qakit_verify` to run them without the client's shell-permission prompt. The MCP tool now requires the gates to match `.qakit.json` at `HEAD` (`verify.ErrUncommittedGates` otherwise). Preset default gates and the `qakit verify` CLI are unchanged.

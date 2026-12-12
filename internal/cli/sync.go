@@ -42,7 +42,7 @@ func newSyncCmd(opts *globalOptions) *cobra.Command {
 				}
 				return nil
 			}
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			mode := "applied"
 			icon := "🔄"
 			if res.DryRun {

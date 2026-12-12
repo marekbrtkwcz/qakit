@@ -469,3 +469,36 @@ func TestHooksModuleIncludesCopilotHooksConfig(t *testing.T) {
 		t.Errorf("sessionEnd must invoke qa-gates.sh, got %q", parsed.Hooks.SessionEnd[0].Bash)
 	}
 }
+
+// Every ci-pipeline workflow (one per preset) must run the qakit job: drift
+// check plus silent-skip audit, so `qakit audit` is enforced in CI and not only
+// in an opt-in local pre-push hook.
+func TestCIPipelineWorkflowsRunQakitStatusAndAudit(t *testing.T) {
+	for _, preset := range AvailablePresets() {
+		t.Run(preset, func(t *testing.T) {
+			b, err := LoadBundle(preset, "ci-pipeline")
+			if err != nil {
+				t.Fatalf("LoadBundle(%s, ci-pipeline): %v", preset, err)
+			}
+			var wf string
+			for _, f := range b.Files {
+				if f.Path == ".github/workflows/qa-quality-gates.yml" {
+					wf = string(f.Content)
+				}
+			}
+			if wf == "" {
+				t.Fatalf("no qa-quality-gates.yml for preset %s", preset)
+			}
+			for _, want := range []string{
+				"\n  qakit:\n",
+				`go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"`,
+				"run: qakit status --plain",
+				"run: qakit audit --plain",
+			} {
+				if !strings.Contains(wf, want) {
+					t.Errorf("workflow for %s lacks %q", preset, want)
+				}
+			}
+		})
+	}
+}

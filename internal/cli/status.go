@@ -37,7 +37,7 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 				}
 				return nil
 			}
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			modulesPart := ""
 			if len(res.Modules) > 0 {
 				modulesPart = " modules=" + strings.Join(res.Modules, ",")

@@ -30,7 +30,7 @@ func newDiffCmd(opts *globalOptions) *cobra.Command {
 				return writeJSON(out, res)
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			if len(res.Entries) == 0 {
 				fmt.Fprintf(out, "%sNo drift detected (preset=%s dir=%s)\n", headerPrefix("✅", plain), res.Preset, res.Dir)
 				return nil

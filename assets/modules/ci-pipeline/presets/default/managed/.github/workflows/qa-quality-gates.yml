@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  qakit-drift-check:
+  qakit:
+    name: qakit drift & silent-skip audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -34,5 +35,7 @@ jobs:
               ;;
           esac
           go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"
-      - name: Verify qakit manifest status
+      - name: Managed files match .qakit.json (no drift)
         run: qakit status --plain
+      - name: No silent skips, suppressions, or expired waivers
+        run: qakit audit --plain

@@ -52,7 +52,7 @@ func newOverlayStatusCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			if res.Local {
 				fmt.Fprintf(out, "%soverlay %s (local directory; no commit pin)\n", headerPrefix("📁", plain), res.Source)
 				return nil
@@ -120,7 +120,7 @@ func newOverlayUpdateCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			switch {
 			case res.Local:
 				sep := "—"

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,8 +12,12 @@ import (
 
 func newAuditCmd(opts *globalOptions) *cobra.Command {
 	var (
-		dir      string
-		excludes []string
+		dir           string
+		excludes      []string
+		sarifPath     string
+		baselinePath  string
+		noBaseline    bool
+		writeBaseline bool
 	)
 
 	cmd := &cobra.Command{
@@ -23,15 +28,45 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			"eslint-disable, biome-ignore, @ts-expect-error, # noqa, # type: ignore).\n" +
 			"Temporary suppressions require an adjacent comment:\n" +
 			"  qakit-waiver: owner=@alice expires=YYYY-MM-DD reason=\"why\"\n" +
-			"Exits with code 2 when any unwaived, invalid, or expired finding is present.",
+			"Exits with code 2 when any unwaived, invalid, or expired finding is present.\n\n" +
+			"Adopting on a legacy repository: `qakit audit --write-baseline` accepts the\n" +
+			"current findings as debt (" + engine.AuditBaselineFileName + "); later audits\n" +
+			"fail only on NEW findings. Fixed entries are reported so the baseline shrinks.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Audit(engine.AuditOptions{
-				Dir:     dir,
-				Exclude: excludes,
+				Dir:            dir,
+				Exclude:        excludes,
+				BaselinePath:   baselinePath,
+				IgnoreBaseline: noBaseline || writeBaseline,
 			})
 			if err != nil {
 				return err
+			}
+
+			if writeBaseline {
+				path, n, err := engine.WriteAuditBaseline(dir, baselinePath, res)
+				if err != nil {
+					return fmt.Errorf("write audit baseline: %w", err)
+				}
+				out := cmd.OutOrStdout()
+				if opts.json {
+					return writeJSON(out, map[string]any{"baseline": path, "accepted": n, "waived": res.Waived})
+				}
+				plain := isPlainMode(opts.plain, out)
+				fmt.Fprintf(out, "%sWrote audit baseline %s: %d existing finding(s) accepted as debt.\n", headerPrefix("📌", plain), path, n)
+				fmt.Fprintln(out, "Commit it; from now on `qakit audit` fails only on NEW skips/suppressions. Review changes to this file like code.")
+				return nil
+			}
+
+			// The report is written before the exit code is decided: a CI job
+			// uploads it precisely when the audit fails.
+			if sarifPath != "" {
+				if err := writeReportFile(sarifPath, func(w io.Writer) error {
+					return engine.WriteAuditSARIF(w, res, resolvedVersion())
+				}); err != nil {
+					return fmt.Errorf("write SARIF report: %w", err)
+				}
 			}
 
 			out := cmd.OutOrStdout()
@@ -46,7 +81,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			fmt.Fprintf(out, "%sqakit audit dir=%s scanned=%d\n\n", headerPrefix("🔎", plain), res.Dir, res.ScannedFiles)
 
 			for _, f := range res.Findings {
@@ -63,6 +98,12 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s)\n",
 				res.Unwaived, res.Invalid, res.Expired, res.Waived)
+			if res.Baseline != "" {
+				fmt.Fprintf(out, "Baseline: %d known finding(s) accepted by %s\n", res.Baselined, res.Baseline)
+				if res.StaleBaseline > 0 {
+					fmt.Fprintf(out, "%s%d baseline entr(ies) no longer match (fixed): re-run with --write-baseline to shrink it.\n", headerPrefix("🧹", plain), res.StaleBaseline)
+				}
+			}
 
 			if !res.Passed {
 				hint := "Add an adjacent comment: qakit-waiver: owner=@name expires=YYYY-MM-DD reason=\"why\""
@@ -78,6 +119,11 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory to scan")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "Relative path, directory name, or glob to exclude (repeatable)")
+	cmd.Flags().StringVar(&baselinePath, "baseline", "", "Audit baseline file (default: <dir>/"+engine.AuditBaselineFileName+" when it exists)")
+	cmd.Flags().BoolVar(&noBaseline, "no-baseline", false, "Ignore the baseline and report every finding")
+	cmd.Flags().BoolVar(&writeBaseline, "write-baseline", false, "Accept all current findings as existing debt: write the baseline and exit 0")
+	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline")
+	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	return cmd
 }
 

@@ -15,7 +15,7 @@ Every `qakit` command uses explicit, deterministic exit codes:
 | `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
 | `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |
 
-All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable (`qakit mcp` speaks JSON-RPC over stdio and ignores formatting flags). Interactive TUI mode activates only in a TTY with zero flags.
+All human-facing commands support `--plain` (ASCII-only, no emoji/color; also automatic when stdout is not a terminal), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable (`qakit mcp` speaks JSON-RPC over stdio and ignores formatting flags). Interactive TUI mode activates only in a TTY with zero flags.
 
 ## 2. Manifest Contract (`.qakit.json`, `schemaVersion: 1`)
 
@@ -44,6 +44,8 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--jso
 ### Manifest Invariants
 - **`managed: false` files** (such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/test-plans/TEMPLATE.md`, `docs/bug-reports/TEMPLATE.md`, and starter tests) are seeded once if missing and **never** overwritten by `init` or `sync` — even with `--force` — nor recreated if intentionally deleted.
 - **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
+- **`overlayRequireSigned` (optional, default `false`):** when `true`, every remote overlay commit must pass `git verify-commit` before use (fresh fetch and cache hit). Hand-edited policy, preserved by `sync`.
+- **Audit baseline (`.qakit.audit-baseline.json`, `schemaVersion: 1`):** optional file of `{path, rule, snippet, count}` entries accepted as existing debt; applied automatically by `qakit audit` / `qakit_audit` when present. Matching ignores line numbers and whitespace.
 - **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
 - **Downgrade guard:** An older `qakit` binary refuses to reconcile a manifest written by a newer release unless `--force` is passed. Developer builds (`dev`) bypass the guard.
 

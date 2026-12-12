@@ -202,8 +202,12 @@ type Result struct {
 	Aborted bool `json:"aborted,omitempty"`
 	// Cancelled reports that the caller cancelled the run: the gate list is
 	// incomplete and Passed is false, never a stale success.
-	Cancelled bool   `json:"cancelled,omitempty"`
-	Note      string `json:"note,omitempty"`
+	Cancelled bool `json:"cancelled,omitempty"`
+	// FlakyGates lists gates that passed in one round and failed in another
+	// without any edit in between: a nondeterministic test (timing, order,
+	// shared state) to stabilize, not product logic to fix.
+	FlakyGates []string `json:"flakyGates,omitempty"`
+	Note       string   `json:"note,omitempty"`
 }
 
 // Run executes the active preset's quality gates twice in a row ("green twice")
@@ -296,7 +300,33 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 
+	res.FlakyGates = flakyGates(res.Gates)
 	return res, nil
+}
+
+// flakyGates returns, in first-run order, the gates whose pass/fail outcome
+// differs between rounds of one complete run.
+func flakyGates(runs []GateRun) []string {
+	passed := map[string]bool{}
+	failed := map[string]bool{}
+	var order []string
+	for _, r := range runs {
+		if !passed[r.Gate] && !failed[r.Gate] {
+			order = append(order, r.Gate)
+		}
+		if r.ExitCode == 0 {
+			passed[r.Gate] = true
+		} else {
+			failed[r.Gate] = true
+		}
+	}
+	var out []string
+	for _, g := range order {
+		if passed[g] && failed[g] {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // cancelledResult marks a run stopped by the caller's Context: the gate list is

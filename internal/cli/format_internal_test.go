@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -199,14 +200,40 @@ func TestManagedTag(t *testing.T) {
 }
 
 func TestIsPlainMode(t *testing.T) {
-	// Explicit plain flag wins.
-	if !isPlainMode(true) {
-		t.Error("isPlainMode(true) = false, want true")
+	var buf bytes.Buffer
+	t.Setenv("NO_COLOR", "")
+
+	// In-memory writers keep emoji unless asked otherwise.
+	if isPlainMode(false, &buf) {
+		t.Error("isPlainMode(false, buffer) = true, want false")
 	}
-	// NO_COLOR env var enables plain mode.
+	// Explicit plain flag wins.
+	if !isPlainMode(true, &buf) {
+		t.Error("isPlainMode(true, buffer) = false, want true")
+	}
+
+	// A file that is not a terminal (redirect, pipe, CI log) is plain.
+	f, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if !isPlainMode(false, f) {
+		t.Error("isPlainMode(false, regular file) = false, want true")
+	}
+
+	// A terminal keeps emoji.
+	orig := isTerminal
+	isTerminal = func(*os.File) bool { return true }
+	t.Cleanup(func() { isTerminal = orig })
+	if isPlainMode(false, f) {
+		t.Error("isPlainMode(false, tty) = true, want false")
+	}
+
+	// NO_COLOR env var enables plain mode even on a terminal.
 	t.Setenv("NO_COLOR", "1")
-	if !isPlainMode(false) {
-		t.Error("isPlainMode(false) with NO_COLOR=1 = false, want true")
+	if !isPlainMode(false, f) {
+		t.Error("isPlainMode(false, tty) with NO_COLOR=1 = false, want true")
 	}
 }
 

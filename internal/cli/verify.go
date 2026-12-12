@@ -38,7 +38,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			"--fail-fast to stop at the first failure, and --junit/--sarif to write CI reports.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			plain := isPlainMode(opts.plain)
+			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 
 			// Live progress is stderr-only: stdout stays a clean result table (or
 			// pure JSON), so piping verify into jq never sees a half-written gate.
@@ -170,6 +170,11 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				// of implying the remaining gates passed.
 				fmt.Fprintf(out, "\n%sStopped after the first failure (--fail-fast): later gates and rounds did not run.\n",
 					headerPrefix("🛑", plain))
+			}
+			if len(res.FlakyGates) > 0 {
+				fmt.Fprintf(out, "\n%sFlaky: %s passed in one round and failed in another with no edits in between.\n"+
+					"  Stabilize the test (timing, ordering, shared state, randomness) instead of changing product logic.\n",
+					headerPrefix("🎲", plain), strings.Join(res.FlakyGates, ", "))
 			}
 			for _, g := range res.Gates {
 				if g.ExitCode != 0 {

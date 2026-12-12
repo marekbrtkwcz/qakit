@@ -110,6 +110,41 @@ func writeOverlayCacheMarker(dir, source, commit string) {
 	_ = os.WriteFile(filepath.Join(dir, CacheMarker), []byte(source+"\n"+commit+"\n"), 0o644)
 }
 
+// requireSignedOverlay reports whether the repository at targetDir opted into
+// signed overlay commits. No manifest (first init) means no policy yet.
+func requireSignedOverlay(targetDir string) bool {
+	if targetDir == "" {
+		return false
+	}
+	m, err := manifest.Load(targetDir)
+	return err == nil && m.OverlayRequireSigned
+}
+
+// verifyCommitSignature runs `git verify-commit` on commit inside dir. Trust
+// comes from the user's git configuration: the GPG keyring, or
+// gpg.ssh.allowedSignersFile for SSH signatures.
+func verifyCommitSignature(dir, source, commit string, timeout time.Duration) error {
+	if !lockfile.ValidCommit(commit) {
+		return fmt.Errorf("overlay %q: commit %q is not a valid commit SHA; refusing to verify it", source, commit)
+	}
+	if timeout <= 0 {
+		timeout = DefaultGitTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	out, err := gitCmd(ctx, "-C", dir, "verify-commit", commit).CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		return fmt.Errorf("overlay %q: commit %s has no valid trusted signature (overlayRequireSigned is set in %s): %s; "+
+			"sign overlay commits and trust the signer locally (GPG keyring, or gpg.ssh.allowedSignersFile for SSH signatures)",
+			source, commit, manifest.FileName, detail)
+	}
+	return nil
+}
+
 func gitCmd(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
@@ -246,11 +281,19 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		if err := validateOverlayRef(repo, ref); err != nil {
 			return "", "", noop, err
 		}
+		requireSigned := requireSignedOverlay(targetDir)
 		if !refresh {
 			if pinnedCommit != "" {
 				cacheDir := CacheDir(source, pinnedCommit)
 				if info, err := os.Stat(cacheDir); err == nil && info.IsDir() {
 					if head := gitHead(cacheDir); head == pinnedCommit {
+						// The cache may predate the signing policy: verify it
+						// too instead of trusting whatever was fetched before.
+						if requireSigned {
+							if err := verifyCommitSignature(cacheDir, source, head, timeout); err != nil {
+								return "", "", noop, err
+							}
+						}
 						return cacheDir, head, noop, nil
 					}
 				}
@@ -324,6 +367,13 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 			if commit != pinnedCommit {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s resolved to %s; refusing to move the pin", source, pinnedCommit, commit)
+			}
+		}
+
+		if requireSigned {
+			if err := verifyCommitSignature(tmpDir, source, commit, timeout); err != nil {
+				_ = os.RemoveAll(tmpDir)
+				return "", "", noop, err
 			}
 		}
 

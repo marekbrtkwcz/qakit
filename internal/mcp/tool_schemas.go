@@ -92,7 +92,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_audit",
-			Description: "Scan a repository offline for silent test skips, lint/type suppressions, CI continue-on-error overrides, and invalid or expired qakit-waiver annotations.",
+			Description: "Scan a repository offline for silent test skips, lint/type suppressions, CI continue-on-error overrides, and invalid or expired qakit-waiver annotations. Findings accepted in .qakit.audit-baseline.json (when present) are reported as baselined and do not fail the audit.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,

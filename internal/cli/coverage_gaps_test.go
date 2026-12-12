@@ -59,3 +59,58 @@ func TestListAndDiffRejectPositionalArgs(t *testing.T) {
 		})
 	}
 }
+
+// audit --sarif writes the report even when findings make the command exit 2,
+// because CI uploads it precisely in that case.
+func TestAuditSARIFWrittenOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bad.spec.ts"), []byte("test.skip(\"x\", () => {});\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(t.TempDir(), "reports", "audit.sarif")
+
+	_, _, err := runQakit(t, "audit", "--dir", dir, "--plain", "--sarif", report)
+	if code := cli.ExitCodeOf(err); code != cli.ExitCodeDrift {
+		t.Fatalf("ExitCodeOf = %d, want %d (err: %v)", code, cli.ExitCodeDrift, err)
+	}
+	raw, rerr := os.ReadFile(report)
+	if rerr != nil {
+		t.Fatalf("SARIF report not written: %v", rerr)
+	}
+	if !strings.Contains(string(raw), `"ruleId": "skip-test"`) || !strings.Contains(string(raw), `"uri": "bad.spec.ts"`) {
+		t.Fatalf("unexpected SARIF report:\n%s", raw)
+	}
+}
+
+// --write-baseline accepts current findings (exit 0); a later audit fails only
+// on new findings and reports the baseline in its summary.
+func TestAuditWriteBaselineThenOnlyNewFindingsFail(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "old.spec.ts"), []byte("test.skip(\"old\", () => {});\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := runQakit(t, "audit", "--dir", dir, "--plain", "--write-baseline")
+	if err != nil || !strings.Contains(out, "1 existing finding(s) accepted") {
+		t.Fatalf("write-baseline: err=%v out:\n%s", err, out)
+	}
+
+	out, _, err = runQakit(t, "audit", "--dir", dir, "--plain")
+	if err != nil || !strings.Contains(out, "Baseline: 1 known finding(s) accepted") {
+		t.Fatalf("baselined audit should pass: err=%v out:\n%s", err, out)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "new.spec.ts"), []byte("it.only(\"new\", () => {});\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = runQakit(t, "audit", "--dir", dir, "--plain")
+	if cli.ExitCodeOf(err) != cli.ExitCodeDrift || !strings.Contains(out, "new.spec.ts:1") || strings.Contains(out, "old.spec.ts:1") {
+		t.Fatalf("only the new finding should fail: err=%v out:\n%s", err, out)
+	}
+
+	if _, _, err := runQakit(t, "audit", "--dir", dir, "--plain", "--no-baseline"); cli.ExitCodeOf(err) != cli.ExitCodeDrift {
+		t.Fatalf("--no-baseline must report every finding, got %v", err)
+	}
+	if _, _, err := runQakit(t, "audit", "--dir", dir, "--no-baseline", "--write-baseline"); err == nil {
+		t.Fatalf("--no-baseline and --write-baseline must be mutually exclusive")
+	}
+}

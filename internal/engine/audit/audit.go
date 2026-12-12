@@ -41,6 +41,11 @@ type Options struct {
 	// Now overrides the current clock (UTC date) for deterministic expiry checks.
 	// Zero uses time.Now().UTC().
 	Now time.Time
+	// BaselinePath overrides the baseline file (default: Dir/.qakit.audit-baseline.json,
+	// applied only when it exists). Relative paths are resolved against Dir.
+	BaselinePath string
+	// IgnoreBaseline reports every finding, as if no baseline existed.
+	IgnoreBaseline bool
 }
 
 // Waiver holds the parsed metadata from a `qakit-waiver:` comment.
@@ -72,6 +77,15 @@ type Result struct {
 	Waived       int       `json:"waived"`
 	Findings     []Finding `json:"findings,omitempty"`
 	Waivers      []Finding `json:"waivers,omitempty"`
+	// Baseline is the baseline file that was applied ("" when none).
+	Baseline string `json:"baseline,omitempty"`
+	// Baselined counts findings accepted by the baseline; they do not fail
+	// the audit and are listed in BaselinedFindings.
+	Baselined         int       `json:"baselined,omitempty"`
+	BaselinedFindings []Finding `json:"baselinedFindings,omitempty"`
+	// StaleBaseline counts baseline entries that no longer match any finding:
+	// debt already paid off. Re-writing the baseline shrinks it.
+	StaleBaseline int `json:"staleBaseline,omitempty"`
 }
 
 // defaultSkipDirs are dependency, build, VCS, and AI-instruction directories
@@ -207,6 +221,21 @@ func Run(opts Options) (Result, error) {
 
 	sortFindings(res.Findings)
 	sortFindings(res.Waivers)
+
+	if !opts.IgnoreBaseline {
+		path := ResolveBaselinePath(dir, opts.BaselinePath)
+		b, err := LoadBaseline(path)
+		if err != nil {
+			return Result{}, err
+		}
+		if b == nil && opts.BaselinePath != "" {
+			return Result{}, fmt.Errorf("audit baseline %s does not exist (create it with --write-baseline)", path)
+		}
+		if b != nil {
+			res.Baseline = path
+			applyBaseline(&res, b)
+		}
+	}
 
 	for _, f := range res.Findings {
 		switch f.Status {

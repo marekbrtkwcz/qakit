@@ -92,6 +92,8 @@ qakit remove ux-wcag --dir ./path/to/repo
 qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
 qakit audit --dir ./path/to/repo                    # detect unwaived/expired skips & suppressions (exit 2 on findings)
+qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existing findings once, fail only on NEW ones
+qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
@@ -207,7 +209,25 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 | `--sarif <path>` | SARIF 2.1.0: one rule per gate, one `error` result per failing run (uploadable to code scanning) |
 | `--json` | Machine-readable result on stdout, no live progress |
 
+**Flaky gates:** because every gate runs twice, a gate that passes in one round and fails in the other is reported as flaky (`flakyGates` in JSON, a `Flaky:` line in the summary). That is a nondeterministic test to stabilize (timing, ordering, shared state), not product logic to change.
+
 Reports are written before the exit code is decided, so a failing run still leaves artifacts for CI. A repository without gates writes no report — an empty suite must never read as green.
+
+## 🔎 Silent-Skip Audit (`qakit audit`)
+
+| Flag | Effect |
+| --- | --- |
+| *(default)* | Fails (exit 2) on any unwaived skip/suppression, invalid waiver, or expired waiver |
+| `--write-baseline` | Accepts every current finding as existing debt in `.qakit.audit-baseline.json` and exits 0; commit the file |
+| `--baseline <path>` / `--no-baseline` | Use another baseline file / ignore the baseline and report everything |
+| `--sarif <path>` | SARIF 2.1.0 report: findings as errors at file:line, active waivers and baselined findings as suppressed notes |
+| `--exclude <path\|glob>` | Skip paths (repeatable) |
+
+The baseline is applied automatically when `.qakit.audit-baseline.json` exists (CLI, `qakit_audit` over MCP, git hooks, and CI alike). Entries match by file, rule, and normalized source line — not line numbers — so edits elsewhere in a file keep them matched; a second copy of a baselined line is a new finding. Fixed entries are reported so the baseline only shrinks: review changes to it like code.
+
+The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset.
+
+Human output switches to plain ASCII automatically when stdout is not a terminal (redirects, pipes, CI logs).
 
 ## 🏢 Team Overlays (`--overlay`)
 
