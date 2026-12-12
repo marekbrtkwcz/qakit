@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -487,17 +488,21 @@ func truncateSnippet(s string, maxLen int) string {
 	return s[:maxLen-3] + "..."
 }
 
-// changedLinesSince runs git diff in dir and returns a map of file -> set of
-// added/modified line numbers (1-based), with paths relative to dir (so they
-// match the audit's relSlash paths even when --dir is a subdirectory of the
-// git work tree).
+// changedLinesSince returns a map of file -> set of added/modified line
+// numbers (1-based) changed since the given ref, with paths relative to dir
+// (so they match the audit's relSlash paths even when --dir is a subdirectory
+// of the git work tree).
 //
-// It covers committed changes (since...HEAD), staged changes (since vs index),
-// and unstaged changes (since vs working tree), plus untracked files (all
-// lines count as changed). The since ref is validated: it must not start with
-// '-' (a tampered value like --output=/path would otherwise be parsed as a git
-// option and write an arbitrary file), and "--end-of-options" ends option
-// parsing so the ref can never be interpreted as a flag.
+// The ref is resolved to a commit and then to its merge base with HEAD (the
+// same base `since...HEAD` uses). A single `git diff <base>` against the
+// working tree covers committed, staged and unstaged changes at once, and its
+// "+" hunks are in working-tree line numbers, the same coordinates the audit
+// scans. Untracked files count as entirely changed.
+//
+// Every git failure is an error: an unknown ref (a typo, or a ref missing from
+// a shallow CI clone) must fail the audit, never turn it silently clean. A ref
+// starting with '-' is rejected (it would be parsed as a git option such as
+// --output=/path), and --end-of-options guards every call as well.
 func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
 	since = strings.TrimSpace(since)
 	if since == "" {
@@ -510,88 +515,62 @@ func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Resolve the git work-tree root so diff paths (relative to the root) can
-	// be remapped to paths relative to dir.
-	rootOut, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel").Output()
+	git := func(args ...string) ([]byte, error) {
+		full := append([]string{"-C", dir, "-c", "core.quotePath=false"}, args...)
+		cmd := exec.CommandContext(ctx, "git", full...)
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			if msg := strings.TrimSpace(stderr.String()); msg != "" {
+				return nil, fmt.Errorf("git %s: %w: %s", args[0], err, msg)
+			}
+			return nil, fmt.Errorf("git %s: %w", args[0], err)
+		}
+		return out, nil
+	}
+
+	if _, err := git("rev-parse", "--show-toplevel"); err != nil {
+		return nil, fmt.Errorf("%w (is %s inside a git work tree?)", err, dir)
+	}
+	commitOut, err := git("rev-parse", "--verify", "--quiet", "--end-of-options", since+"^{commit}")
 	if err != nil {
-		return nil, fmt.Errorf("git rev-parse --show-toplevel: %w (is %s inside a git work tree?)", err, dir)
+		return nil, fmt.Errorf("unknown git ref %q (in a shallow clone, fetch it first): %w", since, err)
 	}
-	gitRoot := strings.TrimSpace(string(rootOut))
-	prefix := ""
-	if absDir, err := filepath.Abs(dir); err == nil {
-		if absRoot, err := filepath.Abs(gitRoot); err == nil {
-			if rel, err := filepath.Rel(absRoot, absDir); err == nil && rel != "." {
-				prefix = filepath.ToSlash(rel) + "/"
-			}
+	baseOut, err := git("merge-base", "--end-of-options", strings.TrimSpace(string(commitOut)), "HEAD")
+	if err != nil {
+		return nil, fmt.Errorf("no merge base between %q and HEAD: %w", since, err)
+	}
+	base := strings.TrimSpace(string(baseOut))
+
+	// --relative limits the diff to dir and makes its paths dir-relative.
+	diffOut, err := git("diff", "--no-ext-diff", "--no-color", "--unified=0", "--relative", "--end-of-options", base)
+	if err != nil {
+		return nil, err
+	}
+	res := parseDiffLines(string(diffOut))
+
+	// Untracked files: every line counts as changed. ls-files run in dir
+	// lists only paths under dir, relative to it.
+	untracked, err := git("ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range strings.Split(strings.TrimRight(string(untracked), "\x00"), "\x00") {
+		if rel == "" {
+			continue
 		}
-	}
-
-	gitEnv := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	res := map[string]map[int]bool{}
-
-	merge := func(diff string) {
-		for path, lines := range parseDiffLines(diff) {
-			// With --relative, git diff paths are already relative to dir.
-			if res[path] == nil {
-				res[path] = map[int]bool{}
-			}
-			for ln := range lines {
-				res[path][ln] = true
-			}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			continue // vanished or unreadable: the walk reports read errors itself
 		}
-	}
-
-	// Committed changes: since...HEAD (--relative makes paths dir-relative)
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--end-of-options", since+"...HEAD")
-	cmd.Env = gitEnv
-	if out, err := cmd.Output(); err == nil {
-		merge(string(out))
-	}
-
-	// Staged changes: since vs index
-	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--cached", "--end-of-options", since)
-	cmd.Env = gitEnv
-	if out, err := cmd.Output(); err == nil {
-		merge(string(out))
-	}
-
-	// Unstaged changes: since vs working tree
-	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--end-of-options", since)
-	cmd.Env = gitEnv
-	if out, err := cmd.Output(); err == nil {
-		merge(string(out))
-	}
-
-	// Untracked files: every line counts as changed. --full-name + manual
-	// prefix strip, or run from root. We run ls-files from dir but with
-	// --full-name so paths are root-relative, then strip the dir prefix.
-	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--full-name", "-z")
-	cmd.Env = gitEnv
-	if out, err := cmd.Output(); err == nil {
-		for _, path := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
-			if path == "" {
-				continue
-			}
-			rel := path
-			if prefix != "" {
-				if !strings.HasPrefix(path, prefix) {
-					continue // outside --dir
-				}
-				rel = strings.TrimPrefix(path, prefix)
-			}
-			full := filepath.Join(dir, filepath.FromSlash(rel))
-			data, err := os.ReadFile(full)
-			if err != nil {
-				continue
-			}
-			if res[rel] == nil {
-				res[rel] = map[int]bool{}
-			}
-			lineCount := bytes.Count(data, []byte("\n")) + 1
-			for i := 1; i <= lineCount; i++ {
-				res[rel][i] = true
-			}
+		lines := map[int]bool{}
+		lineCount := bytes.Count(data, []byte("\n")) + 1
+		for i := 1; i <= lineCount; i++ {
+			lines[i] = true
 		}
+		res[rel] = lines
 	}
 
 	return res, nil
@@ -604,10 +583,12 @@ func parseDiffLines(diff string) map[string]map[int]bool {
 	res := map[string]map[int]bool{}
 	var current string
 	for _, line := range strings.Split(diff, "\n") {
-		if strings.HasPrefix(line, "+++ b/") {
-			current = strings.TrimPrefix(line, "+++ b/")
-			if current == "/dev/null" {
-				current = ""
+		if strings.HasPrefix(line, "+++ ") {
+			// "+++ b/<path>" names the new file; "+++ /dev/null" (deletion)
+			// ends the previous file so no later hunk is attributed to it.
+			current = ""
+			if path, ok := strings.CutPrefix(line, "+++ b/"); ok {
+				current = path
 			}
 			if current != "" && res[current] == nil {
 				res[current] = map[int]bool{}
@@ -617,28 +598,37 @@ func parseDiffLines(diff string) map[string]map[int]bool {
 		if current == "" || !strings.HasPrefix(line, "@@") {
 			continue
 		}
-		// @@ -a,b +c,d @@  -> added lines are c..c+d-1
-		plus := strings.Index(line, "+")
-		if plus < 0 {
+		// @@ -a,b +c,d @@  -> added lines are c..c+d-1 (",d" omitted means 1)
+		start, count, ok := parseHunkNewRange(line)
+		if !ok {
 			continue
-		}
-		rest := line[plus+1:]
-		end := strings.IndexAny(rest, " @")
-		if end >= 0 {
-			rest = rest[:end]
-		}
-		start, count := 0, 1
-		if idx := strings.Index(rest, ","); idx >= 0 {
-			fmt.Sscanf(rest[:idx], "%d", &start)
-			fmt.Sscanf(rest[idx+1:], "%d", &count)
-		} else {
-			fmt.Sscanf(rest, "%d", &start)
 		}
 		for i := 0; i < count; i++ {
 			res[current][start+i] = true
 		}
 	}
 	return res
+}
+
+// parseHunkNewRange extracts the new-file range "+c,d" from a hunk header
+// "@@ -a,b +c,d @@". It reports false for a malformed header.
+func parseHunkNewRange(header string) (start, count int, ok bool) {
+	fields := strings.Fields(header)
+	if len(fields) < 3 || fields[0] != "@@" || !strings.HasPrefix(fields[2], "+") {
+		return 0, 0, false
+	}
+	startRaw, countRaw, hasCount := strings.Cut(fields[2][1:], ",")
+	start, err := strconv.Atoi(startRaw)
+	if err != nil || start < 0 {
+		return 0, 0, false
+	}
+	count = 1
+	if hasCount {
+		if count, err = strconv.Atoi(countRaw); err != nil || count < 0 {
+			return 0, 0, false
+		}
+	}
+	return start, count, true
 }
 
 // filterChanged keeps only findings whose line is in the changed set.

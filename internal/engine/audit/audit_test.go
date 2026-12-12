@@ -267,6 +267,83 @@ func TestSinceSubdirectory(t *testing.T) {
 	}
 }
 
+// TestSinceUnknownRefFails verifies that an unresolvable --since ref (a typo,
+// or a ref missing from a shallow CI clone) is an error, never a clean audit.
+func TestSinceUnknownRefFails(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "skip_test.go"), []byte("package x\nimport \"testing\"\nfunc TestX(t *testing.T) { t.Skip(\"why\") }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-m", "init")
+
+	for _, ref := range []string{"HEAD~99", "no-such-branch"} {
+		if _, err := Run(Options{Dir: dir, Since: ref}); err == nil {
+			t.Fatalf("Since=%q: expected an error for an unknown ref, got a clean result", ref)
+		}
+	}
+}
+
+// TestSinceUsesWorkingTreeLineNumbers verifies that changed lines are mapped
+// in working-tree coordinates: an old, untouched finding that moved onto a
+// line number changed in HEAD must not be reported as new.
+func TestSinceUsesWorkingTreeLineNumbers(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	file := filepath.Join(dir, "e_test.go")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package x\nimport \"testing\"\n// c1\n// c2\nfunc TestOld(t *testing.T) { t.Skip(\"old debt\") }\n")
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-m", "base")
+	// HEAD changes line 3 only.
+	write("package x\nimport \"testing\"\n// c1 changed\n// c2\nfunc TestOld(t *testing.T) { t.Skip(\"old debt\") }\n")
+	gitRun(t, dir, "commit", "-am", "change line 3")
+	// Working tree drops lines 3-4: the untouched skip now sits on line 3.
+	write("package x\nimport \"testing\"\nfunc TestOld(t *testing.T) { t.Skip(\"old debt\") }\n")
+
+	res, err := Run(Options{Dir: dir, Since: "HEAD~1"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 0 {
+		t.Fatalf("untouched skip reported as changed: %+v", res.Findings)
+	}
+}
+
+// TestSinceUsesMergeBase verifies that --since <branch> compares against the
+// merge base, so commits made on the other branch after forking are not
+// attributed to the current branch.
+func TestSinceUsesMergeBase(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	gitRun(t, dir, "checkout", "-q", "-b", "base")
+	if err := os.WriteFile(filepath.Join(dir, "a_test.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-m", "init")
+	gitRun(t, dir, "checkout", "-q", "-b", "feature")
+	if err := os.WriteFile(filepath.Join(dir, "f_test.go"), []byte("package x\nimport \"testing\"\nfunc TestF(t *testing.T) { t.Skip(\"new\") }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-m", "feature skip")
+
+	res, err := Run(Options{Dir: dir, Since: "base"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 1 || res.Findings[0].Path != "f_test.go" {
+		t.Fatalf("expected exactly the feature-branch skip, got %+v", res.Findings)
+	}
+}
+
 func initGitRepo(t *testing.T, dir string) {
 	t.Helper()
 	gitRun(t, dir, "init")
@@ -280,5 +357,25 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	out, err := exec.Command("git", full...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+func TestParseDiffLines(t *testing.T) {
+	diff := "diff --git a/a.go b/a.go\n" +
+		"--- a/a.go\n+++ b/a.go\n" +
+		"@@ -3 +3 @@ func x()\n-old\n+new\n" +
+		"@@ -10,0 +11,2 @@\n+a\n+b\n" +
+		"@@ -20,3 +22,0 @@\n-x\n-y\n-z\n" +
+		"@@ garbage @@\n" +
+		"diff --git a/gone.go b/gone.go\n--- a/gone.go\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-p\n-q\n"
+	got := parseDiffLines(diff)
+	want := map[int]bool{3: true, 11: true, 12: true}
+	if len(got) != 1 || len(got["a.go"]) != len(want) {
+		t.Fatalf("parseDiffLines = %v, want a.go:%v only", got, want)
+	}
+	for ln := range want {
+		if !got["a.go"][ln] {
+			t.Fatalf("line %d missing: %v", ln, got["a.go"])
+		}
 	}
 }

@@ -6,6 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`qakit audit --since <ref>` / `qakit_audit` `since`:** report only findings on lines changed since the merge base of `<ref>` and `HEAD`, including staged, unstaged, and untracked changes. An unknown ref (for example in a shallow CI clone) is an error, never a clean audit. Cannot be combined with `--write-baseline`.
+- **`qakit doctor --fix` / MCP `qakit_doctor_fix`:** sets `git core.hooksPath=.githooks` when the `git-hooks` module is attached and adds missing `@AGENTS.md` references to `CLAUDE.md`/`GEMINI.md`. `qakit_doctor` stays read-only.
+- **`qakit list --verbose` / `qakit_list` `verbose`:** per preset: files, skills, and required tools with minimum versions (same mapping as `qakit doctor`); per module: skills, agent roles, and managed and unmanaged files.
+- **`env` in custom `verify.gates`:** extra `KEY=VALUE` entries for the gate process; malformed gates fail `qakit verify` (other commands still load the manifest).
+
 ## [1.2.0] — 2026-12-12
 
 ### Added

@@ -11,6 +11,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
+	"github.com/marekbrtkwcz/qakit/internal/engine/dirlock"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -85,9 +86,23 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		m, _ := loadManifestForDir(args.Dir)
-		fixes := doctor.FixRepoIssues(args.Dir, m)
-		return toolJSON(map[string]any{"dir": args.Dir, "fixes": fixes}), nil
+		dir := args.Dir
+		if strings.TrimSpace(dir) == "" {
+			dir = "."
+		}
+		// Serialize with qakit_sync/qakit_add on the same repository: the
+		// fixes rewrite CLAUDE.md/GEMINI.md and git config.
+		unlock := dirlock.Lock(dir)
+		defer unlock()
+		m, err := loadManifestForDir(dir)
+		if err != nil {
+			return toolError(fmt.Errorf("load %s: %w", manifest.FileName, err)), nil
+		}
+		if m == nil {
+			return toolError(fmt.Errorf("no %s in %s: run qakit_init first", manifest.FileName, dir)), nil
+		}
+		fixes := doctor.FixRepoIssues(dir, m)
+		return toolJSON(map[string]any{"dir": dir, "fixes": fixes}), nil
 
 	case "qakit_list":
 		var args struct {

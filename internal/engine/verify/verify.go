@@ -238,20 +238,19 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 
+	// Validate custom gates here, not in manifest.Load: a malformed gate must
+	// fail verify, but not unrelated commands (status, sync, doctor) that load
+	// the same manifest.
+	if prev.Verify != nil {
+		for _, g := range prev.Verify.Gates {
+			if err := g.Validate(); err != nil {
+				return Result{}, fmt.Errorf("invalid verify gate in %s: %w", manifest.FileName, err)
+			}
+		}
+	}
 	gates, err := filterGates(resolveManifestGates(prev, opts.Dir, opts.presetGatesFn, opts.lookPathFn), opts.Gates)
 	if err != nil {
 		return Result{}, err
-	}
-	// Validate custom gates only when verify actually runs them: a malformed
-	// gate must not break unrelated commands (status, sync, doctor) that load
-	// the same manifest.
-	for _, g := range gates {
-		for _, e := range g.Env {
-			key, _, found := strings.Cut(e, "=")
-			if !found || strings.TrimSpace(key) == "" {
-				return Result{}, fmt.Errorf("verify gate %q has invalid env entry %q (expected KEY=VALUE)", g.Name, e)
-			}
-		}
 	}
 	res := Result{
 		Dir:      opts.Dir,

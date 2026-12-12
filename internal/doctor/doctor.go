@@ -266,23 +266,10 @@ func runForDirWithProbes(names []string, dir, goos string, lookup LookupFunc, p 
 }
 
 func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]string) {
-	req := map[string]bool{"git": true}
-	var minOverrides map[string]string
-	switch strings.ToLower(strings.TrimSpace(m.Preset)) {
-	case "go-api":
-		req["go"] = true
-	case "python-pytest":
-		req["python"] = true
-	case "api-only":
-		req["node"] = true
-		// Only api-only runs native TypeScript test files (node --test *.ts),
-		// which needs Node 23.6+. The other Node presets stay on the 20.19 floor.
-		minOverrides = map[string]string{"node": "23.6"}
-	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling":
-		req["node"] = true
-	case "perf-k6":
-		req["k6"] = true
-		req["node"] = true
+	tools, minOverrides := RequiredToolsForPreset(m.Preset)
+	req := make(map[string]bool, len(tools)+1)
+	for _, t := range tools {
+		req[t] = true
 	}
 	for _, mod := range m.Modules {
 		if strings.ToLower(strings.TrimSpace(mod)) == "mcp-config" {
@@ -290,6 +277,31 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 		}
 	}
 	return req, minOverrides
+}
+
+// RequiredToolsForPreset returns the tools a preset needs (sorted) and the
+// minimum versions that override a tool's default floor. It is the single
+// source of truth for preset requirements: doctor checks them and
+// `qakit list --verbose` displays them.
+func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
+	tools := []string{"git"}
+	var minOverrides map[string]string
+	switch strings.ToLower(strings.TrimSpace(preset)) {
+	case "go-api":
+		tools = append(tools, "go")
+	case "python-pytest":
+		tools = append(tools, "python")
+	case "api-only":
+		tools = append(tools, "node")
+		// Only api-only runs native TypeScript test files (node --test *.ts),
+		// which needs Node 23.6+. The other Node presets stay on the 20.19 floor.
+		minOverrides = map[string]string{"node": "23.6"}
+	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling":
+		tools = append(tools, "node")
+	case "perf-k6":
+		tools = append(tools, "k6", "node")
+	}
+	return tools, minOverrides
 }
 
 func runWithRequired(names []string, required map[string]bool, minOverrides map[string]string, goos string, lookup LookupFunc, p probeFuncs) ([]CheckResult, error) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
+	"github.com/marekbrtkwcz/qakit/internal/doctor"
 )
 
 // PresetInfo describes an embedded preset for catalog display and JSON/MCP output.
@@ -41,12 +42,20 @@ type VerbosePresetInfo struct {
 	Files    []string `json:"files,omitempty"`
 	Skills   []string `json:"skills,omitempty"`
 	Requires []string `json:"requires,omitempty"`
+	// MinVersions overrides a required tool's default minimum version
+	// (e.g. api-only needs node 23.6).
+	MinVersions map[string]string `json:"minVersions,omitempty"`
 }
 
-// VerboseModuleInfo extends ModuleCatalogEntry with the files a module adds.
+// VerboseModuleInfo extends ModuleCatalogEntry with what a module installs,
+// classified the way the bundle loader merges it: skills/ and agents/ become
+// managed skills and agent roles, managed/ files are qakit-managed, files/
+// are repository-owned starters. Paths are repo-relative destinations; a
+// preset-specific file is suffixed with its preset, e.g. "tests/a.ts (web-e2e)".
 type VerboseModuleInfo struct {
 	ModuleCatalogEntry
-	Files          []string `json:"files,omitempty"`
+	Skills         []string `json:"skills,omitempty"`
+	Agents         []string `json:"agents,omitempty"`
 	ManagedFiles   []string `json:"managedFiles,omitempty"`
 	UnmanagedFiles []string `json:"unmanagedFiles,omitempty"`
 }
@@ -113,16 +122,13 @@ func ListVerbose() (ListVerboseResult, error) {
 		vp := VerbosePresetInfo{PresetInfo: p}
 		vp.Files = presetFiles(p.Name)
 		vp.Skills = presetSkills(p.Name)
-		vp.Requires = presetRequires(p.Name)
+		vp.Requires, vp.MinVersions = doctor.RequiredToolsForPreset(p.Name)
 		res.Presets = append(res.Presets, vp)
 	}
 
 	for _, m := range base.Modules {
 		vm := VerboseModuleInfo{ModuleCatalogEntry: m}
-		vm.ManagedFiles, vm.UnmanagedFiles = moduleFiles(m.Name)
-		vm.Files = append(vm.Files, vm.ManagedFiles...)
-		vm.Files = append(vm.Files, vm.UnmanagedFiles...)
-		sort.Strings(vm.Files)
+		classifyModuleContent(&vm)
 		res.Modules = append(res.Modules, vm)
 	}
 
@@ -150,41 +156,47 @@ func presetSkills(preset string) []string {
 	return out
 }
 
-// presetRequires returns the runtime tool names a preset needs, matching the
-// same mapping doctor.requiredToolsForManifest uses (single source of truth
-// would create an import cycle: doctor imports manifest, engine imports doctor).
-func presetRequires(preset string) []string {
-	switch preset {
-	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling", "api-only":
-		return []string{"git", "node"}
-	case "perf-k6":
-		return []string{"git", "k6", "node"}
-	case "go-api":
-		return []string{"git", "go"}
-	case "python-pytest":
-		return []string{"git", "python"}
-	default:
-		return []string{"git"}
-	}
-}
-
-// moduleFiles returns (managed, unmanaged) file lists for an attachable module.
-// Managed files live under managed/; everything else (files/, skills/, agents/,
-// presets/) is repository-owned/unmanaged.
-func moduleFiles(module string) (managed, unmanaged []string) {
-	managed = embeddedFileList("modules/" + module + "/managed")
-	root := "modules/" + module
-	all := embeddedFileList(root)
-	managedSet := make(map[string]bool, len(managed))
-	for _, f := range managed {
-		managedSet["managed/"+f] = true
-	}
-	for _, f := range all {
-		if !managedSet[f] {
-			unmanaged = append(unmanaged, f)
+// classifyModuleContent fills a module's skills, agents, and managed and
+// unmanaged files from its embedded tree, mirroring assets.mergeLayer for the
+// module root and every presets/<name>/ override layer. MODULE.md and other
+// metadata outside those four folders are not installed and are skipped.
+func classifyModuleContent(vm *VerboseModuleInfo) {
+	skills, agents := map[string]bool{}, map[string]bool{}
+	for _, rel := range embeddedFileList("modules/" + vm.Name) {
+		parts := strings.Split(rel, "/")
+		suffix := ""
+		if len(parts) > 2 && parts[0] == "presets" {
+			suffix = " (" + parts[1] + ")"
+			parts = parts[2:]
+		}
+		if len(parts) < 2 {
+			continue
+		}
+		dest := strings.Join(parts[1:], "/")
+		switch parts[0] {
+		case "skills":
+			skills[parts[1]] = true
+		case "agents":
+			agents[strings.TrimSuffix(parts[1], ".md")] = true
+		case "managed":
+			vm.ManagedFiles = append(vm.ManagedFiles, dest+suffix)
+		case "files":
+			vm.UnmanagedFiles = append(vm.UnmanagedFiles, dest+suffix)
 		}
 	}
-	return managed, unmanaged
+	vm.Skills = sortedKeys(skills)
+	vm.Agents = sortedKeys(agents)
+	sort.Strings(vm.ManagedFiles)
+	sort.Strings(vm.UnmanagedFiles)
+}
+
+func sortedKeys(set map[string]bool) []string {
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // embeddedFileList walks an embedded FS subtree and returns slash-separated

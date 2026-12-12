@@ -74,7 +74,14 @@ func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVe
 	for _, p := range res.Presets {
 		w("  %s — %s\n", p.Name, p.Description)
 		if len(p.Requires) > 0 {
-			w("    requires:  %s\n", strings.Join(p.Requires, ", "))
+			reqs := make([]string, 0, len(p.Requires))
+			for _, r := range p.Requires {
+				if v := p.MinVersions[r]; v != "" {
+					r += " >=" + v
+				}
+				reqs = append(reqs, r)
+			}
+			w("    requires:  %s\n", strings.Join(reqs, ", "))
 		}
 		if len(p.Skills) > 0 {
 			w("    skills:    %s\n", strings.Join(p.Skills, ", "))
@@ -101,6 +108,12 @@ func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVe
 			compat = strings.Join(m.Presets, ", ")
 		}
 		w("  %s — %s [%s]\n", m.Name, m.Description, compat)
+		if len(m.Skills) > 0 {
+			w("    skills:               %s\n", strings.Join(m.Skills, ", "))
+		}
+		if len(m.Agents) > 0 {
+			w("    agents:               %s\n", strings.Join(m.Agents, ", "))
+		}
 		if len(m.ManagedFiles) > 0 {
 			w("    managed files (%d):   %s\n", len(m.ManagedFiles), truncateList(m.ManagedFiles, 5))
 		}

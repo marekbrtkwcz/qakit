@@ -138,7 +138,7 @@ Precedence: Playwright config → `go.mod` → `pyproject.toml`/`pytest.ini` →
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
 - **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 

@@ -613,3 +613,33 @@ func TestCallerDeadlineReportsCancelledNotTimedOut(t *testing.T) {
 		t.Errorf("expected cancelled:true in SARIF, got:\n%s", sarifBuf.String())
 	}
 }
+
+// TestVerifyRejectsMalformedManifestGates verifies that verify (not
+// manifest.Load) rejects custom gates with a bad env entry, an empty name, or
+// an empty command, before any gate runs.
+func TestVerifyRejectsMalformedManifestGates(t *testing.T) {
+	for name, gate := range map[string]manifest.VerifyGate{
+		"bad env":       {Name: "lint", Command: []string{"true"}, Env: []string{"NOEQUALS"}},
+		"empty key":     {Name: "lint", Command: []string{"true"}, Env: []string{"=value"}},
+		"empty name":    {Name: " ", Command: []string{"true"}},
+		"empty command": {Name: "lint"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := manifest.Save(dir, manifest.Manifest{
+				SchemaVersion: manifest.SchemaVersion,
+				QakitVersion:  "0.4.5",
+				Preset:        "ai-overlay",
+				Adapters:      []string{"agy"},
+				Files:         map[string]manifest.FileEntry{},
+				Verify:        &manifest.VerifyConfig{Gates: []manifest.VerifyGate{gate}},
+			}); err != nil {
+				t.Fatalf("save manifest: %v", err)
+			}
+			_, err := Run(Options{Dir: dir})
+			if err == nil || !strings.Contains(err.Error(), "invalid verify gate") {
+				t.Fatalf("Run error = %v, want invalid verify gate", err)
+			}
+		})
+	}
+}
