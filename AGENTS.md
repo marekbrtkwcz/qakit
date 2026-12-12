@@ -4,7 +4,7 @@
 > `qakit` will never overwrite it. Rules defined here ALWAYS override global skills and agent defaults.
 
 ## 1. Domain Glossary
-- **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), and preset templates compiled into the binary via `//go:embed`.
+- **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, plus attachable roles such as `qa-triage` from `bug-triage` and `qa-ux-auditor` from `ux-wcag`), preset templates, and attachable modules compiled into the binary via `//go:embed`.
 - **Adapter (`internal/adapter/`):** Thin translator mapping `CoreBundle` into client-specific file layouts (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Shared paths (`AGENTS.md`, `.agents/skills/`) are deduplicated.
 - **Manifest (`.qakit.json`):** Per-repo state file storing `schemaVersion`, `qakitVersion`, `preset`, `adapters`, and per-file SHA-256 digests plus `managed` flag.
 - **Overlay Lockfile (`.qakit.overlay.lock`, `internal/lockfile/`):** Pins remote Git team overlays to an exact commit SHA so `status`, `diff`, `sync`, and hooks resolve offline deterministically.
@@ -25,7 +25,7 @@
 
 ## 4. Architecture Conventions
 - **CLI layer (`internal/cli/`):** Cobra commands (`add`, `diff`, `doctor`, `init`, `list`, `mcp`, `overlay`, `remove`, `status`, `sync`, `verify`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain`, `--json`, and `NO_COLOR`.
-- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Detect`, `Diff`, `Init`, `List`, `OverlayUpdate`, `Remove`, `Sync`, `Status`, `Verify`) decoupled from CLI output and reused directly by `internal/mcp/`.
+- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Detect`, `Diff`, `Init`, `List`, `OverlayUpdate`, `Remove`, `Sync`, `Status`, `Verify`) decoupled from CLI output and reused directly by `internal/mcp/`. Independent subsystems live in focused subpackages (`internal/engine/dirlock`, `internal/engine/overlay`, `internal/engine/verify`) exposed through thin facades in `internal/engine`.
 - **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
 
 ## 5. Known Legacy Exceptions

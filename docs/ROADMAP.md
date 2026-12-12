@@ -13,9 +13,11 @@ flowchart LR
     V045["v0.4.5 ✅<br/>moduł hooks, qakit verify,<br/>sondy BOLA/BFLA/MA"]
     V048["v0.4.6–0.4.12 ✅<br/>uczciwe bramki, poprawki MCP,<br/>Job Object, szczelny hook k6"]
     V05["v0.5.0 ✅<br/>6 skilli, Biome, WCAG 2.2,<br/>verify.gates, --overlay, git-hooks"]
-    V05X["v0.5.x+<br/>Nowe kartridże domenowe<br/>(vitest, pact, llm-evals)"]
+    V06["v0.6.0–0.7.0 ✅<br/>vitest, pact, llm-evals,<br/>MCP 2026-07-28, lockfile"]
+    V08["v0.8.0–0.9.1 ✅<br/>Homebrew/Scoop/Winget,<br/>test-plans, config/, symlink hardening"]
+    V010["v0.10.0 (w toku)<br/>moduł bug-triage (RCA),<br/>podpakietowy internal/engine"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V05X
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010
 ```
 
 ---
@@ -66,8 +68,9 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "0.5.0",
+  "qakitVersion": "0.9.1",
   "preset": "ai-overlay",
+  "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
   "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
   "verify": {
@@ -240,3 +243,16 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ### Wydanie `v0.8.0` — Dystrybucja bez Go (Homebrew, Scoop, Winget) ✅ *(zrealizowane)*
 * [x] **Generator manifestów w czystym Go (`internal/packaging/`):** generuje `qakit.rb` (Homebrew macOS/Linux amd64/arm64), `qakit.json` (Scoop z `checkver`/`autoupdate`) oraz pakiet `qakit-winget-manifests.zip` (Winget Schema `1.10.0` portable `qakit.exe`) bezpośrednio z `checksums.txt`.
 * [x] **Integracja w `.github/workflows/release.yml`:** automatyczne dołączanie manifestów do każdego GitHub Release oraz opcjonalny push do repozytoriów tap/bucket (`HOMEBREW_TAP_REPO`, `SCOOP_BUCKET_REPO`).
+
+---
+
+### Wydanie `v0.9.0–0.9.1` — Szablony planów testów, `config/` w presetach JS/TS i hardening overlayów ✅ *(zrealizowane)*
+* [x] **Wersjonowany szablon planów testów (`docs/test-plans/TEMPLATE.md`):** core asset (`managed: false`) ze spójną identyfikacją scenariuszy (`CP-*`, `NB-*`, `SD-*`) między `qa-planner`, `qa-writer` i `qa-review`.
+* [x] **Standaryzacja presetów JS/TS:** katalog `config/` (`config/env.ts`), `scripts/`, `.env.example`, `npm-check-updates` (`deps:check`/`deps:update`), aktualizacja zależności i rozszerzony `ux-wcag` (WCAG 2.2 AA, EAA/ADA/Section 508 scorecard).
+* [x] **Bezpieczeństwo overlayów (`v0.9.1`):** zamknięty `fs.FS` z `lstat` każdego komponentu ścieżki odrzucający symlinki i pliki specjalne przed zapisem czegokolwiek.
+
+---
+
+### Następne (`v0.10.0` — w toku)
+* [x] **Moduł `+bug-triage`:** rola `qa-triage` (`disallowedTools: Edit, Write`), skill `qa-bug-triage` (5-krokowa pętla RCA → red test → minimalny fix → `qakit verify` 2× → `qa-review`) oraz szablon `docs/bug-reports/TEMPLATE.md`.
+* [x] **Refaktor `internal/engine/`:** wydzielenie niezależnych podpakietów `dirlock`, `overlay` i `verify` za cienką fasadą w `internal/engine`.

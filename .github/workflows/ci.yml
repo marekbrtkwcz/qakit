@@ -73,12 +73,15 @@ jobs:
         # shape (the ci-pipeline pin check below relies on it).
         run: go build -trimpath -ldflags "-X github.com/marekbrtkwcz/qakit/internal/cli.Version=99.0.0" -o ./qakit ./cmd/qakit
 
-      - name: Verify ai-overlay + mcp-config + ci-pipeline + hooks
+      - name: Verify ai-overlay + bug-triage + mcp-config + ci-pipeline + hooks
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset ai-overlay --adapters all --dir "$TMPDIR" --plain
-          ./qakit add mcp-config ci-pipeline hooks git-hooks --dir "$TMPDIR" --plain
+          ./qakit add bug-triage mcp-config ci-pipeline hooks git-hooks --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
+          test -f "$TMPDIR/docs/bug-reports/TEMPLATE.md"
+          test -f "$TMPDIR/.claude/agents/qa-triage.md"
+          test -f "$TMPDIR/.agents/skills/qa-bug-triage/SKILL.md"
           # ci-pipeline pins qakit to the manifest's qakitVersion; ensure that
           # value is a valid released version shape (vX.Y.Z).
           VERSION="v$(jq -r '.qakitVersion' "$TMPDIR/.qakit.json")"
