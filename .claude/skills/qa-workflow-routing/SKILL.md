@@ -17,6 +17,11 @@ Use `qa-writer` -> `qa-quality-gates` directly when:
 - Adding 1 small edge-case test to an existing, well-structured test file.
 - Updating test data without changing architecture or shared helpers.
 
+## Bugfix / RCA (When `bug-triage` Module Is Attached)
+Use `qa-triage` -> `qa-writer` (red-first regression test) -> minimal fix -> `qakit verify` (2x green) -> `qa-review` when:
+- Investigating a bug report, failing CI gate, regression, or flaky test whose root cause is not yet confirmed.
+- Follow `qa-bug-triage` and persist non-trivial findings in `docs/bug-reports/<id>.md` using `docs/bug-reports/TEMPLATE.md`.
+
 ## Handoff Rules
 - **Versioned Markdown Test Plans:** In full-pipeline runs, format the `qa-planner` specification using `docs/test-plans/TEMPLATE.md` and persist it at `docs/test-plans/<feature>.md` in Git before authoring code; `qa-writer` implements it 1:1 and `qa-review` audits traceability against it.
 - **Make it work -> Make it right:** Never combine initial test authoring and architectural refactoring in the same pass when using the full pipeline.

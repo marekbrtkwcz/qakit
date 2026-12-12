@@ -7,7 +7,8 @@ to semantic versioning.
 ## [Unreleased]
 
 ### Added
-- **Attachable `bug-triage` module (`assets/modules/bug-triage/`):** compatible with all presets; installs the read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write`), the `qa-bug-triage` 5-step RCA/bugfix workflow skill (`qa-triage` -> red-first regression test -> minimal fix -> `qakit verify` 2x -> `qa-review`), and an unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. Attached to this repository via `qakit add bug-triage`.
+- **Attachable `bug-triage` module (`assets/modules/bug-triage/`):** compatible with all presets; installs the read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write`), the `qa-bug-triage` 5-step RCA/bugfix workflow skill (`qa-triage` -> red-first regression test -> minimal fix -> `qakit verify` 2x -> `qa-review`), and an unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. Attached to this repository via `qakit add bug-triage`, wired into `qa-workflow-routing`, and documented in `README.md`.
+- **Vulnerability scanning in CI (`govulncheck`):** added `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` to `.github/workflows/ci.yml` (Linux job) and `AGENTS.md`.
 
 ### Changed
 - **Modularized `internal/engine/` subpackages:** extracted `internal/engine/dirlock`, `internal/engine/overlay`, and `internal/engine/verify` with thin type-alias and function facades in `internal/engine` so `internal/cli` and `internal/mcp` keep their exact public API.

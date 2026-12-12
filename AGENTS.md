@@ -14,6 +14,7 @@
 ## 2. Verification Commands (Quality Gates)
 - **Vet / Static check:** `go vet ./...`
 - **Lint:** `golangci-lint run ./...` (config: `.golangci.yml`, schema v2)
+- **Vulnerability check:** `govulncheck ./...` (or `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`)
 - **Module tidiness:** `go mod tidy && git diff --exit-code go.mod go.sum`
 - **Test (single run):** `go test ./...`
 - **Test (green twice in a row):** `go test -race -count=2 ./...` (on Windows without CGO/gcc: `go test -count=2 ./...`)

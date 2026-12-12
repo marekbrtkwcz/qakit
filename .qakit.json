@@ -60,7 +60,7 @@
       "managed": true
     },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "8c2a8f730eb2ee6eaeb36c24cbb6480e6651c9b2863fcb1e03d9e51f0e4bf84e",
+      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
       "managed": true
     },
     ".agents/skills/qa-writer/SKILL.md": {
@@ -96,7 +96,7 @@
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "8c2a8f730eb2ee6eaeb36c24cbb6480e6651c9b2863fcb1e03d9e51f0e4bf84e",
+      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
       "managed": true
     },
     ".github/agents/qa-planner.agent.md": {
@@ -164,7 +164,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "acbcc32de1b6c7b751616d11b388f09db7556ec7f30b1cca230780c0d9587974",
+      "sha256": "61a4a1652835c8432c99b59ee5be30ccf448eb65b22b52a3a7c9de1dcc80ef05",
       "managed": false
     },
     "CLAUDE.md": {

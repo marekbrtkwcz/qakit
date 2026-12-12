@@ -34,6 +34,11 @@ jobs:
         shell: bash
         run: go vet ./...
 
+      - name: Vulnerability check (govulncheck)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
       - name: Go test (green twice in a row)
         shell: bash
         run: |
