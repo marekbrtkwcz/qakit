@@ -6,4 +6,6 @@ description: GitHub Actions workflow with quality gates tailored to the active p
 Compatible with every preset. Every workflow runs a `qakit` job (`qakit status`
 drift check and `qakit audit` silent-skip/waiver scan, using the qakit version
 pinned in `.qakit.json`); presets with a dedicated workflow add their own
-lint/typecheck/test jobs next to it.
+lint/typecheck/test jobs next to it. With the repository variable
+`QAKIT_CODE_SCANNING=true`, the audit SARIF report is uploaded to GitHub code
+scanning (PR annotations on the offending line).

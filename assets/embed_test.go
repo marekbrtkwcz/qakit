@@ -493,7 +493,10 @@ func TestCIPipelineWorkflowsRunQakitStatusAndAudit(t *testing.T) {
 				"\n  qakit:\n",
 				`go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"`,
 				"run: qakit status --plain",
-				"run: qakit audit --plain",
+				"run: qakit audit --plain --sarif qakit-audit.sarif",
+				"github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3",
+				"vars.QAKIT_CODE_SCANNING == 'true'",
+				"security-events: write",
 			} {
 				if !strings.Contains(wf, want) {
 					t.Errorf("workflow for %s lacks %q", preset, want)

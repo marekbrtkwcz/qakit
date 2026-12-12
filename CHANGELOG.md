@@ -13,6 +13,8 @@ to semantic versioning.
 - **`qakit` job in every `ci-pipeline` workflow:** all 10 preset workflows now run `qakit status` and `qakit audit` (previously only the default preset ran `qakit status`, and no workflow ran the audit).
 - **Signed overlay commits (`overlayRequireSigned` in `.qakit.json`):** opt-in `git verify-commit` check (GPG or SSH signatures trusted by the local git config) on every remote overlay commit, including cache hits; unsigned or untrusted commits are never applied or cached.
 
+- **Opt-in code-scanning upload in `ci-pipeline`:** the `qakit` job writes `qakit-audit.sarif` and, when the repository variable `QAKIT_CODE_SCANNING=true` is set, uploads it with `github/codeql-action/upload-sarif` (pinned SHA, `security-events: write` on that job only, skipped for fork PRs) so audit findings appear as PR annotations.
+
 ### Changed
 - **Automatic plain output when stdout is not a terminal:** redirects, pipes, and CI logs get ASCII-only output without needing `--plain` or `NO_COLOR`.
 

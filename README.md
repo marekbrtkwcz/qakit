@@ -225,7 +225,7 @@ Reports are written before the exit code is decided, so a failing run still leav
 
 The baseline is applied automatically when `.qakit.audit-baseline.json` exists (CLI, `qakit_audit` over MCP, git hooks, and CI alike). Entries match by file, rule, and normalized source line — not line numbers — so edits elsewhere in a file keep them matched; a second copy of a baselined line is a new finding. Fixed entries are reported so the baseline only shrinks: review changes to it like code.
 
-The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset.
+The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset. Set the repository variable `QAKIT_CODE_SCANNING=true` to also upload the audit SARIF to GitHub code scanning (public repositories or GitHub Advanced Security), so findings appear as PR annotations on the offending line; the job holds `security-events: write` only for that upload, and fork PRs skip it.
 
 Human output switches to plain ASCII automatically when stdout is not a terminal (redirects, pipes, CI logs).
 
