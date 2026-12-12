@@ -34,6 +34,11 @@
       }
     ]
   },
+  "audit": {
+    "exclude": [
+      "internal/engine/audit/audit_test.go"
+    ]
+  },
   "files": {
     ".agents/skills/qa-bug-triage/SKILL.md": {
       "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",

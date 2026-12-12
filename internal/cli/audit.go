@@ -18,6 +18,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		baselinePath  string
 		noBaseline    bool
 		writeBaseline bool
+		pruneBaseline bool
 		since         string
 	)
 
@@ -65,6 +66,38 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
+			if pruneBaseline {
+				path, remaining, pruned, err := engine.PruneAuditBaseline(dir, baselinePath, res)
+				if err != nil {
+					return fmt.Errorf("prune audit baseline: %w", err)
+				}
+				out := cmd.OutOrStdout()
+				if opts.json {
+					if err := writeJSON(out, map[string]any{
+						"baseline":  path,
+						"pruned":    pruned,
+						"remaining": remaining,
+						"passed":    res.Passed,
+						"findings":  res.Findings,
+					}); err != nil {
+						return err
+					}
+				} else {
+					plain := isPlainMode(opts.plain, out)
+					fmt.Fprintf(out, "%sPruned audit baseline %s: removed %d stale entr(ies), %d remaining.\n",
+						headerPrefix("🧹", plain), path, pruned, remaining)
+					if !res.Passed {
+						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline.\n",
+							headerPrefix("❌", plain), len(res.Findings))
+					}
+				}
+				if !res.Passed {
+					return exitError(ExitCodeDrift, fmt.Errorf("audit failed: %d finding(s) (%d unwaived, %d invalid, %d expired; exit code %d)",
+						len(res.Findings), res.Unwaived, res.Invalid, res.Expired, ExitCodeDrift))
+				}
+				return nil
+			}
+
 			// The report is written before the exit code is decided: a CI job
 			// uploads it precisely when the audit fails.
 			if sarifPath != "" {
@@ -79,6 +112,38 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			if opts.json {
 				if err := writeJSON(out, res); err != nil {
 					return err
+				}
+				if !res.Passed {
+					return exitError(ExitCodeDrift, fmt.Errorf("audit failed: %d finding(s) (%d unwaived, %d invalid, %d expired; exit code %d)",
+						len(res.Findings), res.Unwaived, res.Invalid, res.Expired, ExitCodeDrift))
+				}
+				return nil
+			}
+
+			if pruneBaseline {
+				path, remaining, pruned, err := engine.PruneAuditBaseline(dir, baselinePath, res)
+				if err != nil {
+					return fmt.Errorf("prune audit baseline: %w", err)
+				}
+				out := cmd.OutOrStdout()
+				if opts.json {
+					if err := writeJSON(out, map[string]any{
+						"baseline":  path,
+						"pruned":    pruned,
+						"remaining": remaining,
+						"passed":    res.Passed,
+						"findings":  res.Findings,
+					}); err != nil {
+						return err
+					}
+				} else {
+					plain := isPlainMode(opts.plain, out)
+					fmt.Fprintf(out, "%sPruned audit baseline %s: removed %d stale entr(ies), %d remaining.\n",
+						headerPrefix("🧹", plain), path, pruned, remaining)
+					if !res.Passed {
+						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline.\n",
+							headerPrefix("❌", plain), len(res.Findings))
+					}
 				}
 				if !res.Passed {
 					return exitError(ExitCodeDrift, fmt.Errorf("audit failed: %d finding(s) (%d unwaived, %d invalid, %d expired; exit code %d)",
@@ -111,7 +176,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			if res.Baseline != "" {
 				fmt.Fprintf(out, "Baseline: %d known finding(s) accepted by %s\n", res.Baselined, res.Baseline)
 				if res.StaleBaseline > 0 {
-					fmt.Fprintf(out, "%s%d baseline entr(ies) no longer match (fixed): re-run with --write-baseline to shrink it.\n", headerPrefix("🧹", plain), res.StaleBaseline)
+					fmt.Fprintf(out, "%s%d baseline entr(ies) no longer match (fixed): re-run with --prune-baseline to shrink it.\n", headerPrefix("🧹", plain), res.StaleBaseline)
 				}
 			}
 
@@ -133,10 +198,11 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&baselinePath, "baseline", "", "Audit baseline file (default: <dir>/"+engine.AuditBaselineFileName+" when it exists)")
 	cmd.Flags().BoolVar(&noBaseline, "no-baseline", false, "Ignore the baseline and report every finding")
 	cmd.Flags().BoolVar(&writeBaseline, "write-baseline", false, "Accept all current findings as existing debt: write the baseline and exit 0")
-	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline")
+	cmd.Flags().BoolVar(&pruneBaseline, "prune-baseline", false, "Remove paid-off stale entries from the existing baseline without accepting new findings")
+	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline", "prune-baseline")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
-	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline")
+	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	return cmd
 }
 

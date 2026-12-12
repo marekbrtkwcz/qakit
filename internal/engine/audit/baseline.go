@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // BaselineFileName is the default audit baseline, read from the scanned
@@ -57,6 +59,21 @@ func NewBaseline(res Result) Baseline {
 	for _, f := range res.BaselinedFindings {
 		counts[keyOf(f)]++
 	}
+	return baselineFromCounts(counts)
+}
+
+// PruneBaseline builds a shrunk baseline containing only the findings that were
+// already accepted by the existing baseline (res.BaselinedFindings). Stale
+// entries are dropped and new unbaselined findings (res.Findings) are never added.
+func PruneBaseline(res Result) Baseline {
+	counts := map[baselineKey]int{}
+	for _, f := range res.BaselinedFindings {
+		counts[keyOf(f)]++
+	}
+	return baselineFromCounts(counts)
+}
+
+func baselineFromCounts(counts map[baselineKey]int) Baseline {
 	b := Baseline{SchemaVersion: BaselineSchemaVersion, Entries: make([]BaselineEntry, 0, len(counts))}
 	for k, n := range counts {
 		b.Entries = append(b.Entries, BaselineEntry{Path: k.path, Rule: k.rule, Snippet: k.snippet, Count: n})
@@ -85,7 +102,7 @@ func WriteBaseline(path string, b Baseline) error {
 			return err
 		}
 	}
-	return os.WriteFile(path, append(raw, '\n'), 0o644)
+	return manifest.WriteFileAtomic(path, append(raw, '\n'), 0o644)
 }
 
 // ResolveBaselinePath returns the baseline file for an audit of dir: explicit

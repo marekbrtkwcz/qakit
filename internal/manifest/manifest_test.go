@@ -209,3 +209,10 @@ func TestLoadDoesNotValidateGates(t *testing.T) {
 		t.Fatalf("Preset = %q, want ai-overlay", m.Preset)
 	}
 }
+
+func TestVerifyGateValidateRejectsEmptyExecutable(t *testing.T) {
+	g := VerifyGate{Name: "lint", Command: []string{"  ", "arg"}}
+	if err := g.Validate(); err == nil {
+		t.Fatal("expected Validate to reject a gate whose command[0] is blank")
+	}
+}

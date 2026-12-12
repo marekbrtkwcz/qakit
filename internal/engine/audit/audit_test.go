@@ -1,12 +1,15 @@
 package audit
 
 import (
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 func writeTestFile(t *testing.T, root, rel, content string) {
@@ -533,5 +536,118 @@ func TestRunRejectsInvalidOptIns(t *testing.T) {
 				t.Fatalf("invalid opt-in must explain why: %+v", f)
 			}
 		})
+	}
+}
+
+func TestRunDecodesUTF16AndHandlesLongLines(t *testing.T) {
+	dir := t.TempDir()
+
+	// 1. UTF-16 LE with BOM containing a skip.
+	src := "test.skip('utf16 skip', () => {});\n"
+	u16 := utf16.Encode([]rune(src))
+	buf := make([]byte, 2+len(u16)*2)
+	buf[0], buf[1] = 0xFF, 0xFE
+	for i, v := range u16 {
+		binary.LittleEndian.PutUint16(buf[2+2*i:], v)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "utf16.test.ts"), buf, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. File with a >1MB line followed by a skip on line 2.
+	longLine := "const data = \"" + strings.Repeat("a", 1200*1024) + "\";\n"
+	longSrc := longLine + "test.skip('after long line', () => {});\n"
+	if err := os.WriteFile(filepath.Join(dir, "long.test.ts"), []byte(longSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 2 {
+		t.Fatalf("expected 2 findings (UTF-16 + after >1MB line), got %d: %+v", len(res.Findings), res.Findings)
+	}
+}
+
+func TestTruncateSnippetPreservesValidUTF8(t *testing.T) {
+	s := strings.Repeat("żółć", 40) // 40 * 8 = 320 bytes, all 2-byte UTF-8 runes
+	got := truncateSnippet(s, 120)
+	if !utf8.ValidString(got) {
+		t.Fatalf("truncateSnippet produced invalid UTF-8: %q", got)
+	}
+	if len(got) > 120 || !strings.HasSuffix(got, "...") {
+		t.Fatalf("unexpected truncated snippet (len=%d): %q", len(got), got)
+	}
+}
+
+func TestRunSinceIgnoresDiffNoPrefixConfig(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "Test")
+	// User gitconfig settings that omit or change a/ and b/ diff prefixes.
+	runGit("config", "diff.noprefix", "true")
+	runGit("config", "diff.mnemonicPrefix", "true")
+
+	writeTestFile(t, dir, "a.test.ts", "test('ok', () => {});\n")
+	runGit("add", ".")
+	runGit("commit", "-q", "-m", "init")
+
+	writeTestFile(t, dir, "a.test.ts", "test('ok', () => {});\ntest.skip('new skip', () => {});\n")
+
+	res, err := Run(Options{Dir: dir, Since: "HEAD", Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run(--since HEAD): %v", err)
+	}
+	if res.Passed || len(res.Findings) != 1 || res.Findings[0].Line != 2 {
+		t.Fatalf("expected 1 finding on line 2 even with diff.noprefix=true, got %+v", res.Findings)
+	}
+}
+
+func TestRunLexerIgnoresStringsAndCommentsAndReportsMultiRuleLines(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "tests/lexer.test.ts", `const a = "test.skip('in double string')";
+const b = 'it.only("in single string")';
+const c = `+"`describe.skip('in template')`"+`;
+const d = 1; // test.skip('in trailing comment')
+/*
+  test.skip('in block comment');
+*/
+test.skip("real", () => {}); // eslint-disable-next-line
+// ONLY_IN_COMMENT
+test.skip("bad optin", () => {}); // qakit-optin: env=ONLY_IN_COMMENT reason="not read in code"
+`)
+	writeTestFile(t, dir, "tests/test_py.py", `"""
+pytest.skip("in docstring")
+"""
+msg = "pytest.mark.skip"  # pytest.skip("in comment")
+`)
+	writeTestFile(t, dir, "a_test.go", "package x\nvar s = \"t.Skip(\\\"in string\\\")\"\nvar r = `t.Skip(\"in raw\")`\n")
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	// Expect exactly 3 findings in lexer.test.ts:
+	// - line 8: skip-test AND suppress-lint
+	// - line 10: skip-test with invalid-waiver (ONLY_IN_COMMENT only appeared in a comment)
+	// Zero findings in test_py.py and a_test.go.
+	if len(res.Findings) != 3 {
+		t.Fatalf("expected 3 findings, got %d: %+v", len(res.Findings), res.Findings)
+	}
+	if res.Findings[0].Line != 8 || res.Findings[0].Rule != RuleSkipTest ||
+		res.Findings[1].Line != 8 || res.Findings[1].Rule != RuleSuppressLint {
+		t.Fatalf("expected both skip-test and suppress-lint on line 8, got %+v", res.Findings[:2])
+	}
+	if res.Findings[2].Line != 10 || res.Findings[2].Status != StatusInvalidWaiver {
+		t.Fatalf("expected invalid-waiver on line 10 for comment-only env var, got %+v", res.Findings[2])
 	}
 }

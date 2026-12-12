@@ -30,12 +30,12 @@ type VerifyGate struct {
 	Env []string `json:"env,omitempty"`
 }
 
-// Validate checks that the gate's env entries are well-formed KEY=VALUE pairs.
+// Validate checks that the gate's name, command, and env entries are well-formed.
 func (g VerifyGate) Validate() error {
 	if strings.TrimSpace(g.Name) == "" {
 		return fmt.Errorf("verify gate name must not be empty")
 	}
-	if len(g.Command) == 0 {
+	if len(g.Command) == 0 || strings.TrimSpace(g.Command[0]) == "" {
 		return fmt.Errorf("verify gate %q has an empty command", g.Name)
 	}
 	for _, e := range g.Env {
@@ -55,6 +55,13 @@ type VerifyConfig struct {
 	Gates []VerifyGate `json:"gates,omitempty"`
 }
 
+// AuditConfig holds repository-level settings for `qakit audit` in .qakit.json.
+// Excluded paths/globs are merged with CLI `--exclude` flags so local runs, CI,
+// and MCP `qakit_audit` share one source of truth.
+type AuditConfig struct {
+	Exclude []string `json:"exclude,omitempty"`
+}
+
 // Manifest is stored in .qakit.json at the target repository root.
 type Manifest struct {
 	SchemaVersion int    `json:"schemaVersion"`
@@ -71,6 +78,7 @@ type Manifest struct {
 	Modules              []string             `json:"modules,omitempty"`
 	Adapters             []string             `json:"adapters"`
 	Verify               *VerifyConfig        `json:"verify,omitempty"`
+	Audit                *AuditConfig         `json:"audit,omitempty"`
 	Files                map[string]FileEntry `json:"files"`
 }
 

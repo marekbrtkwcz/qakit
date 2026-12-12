@@ -78,9 +78,8 @@ jobs:
       - name: Dogfood qakit audit on this repository
         # Templates under assets/ are scanned too: their configuration-gated
         # skips carry qakit-optin comments, so a new undeclared skip in a
-        # template fails here. audit_test.go holds the scanner's own
-        # detection fixtures.
-        run: ./qakit audit --plain --exclude internal/engine/audit/audit_test.go
+        # template fails here. audit_test.go is excluded via audit.exclude in .qakit.json.
+        run: ./qakit audit --plain
 
       - name: Verify ai-overlay + bug-triage + mcp-config + ci-pipeline + hooks
         run: |

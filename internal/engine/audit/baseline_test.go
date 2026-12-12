@@ -92,3 +92,53 @@ func TestBaselineLoadErrors(t *testing.T) {
 		t.Fatalf("expected a missing-baseline error, got %v", err)
 	}
 }
+
+func TestPruneBaselineDropsStaleAndNeverAcceptsNew(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "a.spec.ts", "test.skip(\"old1\", () => {});\ntest.skip(\"old2\", () => {});\n")
+
+	initial, err := Run(Options{Dir: dir, IgnoreBaseline: true})
+	if err != nil {
+		t.Fatalf("initial Run: %v", err)
+	}
+	bPath := ResolveBaselinePath(dir, "")
+	if err := WriteBaseline(bPath, NewBaseline(initial)); err != nil {
+		t.Fatalf("WriteBaseline: %v", err)
+	}
+
+	// Fix old1, keep old2, and introduce a brand-new skip.
+	writeTestFile(t, dir, "a.spec.ts", "test.skip(\"old2\", () => {});\ntest.skip(\"brand-new\", () => {});\n")
+	res, err := Run(Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run with baseline: %v", err)
+	}
+	if res.StaleBaseline != 1 || res.Baselined != 1 || len(res.Findings) != 1 {
+		t.Fatalf("expected 1 stale, 1 baselined, 1 new finding, got %+v", res)
+	}
+
+	pruned := PruneBaseline(res)
+	if len(pruned.Entries) != 1 || !strings.Contains(pruned.Entries[0].Snippet, "old2") {
+		t.Fatalf("PruneBaseline must keep only old2 and never add brand-new, got %+v", pruned.Entries)
+	}
+}
+
+func TestRunAppliesManifestAuditExclude(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, "fixtures.spec.ts", "test.skip(\"fixture\", () => {});\n")
+	writeTestFile(t, dir, ".qakit.json", `{
+  "schemaVersion": 1,
+  "qakitVersion": "dev",
+  "preset": "ai-overlay",
+  "adapters": ["agy"],
+  "audit": {"exclude": ["fixtures.spec.ts"]},
+  "files": {}
+}`)
+
+	res, err := Run(Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !res.Passed || len(res.Findings) != 0 {
+		t.Fatalf("expected manifest audit.exclude to skip fixtures.spec.ts, got %+v", res.Findings)
+	}
+}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine/audit"
@@ -50,6 +51,23 @@ func WriteAuditBaseline(dir, path string, res AuditResult) (string, int, error) 
 		n += e.Count
 	}
 	return target, n, audit.WriteBaseline(target, b)
+}
+
+// PruneAuditBaseline rewrites an existing baseline with only the entries that
+// still match current findings (removing paid-off debt without accepting any
+// new findings). It returns the written path, remaining count, and pruned count.
+func PruneAuditBaseline(dir, path string, res AuditResult) (string, int, int, error) {
+	target := res.Baseline
+	if target == "" {
+		target = audit.ResolveBaselinePath(dir, path)
+		return "", 0, 0, fmt.Errorf("audit baseline %s does not exist (create it with --write-baseline)", target)
+	}
+	b := audit.PruneBaseline(res)
+	remaining := 0
+	for _, e := range b.Entries {
+		remaining += e.Count
+	}
+	return target, remaining, res.StaleBaseline, audit.WriteBaseline(target, b)
 }
 
 // WriteAuditSARIF renders an audit as SARIF 2.1.0 for code scanning.
