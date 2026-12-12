@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -114,13 +115,14 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 
 	case "qakit_audit":
 		var args struct {
-			Dir     string   `json:"dir"`
-			Exclude []string `json:"exclude"`
+			Dir        string   `json:"dir"`
+			Exclude    []string `json:"exclude"`
+			NoBaseline bool     `json:"no_baseline"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude})
+		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude, IgnoreBaseline: args.NoBaseline})
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -139,10 +141,22 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Check:           false,
 			OverlayApprover: denyRemoteFetch,
 		})
+		if errors.Is(err, engine.ErrNoOverlayConfigured) {
+			// A repository without a team overlay is a normal state, not a
+			// failure: report it as data so agents do not treat it as broken.
+			dir := args.Dir
+			if dir == "" {
+				dir = "."
+			}
+			return toolJSON(map[string]any{"dir": dir, "configured": false}), nil
+		}
 		if err != nil {
 			return toolError(err), nil
 		}
-		return toolJSON(res), nil
+		return toolJSON(struct {
+			engine.OverlayStatusResult
+			Configured bool `json:"configured"`
+		}{res, true}), nil
 
 	case "qakit_init":
 		var args struct {

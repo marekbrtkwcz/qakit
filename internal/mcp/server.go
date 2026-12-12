@@ -90,6 +90,11 @@ func (sess *session) handleRequest(ctx context.Context, req Request) Response {
 		}
 		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"resources": resources}))
 
+	case "resources/templates/list":
+		// qakit exposes only concrete resources; an empty list (instead of
+		// "method not found") keeps clients that always probe templates quiet.
+		return okResponse(req.ID, srv.cacheablePayload(proto, map[string]any{"resourceTemplates": []any{}}))
+
 	case "resources/read":
 		contents, rpcErr := srv.readResource(req.Params)
 		if rpcErr != nil {

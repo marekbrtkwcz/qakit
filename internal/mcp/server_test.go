@@ -513,7 +513,8 @@ func TestMCPVerifyToolSchemaExposesDebugInputs(t *testing.T) {
 }
 
 func TestMCPOverlayStatusOffline(t *testing.T) {
-	// 1. Repo without an overlay returns a tool error (not an RPC error).
+	// 1. Repo without an overlay is a normal state: a plain result with
+	//    configured=false, neither an RPC error nor a tool error.
 	noOverlayDir := t.TempDir()
 	initResp := callTool(t, "qakit_init", map[string]any{
 		"dir":      noOverlayDir,
@@ -528,8 +529,8 @@ func TestMCPOverlayStatusOffline(t *testing.T) {
 		t.Fatalf("unexpected RPC error: %+v", errResp.Error)
 	}
 	errBytes, _ := json.Marshal(errResp.Result)
-	if !strings.Contains(string(errBytes), `"isError":true`) || !strings.Contains(string(errBytes), "no overlay configured") {
-		t.Fatalf("expected tool error for repo without overlay, got: %s", string(errBytes))
+	if strings.Contains(string(errBytes), `"isError":true`) || !strings.Contains(string(errBytes), `\"configured\": false`) {
+		t.Fatalf("expected a configured=false result for repo without overlay, got: %s", string(errBytes))
 	}
 
 	// 2. Repo with a pinned remote Git overlay succeeds strictly offline (unreachable host proves zero network fetch).
@@ -554,7 +555,7 @@ func TestMCPOverlayStatusOffline(t *testing.T) {
 	if strings.Contains(resStr, `"isError":true`) {
 		t.Fatalf("expected offline success, got error: %s", resStr)
 	}
-	for _, want := range []string{commit, `\"lockfilePresent\": true`, source} {
+	for _, want := range []string{commit, `\"lockfilePresent\": true`, source, `\"configured\": true`} {
 		if !strings.Contains(resStr, want) {
 			t.Errorf("expected %q in qakit_overlay_status result: %s", want, resStr)
 		}
@@ -613,5 +614,47 @@ it.skip("waived", () => {});
 	bad := callTool(t, "qakit_audit", map[string]any{"unknown": 1})
 	if bad.Error == nil || bad.Error.Code != mcp.ErrCodeInvalidParams {
 		t.Fatalf("expected ErrCodeInvalidParams for unknown qakit_audit arg, got %+v", bad)
+	}
+}
+
+// Clients that always probe resources/templates/list must get an empty list,
+// not "method not found", since the server declares the resources capability.
+func TestMCPResourceTemplatesListIsEmpty(t *testing.T) {
+	responses := sendRequests(t,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/templates/list"}`,
+	)
+	if len(responses) != 2 {
+		t.Fatalf("expected 2 responses, got %d", len(responses))
+	}
+	if responses[1].Error != nil {
+		t.Fatalf("resources/templates/list returned an error: %+v", responses[1].Error)
+	}
+	raw, _ := json.Marshal(responses[1].Result)
+	if !strings.Contains(string(raw), `"resourceTemplates":[]`) {
+		t.Fatalf("expected an empty resourceTemplates array, got %s", raw)
+	}
+}
+
+// qakit_audit honors the repository baseline by default and reports every
+// finding with no_baseline=true.
+func TestMCPAuditNoBaseline(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.spec.ts"), []byte("test.skip(\"old\", () => {});\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	baseline := `{"schemaVersion":1,"entries":[{"path":"a.spec.ts","rule":"skip-test","snippet":"test.skip(\"old\", () => {});","count":1}]}`
+	if err := os.WriteFile(filepath.Join(dir, ".qakit.audit-baseline.json"), []byte(baseline), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	withBaseline, _ := json.Marshal(callTool(t, "qakit_audit", map[string]any{"dir": dir}).Result)
+	if !strings.Contains(string(withBaseline), `\"passed\": true`) || !strings.Contains(string(withBaseline), `\"baselined\": 1`) {
+		t.Fatalf("baselined audit should pass: %s", withBaseline)
+	}
+	without, _ := json.Marshal(callTool(t, "qakit_audit", map[string]any{"dir": dir, "no_baseline": true}).Result)
+	if !strings.Contains(string(without), `\"passed\": false`) || !strings.Contains(string(without), `\"unwaived\": 1`) {
+		t.Fatalf("no_baseline audit should report the finding: %s", without)
 	}
 }

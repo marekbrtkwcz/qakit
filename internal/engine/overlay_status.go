@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -25,6 +26,11 @@ type OverlayStatusOptions struct {
 
 // OverlayStatusResult reports the current overlay pin state without modifying
 // .qakit.overlay.lock, .qakit.json, or any repository files.
+// ErrNoOverlayConfigured reports that .qakit.json declares no team overlay.
+// The CLI surfaces it as an error; MCP returns a normal "configured: false"
+// result, because asking about overlay state in a repo without one is routine.
+var ErrNoOverlayConfigured = errors.New("no overlay configured")
+
 type OverlayStatusResult struct {
 	Dir             string `json:"dir"`
 	Source          string `json:"source,omitempty"`
@@ -53,7 +59,7 @@ func OverlayStatus(opts OverlayStatusOptions) (OverlayStatusResult, error) {
 	}
 	source := strings.TrimSpace(prev.Overlay)
 	if source == "" {
-		return OverlayStatusResult{}, fmt.Errorf("no overlay configured in %s; init one with 'qakit init --overlay <path-or-git>'", manifest.FileName)
+		return OverlayStatusResult{}, fmt.Errorf("%w in %s; init one with 'qakit init --overlay <path-or-git>'", ErrNoOverlayConfigured, manifest.FileName)
 	}
 
 	pinned, err := pinnedOverlayCommit(opts.Dir, &prev)
