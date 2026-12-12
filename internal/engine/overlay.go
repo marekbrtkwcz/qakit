@@ -8,8 +8,9 @@ import (
 )
 
 // OverlayApprover is consulted before an overlay source is fetched. Returning
-// false aborts the fetch so a tampered .qakit.json cannot trigger an unapproved
-// git clone.
+// false aborts the operation. A nil approver allows every source (library
+// default); the CLI installs one so a remote overlay recorded in a cloned
+// .qakit.json is never fetched without explicit user consent.
 type OverlayApprover = overlay.Approver
 
 const defaultOverlayGitTimeout = overlay.DefaultGitTimeout

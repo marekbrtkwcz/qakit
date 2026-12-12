@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -18,17 +19,33 @@ type globalOptions struct {
 	yes   bool
 }
 
+// pseudoVersionRe matches the timestamp-and-commit suffix of a Go module
+// pseudo-version (e.g. v0.9.1-0.20261211231815-25c4295900e9).
+var pseudoVersionRe = regexp.MustCompile(`\d{14}-[0-9a-f]{12}`)
+
 // resolvedVersion returns the ldflags version, the Go module build version, or "dev".
 func resolvedVersion() string {
 	if Version != "" {
 		return Version
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
-		if v := info.Main.Version; v != "" && v != "(devel)" {
-			return strings.TrimPrefix(v, "v")
-		}
+		return moduleBuildVersion(info.Main.Version)
 	}
 	return "dev"
+}
+
+// moduleBuildVersion maps Go build-info module versions to a qakit version.
+// Only real tagged releases (`go install ...@vX.Y.Z`, including pre-release
+// tags like vX.Y.Z-rc.1) are reported as such. Local builds from a checkout
+// carry a pseudo-version and/or `+dirty` build metadata: those name no
+// published release, so they are reported as "dev" — otherwise they would be
+// written into .qakit.json, silently disable the downgrade guard (non-numeric
+// versions compare as equal), and make ci-pipeline pin a non-existent release.
+func moduleBuildVersion(v string) string {
+	if v == "" || v == "(devel)" || strings.Contains(v, "+") || pseudoVersionRe.MatchString(v) {
+		return "dev"
+	}
+	return strings.TrimPrefix(v, "v")
 }
 
 // NewRootCmd builds the root qakit Cobra command.
