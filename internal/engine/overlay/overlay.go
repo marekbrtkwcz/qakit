@@ -110,6 +110,12 @@ func writeOverlayCacheMarker(dir, source, commit string) {
 	_ = os.WriteFile(filepath.Join(dir, CacheMarker), []byte(source+"\n"+commit+"\n"), 0o644)
 }
 
+func gitCmd(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	return cmd
+}
+
 // PruneCache removes cached clones of the same source pinned to other
 // commits, keeping only keepCommit.
 func PruneCache(source, keepCommit string) {
@@ -255,7 +261,15 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 			return "", "", noop, fmt.Errorf("overlay source %q was not approved; refusing to fetch it (cache miss at the pinned commit)", source)
 		}
 
-		tmpDir, err := os.MkdirTemp("", "qakit-overlay-*")
+		// Create the staging directory inside CacheRoot so the rename into
+		// cacheDir stays on the same filesystem (avoiding EXDEV across /tmp
+		// tmpfs and ~/.cache on Linux or separate drives on Windows).
+		cacheRoot := CacheRoot()
+		tmpParent := ""
+		if err := os.MkdirAll(cacheRoot, 0o755); err == nil {
+			tmpParent = cacheRoot
+		}
+		tmpDir, err := os.MkdirTemp(tmpParent, ".tmp-qakit-overlay-*")
 		if err != nil {
 			return "", "", noop, fmt.Errorf("create temp dir for overlay: %w", err)
 		}
@@ -271,7 +285,7 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		// interpreted as a git option such as --upload-pack.
 		args = append(args, "--", repo, tmpDir)
 
-		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd := gitCmd(ctx, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			_ = os.RemoveAll(tmpDir)
 			msg := strings.TrimSpace(string(out))
@@ -294,13 +308,13 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %q is not a valid commit SHA; refusing to pass it to git", source, pinnedCommit)
 			}
-			fetch := exec.CommandContext(ctx, "git", "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", "--", pinnedCommit)
+			fetch := gitCmd(ctx, "-C", tmpDir, "fetch", "--depth", "1", "--quiet", "origin", "--", pinnedCommit)
 			if out, err := fetch.CombinedOutput(); err != nil {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: pinned commit %s is not reachable (HEAD is %s): %w: %s",
 					source, pinnedCommit, commit, err, strings.TrimSpace(string(out)))
 			}
-			checkout := exec.CommandContext(ctx, "git", "-C", tmpDir, "checkout", "--quiet", pinnedCommit)
+			checkout := gitCmd(ctx, "-C", tmpDir, "checkout", "--quiet", pinnedCommit)
 			if out, err := checkout.CombinedOutput(); err != nil {
 				_ = os.RemoveAll(tmpDir)
 				return "", "", noop, fmt.Errorf("overlay %q: checkout pinned commit %s: %w: %s",
@@ -316,11 +330,13 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 		cacheDir := CacheDir(source, commit)
 		writeOverlayCacheMarker(tmpDir, source, commit)
 		// Publish the fresh clone into the persistent cache (atomic on POSIX;
-		// on Windows the old cache dir is removed first). The parent cache root
-		// may not exist yet on a fresh machine — without MkdirAll the rename
-		// fails and every command silently re-clones. The rename retries
-		// transient failures — a virus scanner holding the target open used to
-		// silently degrade every resolve to an uncached temp clone.
+		// on Windows the old cache dir is removed first). If another process
+		// already populated the exact immutable (source, commit) entry, reuse it
+		// instead of deleting it out from under concurrent readers.
+		if info, err := os.Stat(cacheDir); err == nil && info.IsDir() && gitHead(cacheDir) == commit {
+			_ = os.RemoveAll(tmpDir)
+			return cacheDir, commit, noop, nil
+		}
 		if err := os.MkdirAll(filepath.Dir(cacheDir), 0o755); err != nil {
 			return tmpDir, commit, func() { _ = os.RemoveAll(tmpDir) }, nil
 		}
@@ -381,7 +397,13 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 	defer cancel()
 
 	// "--" ends option parsing so repo/ref can never be parsed as git flags.
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--", repo, target)
+	// Request both target and target^{} when ref is set so annotated tags
+	// return their peeled commit SHA alongside the tag object SHA.
+	lsArgs := []string{"ls-remote", "--", repo, target}
+	if ref != "" {
+		lsArgs = append(lsArgs, target+"^{}")
+	}
+	cmd := gitCmd(ctx, lsArgs...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
@@ -391,11 +413,24 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 		return "", fmt.Errorf("query upstream overlay %q: %w", source, err)
 	}
 
+	// Annotated tags emit both `<tag-sha> refs/tags/<ref>` and
+	// `<commit-sha> refs/tags/<ref>^{}`. Prefer the peeled commit SHA so it
+	// matches `git rev-parse HEAD` after `git clone --branch <ref>`.
+	var firstSHA string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 1 && lockfile.ValidCommit(fields[0]) {
+		if len(fields) < 1 || !lockfile.ValidCommit(fields[0]) {
+			continue
+		}
+		if firstSHA == "" {
+			firstSHA = fields[0]
+		}
+		if len(fields) >= 2 && strings.HasSuffix(fields[1], "^{}") {
 			return fields[0], nil
 		}
+	}
+	if firstSHA != "" {
+		return firstSHA, nil
 	}
 	return "", fmt.Errorf("overlay %q: could not resolve upstream commit for %q", source, target)
 }

@@ -99,29 +99,30 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	res.Commit = commit
 	res.Changed = commit != res.PreviousCommit
 
-	// Pin first so the sync below reuses the freshly cached clone offline.
-	if err := WriteOverlayLock(opts.Dir, overlay, commit); err != nil {
-		return OverlayUpdateResult{}, err
-	}
-	prev.OverlayCommit = commit
-	if opts.QakitVersion != "" {
-		prev.QakitVersion = opts.QakitVersion
-	}
-	if err := manifest.Save(opts.Dir, prev); err != nil {
-		return OverlayUpdateResult{}, err
-	}
-	pruneOverlayCache(overlay, commit)
-
-	syncRes, err := syncLocked(SyncOptions{
-		Dir:             opts.Dir,
-		QakitVersion:    opts.QakitVersion,
-		OverlayApprover: opts.OverlayApprover,
+	// Reconcile against the freshly cached commit before pruning old cache
+	// entries. reconcile enforces the downgrade guard, validates the new
+	// overlay bundle, writes managed files, and only then updates
+	// .qakit.overlay.lock and .qakit.json — so a bad upstream commit or
+	// downgrade attempt never mutates the repo's pin.
+	out, err := reconcile(reconcileInput{
+		Dir:               opts.Dir,
+		Preset:            prev.Preset,
+		Overlay:           overlay,
+		OverlayCommit:     commit,
+		Modules:           prev.Modules,
+		Adapters:          prev.Adapters,
+		QakitVersion:      opts.QakitVersion,
+		Prev:              &prev,
+		OverlayApprover:   opts.OverlayApprover,
+		QuietStarterDrift: true,
 	})
 	if err != nil {
 		return OverlayUpdateResult{}, err
 	}
-	res.Conflicts = syncRes.Conflicts
-	res.Files = syncRes.Files
+	pruneOverlayCache(overlay, commit)
+
+	res.Conflicts = out.Conflicts
+	res.Files = out.Files
 	return res, nil
 }
 

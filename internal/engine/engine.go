@@ -130,9 +130,13 @@ func Init(opts InitOptions) (InitResult, error) {
 		overlay = prev.Overlay
 	}
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, prev)
-	if perr != nil {
-		return InitResult{}, perr
+	var pinned string
+	if overlay != "" && prev != nil && overlay == strings.TrimSpace(prev.Overlay) {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, prev)
+		if perr != nil {
+			return InitResult{}, perr
+		}
 	}
 
 	out, err := reconcile(reconcileInput{

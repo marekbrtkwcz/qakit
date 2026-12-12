@@ -26,12 +26,16 @@ var copilotToolNames = map[string]string{
 	"TodoWrite": "todo",
 }
 
+// copilotAllTools is the ordered universe of Copilot tool aliases used when
+// translating a disallowedTools denylist into a positive allowlist.
+var copilotAllTools = []string{"read", "search", "edit", "execute", "todo"}
+
 // copilotToolsFor translates Claude-style role restrictions into a Copilot tools
 // allowlist. A positive tools list maps directly; a disallowedTools list becomes
-// the complement: the standard non-editing tools (read, search, execute, todo).
+// its complement against copilotAllTools.
 func copilotToolsFor(agent assets.Agent) []string {
 	seen := map[string]bool{}
-	out := make([]string, 0, 4)
+	out := make([]string, 0, len(copilotAllTools))
 	add := func(names ...string) {
 		for _, n := range names {
 			if !seen[n] {
@@ -49,9 +53,17 @@ func copilotToolsFor(agent assets.Agent) []string {
 		return out
 	}
 	if len(agent.DisallowedTools) > 0 {
-		// Complement allowlist: everything except edit tools keeps read-only roles
-		// able to run quality gates while staying unable to modify files.
-		add("read", "search", "execute", "todo")
+		blocked := make(map[string]bool, len(agent.DisallowedTools))
+		for _, n := range agent.DisallowedTools {
+			if v, ok := copilotToolNames[n]; ok {
+				blocked[v] = true
+			}
+		}
+		for _, t := range copilotAllTools {
+			if !blocked[t] {
+				add(t)
+			}
+		}
 		return out
 	}
 	return nil

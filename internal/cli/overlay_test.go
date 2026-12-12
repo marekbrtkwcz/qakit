@@ -110,3 +110,70 @@ func TestOverlayUpdateJSONOutput(t *testing.T) {
 		t.Fatalf("unexpected JSON payload: %+v", payload)
 	}
 }
+
+func TestOverlayStatusCLILocalAndNoColorAndDoctor(t *testing.T) {
+	overlayDir := writeLocalOverlay(t, "team-status", "---\nname: team-status\ndescription: Local.\n---\n\n# Status\n")
+	repoDir := t.TempDir()
+	if _, _, err := runQakit(t, "init", "--preset", "ai-overlay", "--adapters", "agy", "--overlay", overlayDir, "--dir", repoDir, "--plain"); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+
+	// overlay status --plain must stay strictly ASCII.
+	stdout, stderr, err := runQakit(t, "overlay", "status", "--dir", repoDir, "--plain")
+	if err != nil {
+		t.Fatalf("overlay status --plain failed: %v (stderr %s)", err, stderr)
+	}
+	if !strings.Contains(stdout, overlayDir) || strings.Contains(stdout, "—") {
+		t.Fatalf("unexpected overlay status --plain output:\n%s", stdout)
+	}
+
+	// overlay status --json
+	jsonOut, stderr, err := runQakit(t, "overlay", "status", "--dir", repoDir, "--json")
+	if err != nil {
+		t.Fatalf("overlay status --json failed: %v (stderr %s)", err, stderr)
+	}
+	var statusPayload struct {
+		Source string `json:"source"`
+		Local  bool   `json:"local"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &statusPayload); err != nil {
+		t.Fatalf("invalid overlay status JSON %q: %v", jsonOut, err)
+	}
+	if statusPayload.Source != overlayDir || !statusPayload.Local {
+		t.Fatalf("unexpected overlay status payload: %+v", statusPayload)
+	}
+
+	// NO_COLOR=1 activates plain mode without --plain.
+	t.Setenv("NO_COLOR", "1")
+	noColorOut, _, err := runQakit(t, "status", "--dir", repoDir)
+	if err != nil {
+		t.Fatalf("status with NO_COLOR=1 failed: %v", err)
+	}
+	if strings.ContainsAny(noColorOut, "✅⚠️❌📦🚀") {
+		t.Fatalf("NO_COLOR=1 must suppress emoji, got:\n%s", noColorOut)
+	}
+
+	// qakit doctor --json with --dir
+	docOut, _, err := runQakit(t, "doctor", "--dir", repoDir, "--json")
+	if err != nil {
+		t.Fatalf("doctor --json failed: %v", err)
+	}
+	var docPayload struct {
+		Preset string `json:"preset"`
+		Dir    string `json:"dir"`
+	}
+	if err := json.Unmarshal([]byte(docOut), &docPayload); err != nil {
+		t.Fatalf("invalid doctor JSON %q: %v", docOut, err)
+	}
+	if docPayload.Preset != "ai-overlay" || docPayload.Dir != repoDir {
+		t.Fatalf("unexpected doctor payload: %+v", docPayload)
+	}
+
+	// ExitCodeOf(nil) == 0 and ExitError with nil Err does not panic.
+	if got := cli.ExitCodeOf(nil); got != 0 {
+		t.Fatalf("ExitCodeOf(nil) = %d, want 0", got)
+	}
+	if got := (&cli.ExitError{Code: 2}).Error(); got != "" {
+		t.Fatalf("ExitError{Err:nil}.Error() = %q, want empty", got)
+	}
+}

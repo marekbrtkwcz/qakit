@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -12,6 +13,7 @@ import (
 // value is not usable: call newProgressReporter, which returns nil when the
 // client did not ask for progress (every method tolerates a nil receiver).
 type progressReporter struct {
+	ctx   context.Context
 	sess  *session
 	token json.RawMessage
 
@@ -20,11 +22,11 @@ type progressReporter struct {
 	total *float64
 }
 
-func newProgressReporter(sess *session, token json.RawMessage) *progressReporter {
+func newProgressReporter(ctx context.Context, sess *session, token json.RawMessage) *progressReporter {
 	if sess == nil || len(token) == 0 || string(token) == "null" {
 		return nil
 	}
-	return &progressReporter{sess: sess, token: token}
+	return &progressReporter{ctx: ctx, sess: sess, token: token}
 }
 
 // plan announces how many gate runs to expect and resets progress to zero.
@@ -57,6 +59,10 @@ func (p *progressReporter) advance(value float64, message string) {
 }
 
 func (p *progressReporter) emitLocked(value float64, message string) {
+	if p.ctx != nil && p.ctx.Err() != nil {
+		// MCP: never emit frames for a request after notifications/cancelled.
+		return
+	}
 	params := ProgressParams{
 		ProgressToken: p.token,
 		Progress:      value,
@@ -84,6 +90,9 @@ func verifyHooks(reporter *progressReporter) engine.VerifyHooks {
 			reporter.advance(float64(completed)+0.5, fmt.Sprintf("gate %s round %d started", gate.Name, round))
 		},
 		OnFinish: func(run engine.GateRun) {
+			if run.Cancelled {
+				return
+			}
 			completed++
 			verdict := "passed"
 			switch {

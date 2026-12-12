@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"path/filepath"
 	"sort"
 
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
@@ -32,7 +31,10 @@ func computeDrift(dir string, paths []string, byPath map[string]adapter.PlannedF
 	entries := make([]driftEntry, 0, len(paths))
 	for _, relPath := range paths {
 		pf := byPath[relPath]
-		fullPath := filepath.Join(dir, filepath.FromSlash(relPath))
+		fullPath, err := safeJoin(dir, relPath)
+		if err != nil {
+			return nil, err
+		}
 
 		disk, exists, err := readIfExists(fullPath)
 		if err != nil {

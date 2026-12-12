@@ -94,6 +94,9 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 					}
 				} else {
 					fmt.Fprintf(out, "%s%s\n", headerPrefix("🛑", plain), res.Note)
+					if len(res.Gates) > 0 {
+						printVerifyReportPaths(out, plain, junitPath, sarifPath)
+					}
 				}
 				return exitError(ExitCodeVerifyCancelled, fmt.Errorf("verify cancelled (exit code %d)", ExitCodeVerifyCancelled))
 			}
@@ -131,9 +134,13 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			}
 			if len(res.Gates) == 0 {
 				// Nothing was executed: this must not read as a green run.
-				fmt.Fprintf(out, "\n%sNo gates executed — nothing was verified.\n", headerPrefix("⚠️", plain))
+				sep := "—"
+				if plain {
+					sep = "-"
+				}
+				fmt.Fprintf(out, "\n%sNo gates executed %s nothing was verified.\n", headerPrefix("⚠️", plain), sep)
 				if junitPath != "" || sarifPath != "" {
-					fmt.Fprintf(out, "%sno gates executed — no report written\n", headerPrefix("⚠️", plain))
+					fmt.Fprintf(out, "%sno gates executed %s no report written\n", headerPrefix("⚠️", plain), sep)
 				}
 				return nil
 			}
@@ -166,14 +173,10 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			}
 			for _, g := range res.Gates {
 				if g.ExitCode != 0 {
-					fmt.Fprintf(out, "\n%s gate=%s round=%d exit=%d\n", headerPrefix("❌", plain), g.Gate, g.Round, g.ExitCode)
-					if streamed {
-						// The output already scrolled past on stderr; repeating a
-						// multi-thousand-line log here would bury the summary.
-						fmt.Fprintf(out, "  output streamed live on stderr above (%dms)\n", g.DurationMs)
-					} else {
-						fmt.Fprintf(out, "%s\n", g.Output)
-					}
+					fmt.Fprintf(out, "\n%sgate=%s round=%d exit=%d\n", headerPrefix("❌", plain), g.Gate, g.Round, g.ExitCode)
+					// The output already scrolled past on stderr; repeating a
+					// multi-thousand-line log here would bury the summary.
+					fmt.Fprintf(out, "  output streamed live on stderr above (%dms)\n", g.DurationMs)
 				}
 			}
 			printVerifyReportPaths(out, plain, junitPath, sarifPath)
@@ -245,7 +248,7 @@ func writeVerifyReports(res engine.VerifyResult, junitPath, sarifPath string) er
 	}
 	if sarifPath != "" {
 		if err := writeReportFile(sarifPath, func(w io.Writer) error {
-			return engine.WriteSARIF(w, res, Version)
+			return engine.WriteSARIF(w, res, resolvedVersion())
 		}); err != nil {
 			return fmt.Errorf("write SARIF report %s: %w", sarifPath, err)
 		}

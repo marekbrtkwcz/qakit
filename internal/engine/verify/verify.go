@@ -434,24 +434,28 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 	appendOutput := func(s string) {
 		run.Output = strings.TrimSpace(strings.TrimSpace(run.Output) + "\n" + strings.TrimSpace(s))
 	}
-	if output := strings.TrimSpace(string(out)); len(output) > verifyOutputTail {
+	output := strings.TrimSpace(string(out))
+	if len(output) > verifyOutputTail {
 		run.Output = "...\n" + output[len(output)-verifyOutputTail:]
+	} else if stream.truncated {
+		run.Output = "...\n" + output
 	} else {
 		run.Output = output
+	}
+	if parent.Err() != nil {
+		// The caller cancelled mid-gate (MCP notifications/cancelled, Ctrl-C,
+		// or caller deadline): the tree was killed, so the exit code belongs to
+		// the killer, not to the gate. Report it as cancelled instead of a bogus
+		// failure or gate timeout.
+		run.Cancelled = true
+		run.ExitCode = -1
+		appendOutput("gate cancelled by the caller and killed; its result is not a test verdict")
+		return finish(run)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		run.TimedOut = true
 		run.ExitCode = -1
 		appendOutput(fmt.Sprintf("gate timed out after %s and was killed (raise QAKIT_VERIFY_TIMEOUT if this gate legitimately needs longer)", timeout))
-		return finish(run)
-	}
-	if parent.Err() != nil {
-		// The caller cancelled mid-gate (MCP notifications/cancelled, Ctrl-C):
-		// the tree was killed, so the exit code belongs to the killer, not to
-		// the gate. Report it as cancelled instead of a bogus failure.
-		run.Cancelled = true
-		run.ExitCode = -1
-		appendOutput("gate cancelled by the caller and killed; its result is not a test verdict")
 		return finish(run)
 	}
 	if err != nil {
@@ -477,22 +481,44 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ho
 	return finish(run)
 }
 
-// lineStreamer buffers a gate's output for the recorded tail while forwarding
+// streamerBufLimit bounds the in-memory tail retained by lineStreamer so a
+// noisy gate cannot exhaust memory in long-lived processes (e.g. `qakit mcp`).
+const streamerBufLimit = verifyOutputTail * 2
+
+// lineStreamer buffers a bounded tail of a gate's output while forwarding
 // complete lines to VerifyHooks.OnOutput, so callers can show progress live.
 type lineStreamer struct {
-	buf     bytes.Buffer
-	pending []byte
-	gate    string
-	round   int
-	hooks   Hooks
+	buf       bytes.Buffer
+	truncated bool
+	pending   []byte
+	gate      string
+	round     int
+	hooks     Hooks
 }
 
 func newLineStreamer(gate string, round int, hooks Hooks) *lineStreamer {
 	return &lineStreamer{gate: gate, round: round, hooks: hooks}
 }
 
-func (s *lineStreamer) Write(p []byte) (int, error) {
+func (s *lineStreamer) appendTail(p []byte) {
+	if len(p) >= streamerBufLimit {
+		s.buf.Reset()
+		s.buf.Write(p[len(p)-streamerBufLimit:])
+		s.truncated = true
+		return
+	}
+	if s.buf.Len()+len(p) > streamerBufLimit {
+		excess := s.buf.Len() + len(p) - streamerBufLimit
+		keep := append([]byte(nil), s.buf.Bytes()[excess:]...)
+		s.buf.Reset()
+		s.buf.Write(keep)
+		s.truncated = true
+	}
 	s.buf.Write(p)
+}
+
+func (s *lineStreamer) Write(p []byte) (int, error) {
+	s.appendTail(p)
 	if s.hooks.OnOutput == nil {
 		return len(p), nil
 	}

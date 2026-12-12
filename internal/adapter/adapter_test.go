@@ -237,3 +237,31 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 		t.Errorf("copilot qa-review.agent.md: edit must not be allowlisted:\n%s", reviewMD)
 	}
 }
+
+func TestCopilotDisallowedToolsRespectsSpecificTools(t *testing.T) {
+	bundle := assets.CoreBundle{
+		Preset:   "ai-overlay",
+		AgentsMD: []byte("# Project Overlay\n"),
+		Agents: []assets.Agent{
+			{
+				Name:            "no-bash",
+				Description:     "No shell execution",
+				DisallowedTools: []string{"Bash"},
+				Body:            "# No Bash",
+			},
+		},
+	}
+	files, err := registry["copilot"].Render(bundle)
+	if err != nil {
+		t.Fatalf("copilot Render: %v", err)
+	}
+	var got string
+	for _, f := range files {
+		if f.Path == ".github/agents/no-bash.agent.md" {
+			got = string(f.Content)
+		}
+	}
+	if !strings.Contains(got, `tools: ["read", "search", "edit", "todo"]`) {
+		t.Fatalf("expected complement without execute, got:\n%s", got)
+	}
+}

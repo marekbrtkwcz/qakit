@@ -142,7 +142,7 @@ func (sess *session) dispatch(req Request) {
 	sess.wg.Add(1)
 	go func() {
 		defer sess.wg.Done()
-		defer sess.release(req.ID)
+		defer sess.release(req.ID, entry)
 		defer cancel()
 
 		resp := sess.handleRequest(ctx, req)
@@ -208,11 +208,13 @@ func (sess *session) claim(id json.RawMessage, cancel func()) *inflightRequest {
 	return entry
 }
 
-func (sess *session) release(id json.RawMessage) {
+func (sess *session) release(id json.RawMessage, entry *inflightRequest) {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	for _, key := range idKeys(id) {
-		delete(sess.inflight, key)
+		if sess.inflight[key] == entry {
+			delete(sess.inflight, key)
+		}
 	}
 }
 

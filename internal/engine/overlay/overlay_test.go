@@ -403,3 +403,83 @@ func TestResolveOverlayDirPinnedRejectsInvalidPin(t *testing.T) {
 		t.Fatalf("command from the pin was executed (marker file exists)")
 	}
 }
+
+func TestRemoteHeadAnnotatedTagReturnsPeeledCommit(t *testing.T) {
+	repoDir, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-tag/SKILL.md": "---\nname: team-tag\ndescription: Tagged.\n---\n\n# Tag\n",
+	})
+	headOut, err := exec.Command("git", "-C", repoDir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	wantCommit := strings.TrimSpace(string(headOut))
+
+	tagCmd := exec.Command("git", "-C", repoDir, "tag", "-a", "v1.0.0", "-m", "annotated release")
+	tagCmd.Env = append(os.Environ(), "GIT_COMMITTER_NAME=qakit-test", "GIT_COMMITTER_EMAIL=qakit-test@example.com")
+	if out, err := tagCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git tag -a: %v\n%s", err, out)
+	}
+
+	got, err := RemoteHead(repoURL+"#v1.0.0", DefaultGitTimeout)
+	if err != nil {
+		t.Fatalf("RemoteHead annotated tag: %v", err)
+	}
+	if got != wantCommit {
+		t.Fatalf("RemoteHead annotated tag returned %q, want peeled commit %q", got, wantCommit)
+	}
+}
+
+func TestIsCachedWriteLockAndPruneCache(t *testing.T) {
+	useTempOverlayCache(t)
+	repoDir, repoURL := initGitOverlayRepo(t, map[string]string{
+		"skills/team-prune/SKILL.md": "---\nname: team-prune\ndescription: v1.\n---\n\n# v1\n",
+	})
+
+	_, commit1, cleanup1, err := ResolveDirPinned(t.TempDir(), repoURL, "", false, DefaultGitTimeout, nil)
+	if err != nil {
+		t.Fatalf("resolve v1: %v", err)
+	}
+	cleanup1()
+	if !IsCached(repoURL, commit1) {
+		t.Fatalf("expected commit1 %s to be cached", commit1)
+	}
+
+	// Write lockfile and verify PinnedCommit reads it back.
+	targetDir := t.TempDir()
+	if err := WriteLock(targetDir, repoURL, commit1); err != nil {
+		t.Fatalf("WriteLock: %v", err)
+	}
+	m := manifest.Manifest{Overlay: repoURL}
+	if got, err := PinnedCommit(targetDir, &m); err != nil || got != commit1 {
+		t.Fatalf("PinnedCommit = (%q, %v), want (%q, nil)", got, err, commit1)
+	}
+
+	// Advance repo and cache commit2, then prune commit1.
+	if err := os.WriteFile(filepath.Join(repoDir, "skills/team-prune/SKILL.md"),
+		[]byte("---\nname: team-prune\ndescription: v2.\n---\n\n# v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "v2"}} {
+		cmd := exec.Command("git", append([]string{"-C", repoDir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	_, commit2, cleanup2, err := ResolveDirPinned(t.TempDir(), repoURL, "", true, DefaultGitTimeout, nil)
+	if err != nil {
+		t.Fatalf("resolve v2: %v", err)
+	}
+	cleanup2()
+	if !IsCached(repoURL, commit2) {
+		t.Fatalf("expected commit2 %s to be cached", commit2)
+	}
+
+	PruneCache(repoURL, commit2)
+	if IsCached(repoURL, commit1) {
+		t.Fatalf("expected stale commit1 %s to be pruned", commit1)
+	}
+	if !IsCached(repoURL, commit2) {
+		t.Fatalf("expected active commit2 %s to remain cached", commit2)
+	}
+}

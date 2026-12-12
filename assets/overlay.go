@@ -259,6 +259,9 @@ func mergeFilesFromFS(fsys fs.FS, dir string, managed bool, dst map[string]Templ
 		}
 		rel := strings.TrimPrefix(p, dir+"/")
 		rel = strings.TrimSuffix(rel, ".tmpl")
+		if rel == "" || strings.HasSuffix(rel, "/") {
+			return fmt.Errorf("overlay %s: invalid template path %q", p, rel)
+		}
 		dst[rel] = TemplateFile{
 			Path:    rel,
 			Content: raw,

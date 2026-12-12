@@ -48,18 +48,19 @@ func parseErrorResponse() Response {
 }
 
 func (sess *session) handleRequest(ctx context.Context, req Request) Response {
+	srv := sess.srv
+	if req.Method == "server/discover" {
+		return okResponse(req.ID, srv.discoverResult())
+	}
+
 	proto, rpcErr := sess.resolveProto(req.Params)
 	if rpcErr != nil {
 		return Response{JSONRPC: JSONRPCVersion, ID: req.ID, Error: rpcErr}
 	}
-	srv := sess.srv
 
 	switch req.Method {
 	case "initialize":
 		return sess.initialize(req)
-
-	case "server/discover":
-		return okResponse(req.ID, srv.discoverResult())
 
 	case "ping":
 		if proto.stateless {

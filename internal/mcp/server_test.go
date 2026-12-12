@@ -563,3 +563,26 @@ func TestMCPOverlayStatusOffline(t *testing.T) {
 		t.Errorf("qakit_overlay_status must stay offline (checked must not be true): %s", resStr)
 	}
 }
+
+func TestMCPListRejectsUnknownArgsAndServerDiscoverWorksWithoutClientCapabilities(t *testing.T) {
+	// 1. qakit_list rejects unknown properties per additionalProperties: false.
+	resp := callTool(t, "qakit_list", map[string]any{"unexpected": true})
+	if resp.Error == nil || resp.Error.Code != mcp.ErrCodeInvalidParams {
+		t.Fatalf("expected ErrCodeInvalidParams for qakit_list unknown arg, got %+v", resp)
+	}
+
+	// 2. server/discover succeeds even with stateless protocolVersion and no clientCapabilities.
+	srv := mcp.NewServer("1.0.0")
+	req := `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"protocolVersion":"` + mcp.ProtocolVersion + `"}}}` + "\n"
+	var out bytes.Buffer
+	if err := srv.Serve(strings.NewReader(req), &out); err != nil {
+		t.Fatalf("Serve failed: %v", err)
+	}
+	var discResp mcp.Response
+	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &discResp); err != nil {
+		t.Fatalf("unmarshal discover response: %v (raw: %s)", err, out.String())
+	}
+	if discResp.Error != nil {
+		t.Fatalf("server/discover must succeed without clientCapabilities, got error: %+v", discResp.Error)
+	}
+}

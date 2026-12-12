@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -547,5 +548,58 @@ func TestVerifyOnPlanReportsResolvedGates(t *testing.T) {
 	}
 	if len(res.Gates) != 2*verifyRounds {
 		t.Fatalf("expected %d runs, got %d", 2*verifyRounds, len(res.Gates))
+	}
+}
+
+func TestLineStreamerBoundsMemory(t *testing.T) {
+	s := newLineStreamer("noisy", 1, Hooks{})
+	chunk := bytes.Repeat([]byte("a"), 1024)
+	for range 64 {
+		if _, err := s.Write(chunk); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+	}
+	if !s.truncated {
+		t.Fatalf("expected truncated=true after writing 64 KiB")
+	}
+	if len(s.Bytes()) > streamerBufLimit {
+		t.Fatalf("buffer exceeded limit: got %d, max %d", len(s.Bytes()), streamerBufLimit)
+	}
+}
+
+func TestCallerDeadlineReportsCancelledNotTimedOut(t *testing.T) {
+	dir := t.TempDir()
+	verifyTestManifest(t, dir, "api-only")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+
+	res, err := Run(Options{
+		Dir:           dir,
+		Context:       ctx,
+		presetGatesFn: staticGates(verifyHelperGate(t, "slow", "hang")),
+	})
+	if err != nil {
+		t.Fatalf("Verify failed: %v", err)
+	}
+	if !res.Cancelled {
+		t.Fatalf("expected res.Cancelled=true on caller deadline, got %+v", res)
+	}
+	if len(res.Gates) != 1 || !res.Gates[0].Cancelled || res.Gates[0].TimedOut {
+		t.Fatalf("expected gate Cancelled=true TimedOut=false, got %+v", res.Gates)
+	}
+
+	var junitBuf, sarifBuf bytes.Buffer
+	if err := WriteJUnit(&junitBuf, res); err != nil {
+		t.Fatalf("WriteJUnit: %v", err)
+	}
+	if !strings.Contains(junitBuf.String(), `type="cancelled"`) {
+		t.Errorf("expected cancelled failure type in JUnit, got:\n%s", junitBuf.String())
+	}
+	if err := WriteSARIF(&sarifBuf, res, "1.0.0"); err != nil {
+		t.Fatalf("WriteSARIF: %v", err)
+	}
+	if !strings.Contains(sarifBuf.String(), `"cancelled": true`) {
+		t.Errorf("expected cancelled:true in SARIF, got:\n%s", sarifBuf.String())
 	}
 }

@@ -76,6 +76,10 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		return toolJSON(payload), nil
 
 	case "qakit_list":
+		var args struct{}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
 		res, err := engine.List()
 		if err != nil {
 			return toolError(err), nil
@@ -183,7 +187,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Gates:    args.Gates,
 			FailFast: args.FailFast,
 			Context:  ctx,
-			Hooks:    verifyHooks(newProgressReporter(sess, proto.progressToken)),
+			Hooks:    verifyHooks(newProgressReporter(ctx, sess, proto.progressToken)),
 		})
 		if err != nil {
 			return toolError(err), nil

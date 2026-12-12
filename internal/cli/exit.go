@@ -24,7 +24,12 @@ type ExitError struct {
 	Err  error
 }
 
-func (e *ExitError) Error() string { return e.Err.Error() }
+func (e *ExitError) Error() string {
+	if e == nil || e.Err == nil {
+		return ""
+	}
+	return e.Err.Error()
+}
 func (e *ExitError) Unwrap() error { return e.Err }
 
 func exitError(code int, err error) error {
@@ -32,9 +37,12 @@ func exitError(code int, err error) error {
 }
 
 // ExitCodeOf returns the process exit code for a command error:
-// 2 for drift, 3 for conflicts, 4 for a failing verify, 130 for a cancelled
-// verify, 1 for any other error.
+// 0 for nil, 2 for drift, 3 for conflicts, 4 for a failing verify, 130 for a
+// cancelled verify, 1 for any other error.
 func ExitCodeOf(err error) int {
+	if err == nil {
+		return 0
+	}
 	var ec *ExitError
 	if errors.As(err, &ec) {
 		return ec.Code

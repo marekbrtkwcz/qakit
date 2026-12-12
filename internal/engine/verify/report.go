@@ -145,6 +145,9 @@ func WriteJUnit(w io.Writer, res Result) error {
 }
 
 func failureMessage(run GateRun) string {
+	if run.Cancelled {
+		return fmt.Sprintf("gate %q cancelled (%dms)", run.Gate, run.DurationMs)
+	}
 	if run.TimedOut {
 		return fmt.Sprintf("gate %q timed out (%dms)", run.Gate, run.DurationMs)
 	}
@@ -152,6 +155,9 @@ func failureMessage(run GateRun) string {
 }
 
 func failureType(run GateRun) string {
+	if run.Cancelled {
+		return "cancelled"
+	}
 	if run.TimedOut {
 		return "timeout"
 	}
@@ -250,6 +256,7 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 				"exitCode":   run.ExitCode,
 				"durationMs": run.DurationMs,
 				"timedOut":   run.TimedOut,
+				"cancelled":  run.Cancelled,
 				"output":     stripANSI(run.Output),
 			},
 		})
@@ -258,12 +265,13 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 	invocation := sarifInvocation{
 		ExecutionSuccessful: res.Passed,
 		Properties: map[string]any{
-			"preset":   res.Preset,
-			"modules":  res.Modules,
-			"rounds":   res.Rounds,
-			"gates":    res.ConfiguredGates,
-			"failFast": res.FailFast,
-			"aborted":  res.Aborted,
+			"preset":    res.Preset,
+			"modules":   res.Modules,
+			"rounds":    res.Rounds,
+			"gates":     res.ConfiguredGates,
+			"failFast":  res.FailFast,
+			"aborted":   res.Aborted,
+			"cancelled": res.Cancelled,
 		},
 	}
 

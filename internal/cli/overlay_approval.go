@@ -31,7 +31,7 @@ func overlayApprover(cmd *cobra.Command, opts *globalOptions, explicit bool) eng
 			fmt.Fprintf(cmd.ErrOrStderr(), "Refusing to fetch remote overlay %q without approval in non-interactive mode; re-run in a terminal to approve it, or pass --yes (CI/hooks).\n", source)
 			return false
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Fetch team overlay from %q? [y/N] ", source)
+		fmt.Fprintf(cmd.ErrOrStderr(), "Fetch team overlay from %q? [y/N] ", source)
 		line, err := bufio.NewReader(in).ReadString('\n')
 		if err != nil {
 			return false

@@ -71,7 +71,11 @@ func newOverlayStatusCmd(opts *globalOptions) *cobra.Command {
 
 			if res.Checked {
 				if res.Outdated {
-					fmt.Fprintf(out, "  upstream: %s (outdated — run 'qakit overlay update')\n", shortSHA(res.UpstreamCommit))
+					sep := "—"
+					if plain {
+						sep = "-"
+					}
+					fmt.Fprintf(out, "  upstream: %s (outdated %s run 'qakit overlay update')\n", shortSHA(res.UpstreamCommit), sep)
 					return exitError(ExitCodeDrift, fmt.Errorf("overlay %s is outdated (pinned %s, upstream %s; exit code %d); run 'qakit overlay update' to advance the pin", res.Source, shortSHA(res.PinnedCommit), shortSHA(res.UpstreamCommit), ExitCodeDrift))
 				}
 				fmt.Fprintf(out, "  upstream: %s (up to date)\n", shortSHA(res.UpstreamCommit))
@@ -119,7 +123,11 @@ func newOverlayUpdateCmd(opts *globalOptions) *cobra.Command {
 			plain := isPlainMode(opts.plain)
 			switch {
 			case res.Local:
-				fmt.Fprintf(out, "%soverlay %s is a local directory; no commit to pin — re-applied current content\n", headerPrefix("📁", plain), res.Source)
+				sep := "—"
+				if plain {
+					sep = "-"
+				}
+				fmt.Fprintf(out, "%soverlay %s is a local directory; no commit to pin %s re-applied current content\n", headerPrefix("📁", plain), res.Source, sep)
 			case res.Changed:
 				fmt.Fprintf(out, "%soverlay %s: pin moved %s -> %s\n", headerPrefix("🔒", plain), res.Source, shortSHA(res.PreviousCommit), shortSHA(res.Commit))
 			default:
