@@ -483,3 +483,112 @@ func TestIsCachedWriteLockAndPruneCache(t *testing.T) {
 		t.Fatalf("expected active commit2 %s to remain cached", commit2)
 	}
 }
+
+func TestIsRemoteSource(t *testing.T) {
+	remote := []string{
+		"https://github.com/acme/qa-overlay.git",
+		"https://github.com/acme/qa-overlay.git#main",
+		"http://example.com/overlay.git",
+		"git@github.com:acme/qa-overlay.git",
+		"ssh://git@example.com/team/overlay.git",
+		"file:///tmp/overlay.git",
+		"  https://github.com/acme/qa-overlay.git  ",
+		"repo.git",
+	}
+	for _, src := range remote {
+		if !IsRemoteSource(src) {
+			t.Errorf("IsRemoteSource(%q) = false, want true", src)
+		}
+	}
+	local := []string{
+		"",
+		"./team-overlay",
+		"../shared/qa",
+		`C:\team\overlay`,
+		"/abs/path/overlay",
+		"team-overlay",
+	}
+	for _, src := range local {
+		if IsRemoteSource(src) {
+			t.Errorf("IsRemoteSource(%q) = true, want false", src)
+		}
+	}
+}
+
+func TestWriteLockEdgeCases(t *testing.T) {
+	// Empty overlay removes the lockfile.
+	dir := t.TempDir()
+	if err := WriteLock(dir, "", "abc123"); err != nil {
+		t.Fatalf("WriteLock empty overlay: %v", err)
+	}
+	if _, err := os.Stat(lockfile.Path(dir)); !os.IsNotExist(err) {
+		t.Fatalf("expected no lockfile after WriteLock with empty overlay")
+	}
+
+	// Empty commit removes the lockfile.
+	if err := WriteLock(dir, "https://github.com/acme/qa.git", ""); err != nil {
+		t.Fatalf("WriteLock empty commit: %v", err)
+	}
+	if _, err := os.Stat(lockfile.Path(dir)); !os.IsNotExist(err) {
+		t.Fatalf("expected no lockfile after WriteLock with empty commit")
+	}
+
+	// Local (non-git) overlay removes the lockfile.
+	if err := WriteLock(dir, "./local-overlay", "abc123"); err != nil {
+		t.Fatalf("WriteLock local overlay: %v", err)
+	}
+	if _, err := os.Stat(lockfile.Path(dir)); !os.IsNotExist(err) {
+		t.Fatalf("expected no lockfile after WriteLock with local overlay")
+	}
+
+	// Valid git overlay writes the lockfile.
+	src := "https://github.com/acme/qa.git"
+	commit := "abcdef1234567890abcdef1234567890abcdef12"
+	if err := WriteLock(dir, src, commit); err != nil {
+		t.Fatalf("WriteLock git overlay: %v", err)
+	}
+	lf, err := lockfile.Load(dir)
+	if err != nil {
+		t.Fatalf("lockfile.Load: %v", err)
+	}
+	if lf.Overlay == nil || lf.Overlay.Source != src || lf.Commit() != commit {
+		t.Fatalf("unexpected lockfile content: %+v", lf.Overlay)
+	}
+
+	// Rewriting with the same source+commit preserves resolvedAt.
+	firstResolvedAt := lf.Overlay.ResolvedAt
+	if firstResolvedAt == "" {
+		t.Fatalf("expected non-empty resolvedAt")
+	}
+	if err := WriteLock(dir, src, commit); err != nil {
+		t.Fatalf("WriteLock rewrite: %v", err)
+	}
+	lf2, err := lockfile.Load(dir)
+	if err != nil {
+		t.Fatalf("lockfile.Load after rewrite: %v", err)
+	}
+	if lf2.Overlay.ResolvedAt != firstResolvedAt {
+		t.Fatalf("resolvedAt changed on rewrite: %q -> %q", firstResolvedAt, lf2.Overlay.ResolvedAt)
+	}
+
+	// Writing a different commit updates resolvedAt.
+	commit2 := "1111111111111111111111111111111111111111"
+	if err := WriteLock(dir, src, commit2); err != nil {
+		t.Fatalf("WriteLock new commit: %v", err)
+	}
+	lf3, err := lockfile.Load(dir)
+	if err != nil {
+		t.Fatalf("lockfile.Load after commit change: %v", err)
+	}
+	if lf3.Commit() != commit2 {
+		t.Fatalf("expected commit %q, got %q", commit2, lf3.Commit())
+	}
+
+	// Removing via empty overlay deletes an existing lockfile.
+	if err := WriteLock(dir, "", ""); err != nil {
+		t.Fatalf("WriteLock remove: %v", err)
+	}
+	if _, err := os.Stat(lockfile.Path(dir)); !os.IsNotExist(err) {
+		t.Fatalf("expected lockfile to be removed")
+	}
+}
