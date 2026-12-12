@@ -17,8 +17,9 @@ flowchart LR
     V08["v0.8.0–0.9.1 ✅<br/>Homebrew/Scoop/Winget,<br/>test-plans, config/, symlink hardening"]
     V010["v0.10.0 ✅<br/>python-pytest, bug-triage,<br/>overlay status, engine subpackages"]
     V100["v1.0.0 ✅<br/>Kontrakty, OVERLAYS.md,<br/>security-reg (py/llm), hardening"]
+    V110["v1.1.0 ✅<br/>qakit audit, Copilot hooks,<br/>skill meta-evals"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110
 ```
 
 ---
@@ -69,7 +70,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.0.0",
+  "qakitVersion": "1.1.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -270,7 +271,7 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Kolejne etapy (`v1.1.0+` — backlog)
+### Wydanie `v1.1.0` — Skaner `qakit audit`, Copilot hooks i meta-evals skilli ✅ *(zrealizowane)*
 * [x] **Skaner „cichych skipów” i wygasających waiverów (`qakit audit` / `qakit_audit`):** deterministyczny, offline’owy skaner (`internal/engine/audit`) wykrywający nieudokumentowane `test.skip`/`it.only`/`describe.fixme`/`xit`, `t.Skip`, `@pytest.mark.skip`/`pytest.skip`, `continue-on-error: true`, `//nolint`, `eslint-disable`/`biome-ignore`, `@ts-expect-error`/`@ts-ignore`, `# noqa`/`# type: ignore` oraz weryfikujący sąsiednie adnotacje `qakit-waiver: owner=... expires=YYYY-MM-DD reason="..."` (wygasłe lub niepełne waivery zwracają kod wyjścia `2`).
 * [x] **Rozszerzenie modułu `hooks` o GitHub Copilot (`.github/hooks/qakit.json`):** deterministyczny kill switch k6 (`preToolUse` z decyzją JSON `permissionDecision: "deny"`) oraz bramki `sessionEnd` dla adaptera `copilot`, obok obecnych hooków Claude Code.
 * [x] **Meta-evals skilli `qakit` (`assets/skill_evals_test.go`):** 6-testowa deterministyczna suita regresji samych skilli i ról `qakit` (*activation-positive*, *activation-negative/routing*, *collision*, *contract*, *safety* — m.in. Approval Gate w `qa-review`, read-only w `qa-planner`/`qa-review`/`qa-triage`/`qa-ux-auditor` oraz kill-switche `QAKIT_HEAVY_OK`/`QAKIT_SEC_ALLOWLIST`, *persistence*) uruchamiana w każdym CI i `go test ./...`.
