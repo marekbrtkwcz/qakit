@@ -88,11 +88,12 @@ qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo
 qakit add bug-triage --dir ./path/to/repo   # RCA loop: qa-triage -> red test -> fix -> verify 2x -> qa-review
 qakit remove ux-wcag --dir ./path/to/repo
 
-# Check drift and inspect unified diffs before syncing (read-only)
+# Check drift, silent skips/expired waivers, and inspect unified diffs (read-only)
 qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
+qakit audit --dir ./path/to/repo                    # detect unwaived/expired skips & suppressions (exit 2 on findings)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
-# Exit codes: 0 = clean, 2 = drift (status / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
+# Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
 # Run the preset's quality gates twice in a row ("green twice")
 qakit verify --dir ./path/to/repo
@@ -135,7 +136,7 @@ Precedence: Playwright config → `go.mod` → `pyproject.toml`/`pytest.ini` →
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
 - **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 

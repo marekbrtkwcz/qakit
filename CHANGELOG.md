@@ -6,6 +6,9 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **Silent-skip & expiring waiver scanner (`qakit audit`, `qakit_audit`, `internal/engine/audit/`):** deterministic, offline scanner detecting undocumented test skips (`test.skip`, `it.only`, `describe.fixme`, `xit`, `t.Skip`, `@pytest.mark.skip`, `pytest.skip`), lint/type suppressions (`//nolint`, `eslint-disable`, `biome-ignore`, `@ts-expect-error`, `@ts-ignore`, `# noqa`, `# type: ignore`), and CI `continue-on-error: true`. Temporary suppressions require an adjacent `qakit-waiver: owner=@name expires=YYYY-MM-DD reason="..."` comment; missing, malformed, or expired waivers exit with code `2` (`ExitCodeDrift`). Supports `--dir`, `--exclude`, `--plain`, `--json`, `NO_COLOR`, and read-only MCP tool `qakit_audit`.
+
 ## [1.0.0] — 2026-12-12
 
 ### Added

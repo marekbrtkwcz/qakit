@@ -25,8 +25,8 @@
 - Never commit compiled binaries (`qakit`, `qakit.exe`) or real secrets.
 
 ## 4. Architecture Conventions
-- **CLI layer (`internal/cli/`):** Cobra commands (`add`, `diff`, `doctor`, `init`, `list`, `mcp`, `overlay`, `remove`, `status`, `sync`, `verify`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain`, `--json`, and `NO_COLOR`.
-- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Detect`, `Diff`, `Init`, `List`, `OverlayStatus`, `OverlayUpdate`, `Remove`, `Sync`, `Status`, `Verify`) decoupled from CLI output and reused directly by `internal/mcp/`. Independent subsystems live in focused subpackages (`internal/engine/dirlock`, `internal/engine/overlay`, `internal/engine/verify`) exposed through thin facades in `internal/engine`.
+- **CLI layer (`internal/cli/`):** Cobra commands (`add`, `audit`, `diff`, `doctor`, `init`, `list`, `mcp`, `overlay`, `remove`, `status`, `sync`, `verify`) remain flag-first; interactive TUI (`huh`) activates only in a TTY with zero flags. Every command supports `--plain`, `--json`, and `NO_COLOR`.
+- **Engine layer (`internal/engine/`):** Pure business logic (`Add`, `Audit`, `Detect`, `Diff`, `Init`, `List`, `OverlayStatus`, `OverlayUpdate`, `Remove`, `Sync`, `Status`, `Verify`) decoupled from CLI output and reused directly by `internal/mcp/`. Independent subsystems live in focused subpackages (`internal/engine/audit`, `internal/engine/dirlock`, `internal/engine/overlay`, `internal/engine/verify`) exposed through thin facades in `internal/engine`.
 - **Tests:** Co-located `*_test.go` files using `t.TempDir()` for isolation; avoid touching the real workspace directory during tests.
 
 ## 5. Known Legacy Exceptions

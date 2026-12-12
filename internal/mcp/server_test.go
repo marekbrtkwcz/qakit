@@ -586,3 +586,32 @@ func TestMCPListRejectsUnknownArgsAndServerDiscoverWorksWithoutClientCapabilitie
 		t.Fatalf("server/discover must succeed without clientCapabilities, got error: %+v", discResp.Error)
 	}
 }
+
+func TestMCPAuditTool(t *testing.T) {
+	dir := t.TempDir()
+	content := `test.skip("unwaived", () => {});
+// qakit-waiver: owner=@alice expires=2099-12-31 reason="long-term test"
+it.skip("waived", () => {});
+`
+	if err := os.WriteFile(filepath.Join(dir, "sample.spec.ts"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := callTool(t, "qakit_audit", map[string]any{"dir": dir})
+	if resp.Error != nil {
+		t.Fatalf("qakit_audit RPC error: %+v", resp.Error)
+	}
+	raw, _ := json.Marshal(resp.Result)
+	resStr := string(raw)
+	for _, want := range []string{`\"passed\": false`, `\"unwaived\": 1`, `\"waived\": 1`, `sample.spec.ts`} {
+		if !strings.Contains(resStr, want) {
+			t.Errorf("expected %q in qakit_audit result: %s", want, resStr)
+		}
+	}
+
+	// Unknown argument must be rejected per additionalProperties: false.
+	bad := callTool(t, "qakit_audit", map[string]any{"unknown": 1})
+	if bad.Error == nil || bad.Error.Code != mcp.ErrCodeInvalidParams {
+		t.Fatalf("expected ErrCodeInvalidParams for unknown qakit_audit arg, got %+v", bad)
+	}
+}

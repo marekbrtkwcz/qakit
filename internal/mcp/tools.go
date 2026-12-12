@@ -112,6 +112,20 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		}
 		return toolJSON(res), nil
 
+	case "qakit_audit":
+		var args struct {
+			Dir     string   `json:"dir"`
+			Exclude []string `json:"exclude"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude})
+		if err != nil {
+			return toolError(err), nil
+		}
+		return toolJSON(res), nil
+
 	case "qakit_overlay_status":
 		var args struct {
 			Dir string `json:"dir"`

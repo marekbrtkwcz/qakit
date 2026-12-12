@@ -10,7 +10,7 @@ Every `qakit` command uses explicit, deterministic exit codes:
 | :--- | :--- | :--- |
 | `0` | — | Success / clean state (no drift, all gates green, overlay up to date). |
 | `1` | — | Runtime, I/O, validation, or usage error. |
-| `2` | `ExitCodeDrift` | Drift detected by `qakit status`, or outdated overlay pin detected by `qakit overlay status --check`. |
+| `2` | `ExitCodeDrift` | Drift detected by `qakit status`, outdated overlay pin detected by `qakit overlay status --check`, or unwaived/invalid/expired skips detected by `qakit audit`. |
 | `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, or `qakit overlay update` skipped one or more modified managed files (re-run with `--force`, or `qakit sync --force` after `overlay update`, to overwrite). |
 | `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
 | `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |
@@ -66,7 +66,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--jso
 
 - **Transport:** JSON-RPC 2.0 over `stdio` (newline-delimited), supporting both `2026-07-28` (`server/discover`) and `2025-03-26` (`initialize`) protocol handshakes, concurrent dispatch, `notifications/progress`, and `notifications/cancelled`.
 - **Network policy:** MCP tool calls **never** perform unapproved network fetches of remote Git overlays (remote cache misses are denied; `qakit_overlay_status` is strictly offline).
-- **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_overlay_status`.
+- **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`.
 - **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`.
 - **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`.
 - **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`.

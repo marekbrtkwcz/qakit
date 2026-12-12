@@ -91,6 +91,23 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_audit",
+			Description: "Scan a repository offline for silent test skips, lint/type suppressions, CI continue-on-error overrides, and invalid or expired qakit-waiver annotations.",
+			Annotations: readOnlyAnnotations(),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir": map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"exclude": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Optional relative paths, directory names, or globs to exclude from scanning.",
+					},
+				},
+			},
+		},
+		{
 			Name:        "qakit_overlay_status",
 			Description: "Inspect the pinned external team overlay commit in .qakit.overlay.lock and local cache state (100% offline and read-only; never contacts remote Git servers).",
 			Annotations: readOnlyAnnotations(),
