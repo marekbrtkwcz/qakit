@@ -36,6 +36,18 @@ func TestDetectStack(t *testing.T) {
 			wantSignal: "go.mod",
 		},
 		{
+			name:       "python pyproject.toml",
+			files:      map[string]string{"pyproject.toml": "[project]\nname = \"acme\"\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "pyproject.toml",
+		},
+		{
+			name:       "python pytest.ini",
+			files:      map[string]string{"pytest.ini": "[pytest]\n"},
+			wantPreset: "python-pytest",
+			wantSignal: "pytest.ini",
+		},
+		{
 			name:       "playwright config file",
 			files:      map[string]string{"playwright.config.ts": "export default {};\n"},
 			wantPreset: "web-e2e",
@@ -109,7 +121,7 @@ func TestDetectStack(t *testing.T) {
 		{
 			name:     "empty repository keeps the default",
 			files:    nil,
-			wantNote: "no package.json, go.mod, or Playwright config found",
+			wantNote: "no package.json, go.mod, pyproject.toml, or Playwright config found",
 		},
 		{
 			name:     "package.json without test tooling",

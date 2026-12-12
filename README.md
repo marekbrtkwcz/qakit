@@ -11,6 +11,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `perf-k6` | Grafana k6 + TypeScript + Biome scenario with switchable profiles (`smoke`/`load`/`stress`/`spike`/`soak`), `SharedArray`, `setup`/`teardown`, `handleSummary` baseline check, and `qa-perf-k6` skill. |
 | `api-only` | Lightweight Node.js + TypeScript + Zod + Biome API & contract testing scaffold (RFC 7807 errors, OpenAPI drift check, `qa-api-testing` skill). |
 | `go-api` | Go Web API + `net/http/httptest` contract testing scaffold (`qa-go-api` skill, strict JSON decoding, `t.Context()`, fuzz + benchmark targets, `go vet` + `golangci-lint` + `go test -race -count=2` gates). |
+| `python-pytest` | Python 3.11+ `pytest` + `ruff` + `mypy` (strict) + `httpx` API & contract testing scaffold (`qa-python-pytest` skill, `httpx.MockTransport`, `@pytest.mark.parametrize`, `ruff check .` + `mypy src tests` + `pytest -q` gates). |
 | `vitest` | Vitest + TypeScript + Biome unit & integration testing scaffold (`qa-vitest` skill, deterministic isolation, `test.each` boundary starter). |
 | `pact` | Consumer-Driven Contract Testing scaffold with Pact V3 + Vitest (`qa-pact` skill, consumer contract test + `PROVIDER_BASE_URL` provider verifier). |
 | `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, provider adapters for OpenAI-compatible/Anthropic/target endpoints, explicit pass-rate & mean-score thresholds, and a JSON + Markdown report). |
@@ -90,7 +91,8 @@ qakit remove ux-wcag --dir ./path/to/repo
 # Check drift and inspect unified diffs before syncing (read-only)
 qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
-# Exit codes: 0 = clean, 2 = drift (status), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
+qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
+# Exit codes: 0 = clean, 2 = drift (status / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
 # Run the preset's quality gates twice in a row ("green twice")
 qakit verify --dir ./path/to/repo
@@ -118,6 +120,7 @@ Without `--preset`, `qakit init` reads the repository and only SUGGESTS a preset
 | --- | --- |
 | `playwright.config.{ts,mts,cts,js,mjs,cjs}` | `web-e2e` |
 | `go.mod` | `go-api` |
+| `pyproject.toml` or `pytest.ini` | `python-pytest` |
 | `package.json`: `@pact-foundation/pact`, or `tests/consumer/*.pact.test.ts` | `pact` |
 | `package.json`: k6 tooling / `k6 run` script, or TypeScript files under `k6/` | `perf-k6` |
 | `datasets/*.jsonl`, or `tests/*.eval.test.ts` / `tests/evals/*.ts` | `llm-evals` |

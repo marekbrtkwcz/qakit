@@ -13,7 +13,75 @@ func newOverlayCmd(opts *globalOptions) *cobra.Command {
 		Use:   "overlay",
 		Short: "Inspect and update the external team overlay pin (.qakit.overlay.lock)",
 	}
+	cmd.AddCommand(newOverlayStatusCmd(opts))
 	cmd.AddCommand(newOverlayUpdateCmd(opts))
+	return cmd
+}
+
+func newOverlayStatusCmd(opts *globalOptions) *cobra.Command {
+	var (
+		dir   string
+		check bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "Inspect the pinned overlay commit (read-only); pass --check to query upstream",
+		Long: "Shows the configured overlay source, pinned commit in .qakit.overlay.lock, and local cache state.\n" +
+			"Without --check, this command stays 100% offline. With --check, it queries the remote repository\n" +
+			"via read-only 'git ls-remote' and exits with code 2 when upstream has a newer commit.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := engine.OverlayStatus(engine.OverlayStatusOptions{
+				Dir:             dir,
+				Check:           check,
+				OverlayApprover: overlayApprover(cmd, opts, false),
+			})
+			if err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+			if opts.json {
+				if err := writeJSON(out, res); err != nil {
+					return err
+				}
+				if res.Checked && res.Outdated {
+					return exitError(ExitCodeDrift, fmt.Errorf("overlay %s is outdated (pinned %s, upstream %s; exit code %d); run 'qakit overlay update' to advance the pin", res.Source, shortSHA(res.PinnedCommit), shortSHA(res.UpstreamCommit), ExitCodeDrift))
+				}
+				return nil
+			}
+
+			plain := isPlainMode(opts.plain)
+			if res.Local {
+				fmt.Fprintf(out, "%soverlay %s (local directory; no commit pin)\n", headerPrefix("📁", plain), res.Source)
+				return nil
+			}
+
+			fmt.Fprintf(out, "%soverlay %s\n", headerPrefix("🔒", plain), res.Source)
+			fmt.Fprintf(out, "  pinned:   %s\n", shortSHA(res.PinnedCommit))
+			if res.ResolvedAt != "" {
+				fmt.Fprintf(out, "  lockedAt: %s\n", res.ResolvedAt)
+			}
+			cacheState := "cold (cache miss)"
+			if res.CachePresent {
+				cacheState = "warm (offline ready)"
+			}
+			fmt.Fprintf(out, "  cache:    %s\n", cacheState)
+
+			if res.Checked {
+				if res.Outdated {
+					fmt.Fprintf(out, "  upstream: %s (outdated — run 'qakit overlay update')\n", shortSHA(res.UpstreamCommit))
+					return exitError(ExitCodeDrift, fmt.Errorf("overlay %s is outdated (pinned %s, upstream %s; exit code %d); run 'qakit overlay update' to advance the pin", res.Source, shortSHA(res.PinnedCommit), shortSHA(res.UpstreamCommit), ExitCodeDrift))
+				}
+				fmt.Fprintf(out, "  upstream: %s (up to date)\n", shortSHA(res.UpstreamCommit))
+			}
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
+	cmd.Flags().BoolVar(&check, "check", false, "Query the remote Git repository via read-only ls-remote to detect newer commits")
 	return cmd
 }
 

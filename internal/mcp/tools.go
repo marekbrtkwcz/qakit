@@ -70,6 +70,9 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			payload["preset"] = m.Preset
 			payload["modules"] = m.Modules
 		}
+		if warnings := doctor.RepoWarnings(args.Dir, m); len(warnings) > 0 {
+			payload["warnings"] = warnings
+		}
 		return toolJSON(payload), nil
 
 	case "qakit_list":

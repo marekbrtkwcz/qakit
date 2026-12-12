@@ -66,6 +66,12 @@ func defaultPresetGates(preset string) []GateCommand {
 			// the tests, not replay a cached "(ok)" result.
 			{Name: "tests", Command: []string{"go", "test", "-count=1", "./..."}},
 		}
+	case "python-pytest":
+		return []GateCommand{
+			{Name: "lint", Command: []string{"ruff", "check", "."}},
+			{Name: "typecheck", Command: []string{"mypy", "src", "tests"}},
+			{Name: "tests", Command: []string{"pytest", "-q"}},
+		}
 	default:
 		// ai-overlay ships skills and roles only; there are no code gates to run.
 		return nil

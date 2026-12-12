@@ -7,6 +7,9 @@ to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- **`python-pytest` preset (`assets/presets/python-pytest/`):** Python 3.11+ `pytest` + `ruff` + `mypy` (strict) + `httpx` API & contract testing scaffold (`qa-python-pytest` skill, `pyproject.toml`, typed `src/api_client.py`, offline `httpx.MockTransport` + `@pytest.mark.parametrize` contract tests), `ci-pipeline` GitHub Actions workflow, Claude `hooks` Stop gate, `qakit verify` gates (`ruff`, `mypy`, `pytest`), `qakit doctor` Python 3.11+ check, and `DetectStack` detection from `pyproject.toml` / `pytest.ini`.
+- **`qakit overlay status [--check]` (`internal/cli/overlay.go`, `internal/engine/overlay_status.go`):** read-only inspection of the pinned overlay commit, lockfile timestamp, and local cache state. Offline by default; `--check` queries upstream via read-only `git ls-remote` (honouring `OverlayApprover` / `--yes`) and exits with code `2` when upstream has a newer commit without modifying `.qakit.overlay.lock` or any files.
+- **`qakit doctor` `git-hooks` warning (`internal/doctor/doctor.go`):** warns (in CLI text, `--json`, and MCP `qakit_doctor`) when the `git-hooks` module is attached in `.qakit.json` inside a Git repository whose `core.hooksPath` is not set to `.githooks`.
 - **Attachable `bug-triage` module (`assets/modules/bug-triage/`):** compatible with all presets; installs the read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write`), the `qa-bug-triage` 5-step RCA/bugfix workflow skill (`qa-triage` -> red-first regression test -> minimal fix -> `qakit verify` 2x -> `qa-review`), and an unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. Attached to this repository via `qakit add bug-triage`, wired into `qa-workflow-routing`, and documented in `README.md`.
 - **Vulnerability scanning in CI (`govulncheck`):** added `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` to `.github/workflows/ci.yml` (Linux job) and `AGENTS.md`.
 

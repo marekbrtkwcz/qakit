@@ -8,7 +8,7 @@ import (
 
 func TestAvailablePresetsAndModules(t *testing.T) {
 	presets := AvailablePresets()
-	for _, want := range []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "qa-tooling", "vitest", "web-e2e"} {
+	for _, want := range []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"} {
 		if !containsString(presets, want) {
 			t.Errorf("expected preset %q in %v", want, presets)
 		}

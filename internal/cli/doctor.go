@@ -66,6 +66,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			missingRequired := countMissingRequired(results)
+			warnings := doctor.RepoWarnings(dir, m)
 
 			if opts.json {
 				payload := struct {
@@ -76,12 +77,14 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					Modules         []string             `json:"modules,omitempty"`
 					MissingRequired int                  `json:"missingRequired"`
 					Tools           []doctor.CheckResult `json:"tools"`
+					Warnings        []string             `json:"warnings,omitempty"`
 				}{
 					OS:              runtime.GOOS,
 					Arch:            runtime.GOARCH,
 					Dir:             dir,
 					MissingRequired: missingRequired,
 					Tools:           results,
+					Warnings:        warnings,
 				}
 				if m != nil {
 					payload.Preset = m.Preset
@@ -107,6 +110,9 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "%sqakit doctor (%s/%s)%s\n\n", headerPrefix("🩺", plain), runtime.GOOS, runtime.GOARCH, contextPart)
 
 			writeDoctorReport(out, results, plain)
+			for _, w := range warnings {
+				fmt.Fprintf(out, "\n%s%s\n", headerPrefix("⚠️", plain), w)
+			}
 
 			if missingRequired > 0 {
 				return fmt.Errorf("%d required tool(s) missing", missingRequired)

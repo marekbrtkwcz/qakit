@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -120,6 +121,19 @@ func DefaultTools() []ToolSpec {
 				"windows": "winget install --id OpenJS.NodeJS.LTS -e",
 				"darwin":  "brew install node",
 				"linux":   "curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash - && sudo apt-get install -y nodejs",
+			},
+		},
+		{
+			Name:           "python",
+			Binary:         "python3",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			MinVersion:     "3.11",
+			InstallHint: map[string]string{
+				"windows": "winget install --id Python.Python.3.12 -e",
+				"darwin":  "brew install python",
+				"linux":   "sudo apt-get install -y python3 python3-venv",
 			},
 		},
 		{
@@ -257,6 +271,8 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 	switch strings.ToLower(strings.TrimSpace(m.Preset)) {
 	case "go-api":
 		req["go"] = true
+	case "python-pytest":
+		req["python"] = true
 	case "api-only":
 		req["node"] = true
 		// Only api-only runs native TypeScript test files (node --test *.ts),
@@ -319,7 +335,15 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 
 	results := make([]CheckResult, 0, len(specs))
 	for _, spec := range specs {
-		resolved, err := lookup(spec.Binary)
+		probeBin := spec.Binary
+		resolved, err := lookup(probeBin)
+		if err != nil && spec.Name == "python" {
+			// Windows (and some Linux setups) expose Python as "python" instead of "python3".
+			if alt, altErr := lookup("python"); altErr == nil {
+				probeBin = "python"
+				resolved, err = alt, nil
+			}
+		}
 		hint := spec.InstallHint[goos]
 		if hint == "" {
 			hint = spec.InstallHint["linux"]
@@ -336,11 +360,11 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 		probedVersion := ""
 		versionOK := true
 		if found && spec.VersionCommand != "" {
-			if v := p.version(spec.Binary, spec.VersionCommand); v != "" {
+			if v := p.version(probeBin, spec.VersionCommand); v != "" {
 				probedVersion = v
 				if spec.MinVersion != "" && !version.AtLeast(v, spec.MinVersion) {
 					versionOK = false
-					hint = fmt.Sprintf("%s found as %s but %s+ is required; upgrade it", spec.Binary, v, spec.MinVersion)
+					hint = fmt.Sprintf("%s found as %s but %s+ is required; upgrade it", probeBin, v, spec.MinVersion)
 				}
 			}
 		}
@@ -427,4 +451,44 @@ func probeMCPWithTimeout(binPath string, timeout time.Duration) error {
 		return fmt.Errorf("MCP server/discover is not answered (no resultType/supportedVersions); the binary is too old for this doctor")
 	}
 	return nil
+}
+
+// RepoWarnings inspects repository-level configuration for common pitfalls that
+// do not prevent binary lookups from succeeding (e.g. git-hooks attached while
+// git core.hooksPath is not pointed at .githooks). It never modifies the repo.
+func RepoWarnings(dir string, m *manifest.Manifest) []string {
+	if m == nil || !hasManifestModule(m.Modules, "git-hooks") {
+		return nil
+	}
+	if strings.TrimSpace(dir) == "" {
+		dir = "."
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), defaultProbeTimeout)
+	defer cancel()
+
+	// Only warn when dir is actually inside a Git work tree.
+	inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
+	if err != nil || strings.TrimSpace(string(inTree)) != "true" {
+		return nil
+	}
+
+	rawOut, _ := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output()
+	raw := strings.TrimSpace(string(rawOut))
+	norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(raw), "./"), "/")
+	if norm == ".githooks" {
+		return nil
+	}
+	if raw == "" {
+		return []string{"git-hooks module is attached, but git core.hooksPath is not set to .githooks (hooks are inactive); run 'git config core.hooksPath .githooks'"}
+	}
+	return []string{fmt.Sprintf("git-hooks module is attached, but git core.hooksPath is %q instead of .githooks (qakit hooks are inactive); run 'git config core.hooksPath .githooks'", raw)}
+}
+
+func hasManifestModule(modules []string, name string) bool {
+	for _, mod := range modules {
+		if strings.EqualFold(strings.TrimSpace(mod), name) {
+			return true
+		}
+	}
+	return false
 }

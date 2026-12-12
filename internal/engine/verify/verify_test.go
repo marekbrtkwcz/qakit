@@ -202,7 +202,7 @@ func TestDefaultPresetGates(t *testing.T) {
 	if gates := defaultPresetGates("ai-overlay"); gates != nil {
 		t.Fatalf("ai-overlay must have no gates, got %+v", gates)
 	}
-	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "go-api", "vitest", "pact", "llm-evals", "qa-tooling"} {
+	for _, preset := range []string{"api-only", "web-e2e", "perf-k6", "go-api", "python-pytest", "vitest", "pact", "llm-evals", "qa-tooling"} {
 		if gates := defaultPresetGates(preset); len(gates) == 0 {
 			t.Fatalf("preset %s must define gates", preset)
 		}

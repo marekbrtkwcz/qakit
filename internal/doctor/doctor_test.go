@@ -2,6 +2,8 @@ package doctor_test
 
 import (
 	"errors"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
@@ -126,5 +128,76 @@ func TestRunForDirPromotesRequiredToolsWithoutExplicitNames(t *testing.T) {
 	}
 	if !byName["golangci-lint"].Tool.Optional {
 		t.Errorf("expected golangci-lint to remain optional")
+	}
+}
+
+func TestRunForDirPromotesPythonForPythonPytestPreset(t *testing.T) {
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.10.0",
+		Preset:        "python-pytest",
+		Adapters:      []string{"agy"},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+
+	lookup := func(bin string) (string, error) {
+		if bin == "python" {
+			return `C:\Python312\python.exe`, nil
+		}
+		return "", errors.New("missing")
+	}
+	results, _, err := doctor.RunForDir([]string{"python"}, dir, "windows", lookup)
+	if err != nil {
+		t.Fatalf("RunForDir failed: %v", err)
+	}
+	if len(results) != 1 || results[0].Tool.Optional || !results[0].Found {
+		t.Fatalf("expected python to be required and found via fallback lookup, got %+v", results)
+	}
+}
+
+func TestRepoWarningsGitHooksPath(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init", "-q")
+
+	m := &manifest.Manifest{
+		Preset:  "ai-overlay",
+		Modules: []string{"git-hooks"},
+	}
+
+	// Unconfigured core.hooksPath must produce a warning.
+	warnings := doctor.RepoWarnings(dir, m)
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "core.hooksPath") {
+		t.Fatalf("expected core.hooksPath warning, got %v", warnings)
+	}
+
+	// Pointing core.hooksPath at a different directory still warns.
+	runGit("config", "core.hooksPath", ".other-hooks")
+	warnings = doctor.RepoWarnings(dir, m)
+	if len(warnings) != 1 || !strings.Contains(warnings[0], ".other-hooks") {
+		t.Fatalf("expected warning mentioning .other-hooks, got %v", warnings)
+	}
+
+	// Setting core.hooksPath to .githooks (or ./.githooks/) clears the warning.
+	for _, val := range []string{".githooks", "./.githooks/"} {
+		runGit("config", "core.hooksPath", val)
+		if got := doctor.RepoWarnings(dir, m); len(got) != 0 {
+			t.Fatalf("expected no warnings for core.hooksPath=%q, got %v", val, got)
+		}
+	}
+
+	// Without git-hooks module attached, no warning is emitted even when unset.
+	runGit("config", "--unset", "core.hooksPath")
+	if got := doctor.RepoWarnings(dir, &manifest.Manifest{Preset: "ai-overlay"}); len(got) != 0 {
+		t.Fatalf("expected no warnings without git-hooks module, got %v", got)
 	}
 }

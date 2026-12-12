@@ -86,6 +86,8 @@ func presetDescription(name string) string {
 		return "Consumer-Driven Contract Testing (Pact V3 + Vitest + provider verification)"
 	case "perf-k6":
 		return "Grafana k6 + TypeScript scenario with switchable profiles (smoke/load/stress/spike/soak)"
+	case "python-pytest":
+		return "Python 3.11+ pytest + Ruff + mypy (strict) + httpx API & contract testing scaffold"
 	case "qa-tooling":
 		return "Internal QA CLI & test-harness scaffold (flag-first, --json, Zod & Vitest)"
 	case "vitest":

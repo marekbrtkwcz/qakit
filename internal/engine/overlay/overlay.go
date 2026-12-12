@@ -341,3 +341,61 @@ func ResolveDirPinned(targetDir, source, pinnedCommit string, refresh bool, time
 	}
 	return source, "", noop, nil
 }
+
+// IsCached reports whether a cached clone for (source, commit) exists locally
+// and its HEAD matches commit.
+func IsCached(source, commit string) bool {
+	if source == "" || commit == "" || !isGitOverlaySource(source) {
+		return false
+	}
+	cacheDir := CacheDir(source, commit)
+	info, err := os.Stat(cacheDir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	return gitHead(cacheDir) == commit
+}
+
+// RemoteHead queries the upstream Git repository for the current commit SHA of
+// source (or its `#ref` branch/tag) via read-only `git ls-remote`. It never
+// creates temp directories, touches the cache, or modifies the lockfile.
+func RemoteHead(source string, timeout time.Duration) (string, error) {
+	source = strings.TrimSpace(source)
+	if !isGitOverlaySource(source) {
+		return "", fmt.Errorf("overlay %q is not a Git repository source", source)
+	}
+	repo, ref := splitOverlayRef(source)
+	if err := validateOverlayRef(repo, ref); err != nil {
+		return "", err
+	}
+	if timeout <= 0 {
+		timeout = DefaultGitTimeout
+	}
+
+	target := "HEAD"
+	if ref != "" {
+		target = ref
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	// "--" ends option parsing so repo/ref can never be parsed as git flags.
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--", repo, target)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg != "" {
+			return "", fmt.Errorf("query upstream overlay %q: %w: %s", source, err, msg)
+		}
+		return "", fmt.Errorf("query upstream overlay %q: %w", source, err)
+	}
+
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 1 && lockfile.ValidCommit(fields[0]) {
+			return fields[0], nil
+		}
+	}
+	return "", fmt.Errorf("overlay %q: could not resolve upstream commit for %q", source, target)
+}

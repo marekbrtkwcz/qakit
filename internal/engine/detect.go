@@ -107,6 +107,17 @@ func DetectStack(dir string) StackDetection {
 		return det
 	}
 
+	if fileExists(filepath.Join(dir, "pyproject.toml")) {
+		det.Preset = "python-pytest"
+		det.Signals = append(det.Signals, "pyproject.toml")
+		return det
+	}
+	if fileExists(filepath.Join(dir, "pytest.ini")) {
+		det.Preset = "python-pytest"
+		det.Signals = append(det.Signals, "pytest.ini")
+		return det
+	}
+
 	pkg, ok := loadPackageJSONFile(dir, &det, "package.json")
 
 	switch {
@@ -155,7 +166,7 @@ func DetectStack(dir string) StackDetection {
 		if ok {
 			det.Notes = append(det.Notes, "package.json declares no QA test tooling; keeping the default preset")
 		} else {
-			det.Notes = append(det.Notes, "no package.json, go.mod, or Playwright config found; keeping the default preset")
+			det.Notes = append(det.Notes, "no package.json, go.mod, pyproject.toml, or Playwright config found; keeping the default preset")
 		}
 	}
 	return det

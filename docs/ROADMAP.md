@@ -254,5 +254,8 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ---
 
 ### Następne (`v0.10.0` — w toku)
+* [x] **Preset `python-pytest`:** Python 3.11+ (`pytest`, `ruff`, `mypy --strict`, `httpx`), detekcja z `pyproject.toml`/`pytest.ini`, bramki `qakit verify`, `ci-pipeline`, `hooks` i wymaganie `python` w `qakit doctor`.
+* [x] **`qakit overlay status [--check]`:** odczyt stanu pinu i cache’u (offline domyślnie), a z `--check` read-only `git ls-remote` (kod wyjścia `2`, gdy upstream ma nowszy commit, bez modyfikacji lockfile’a).
+* [x] **`qakit doctor` dla `git-hooks`:** ostrzeżenie, gdy moduł `git-hooks` jest podpięty, a lokalnie nie ustawiono `git config core.hooksPath .githooks`.
 * [x] **Moduł `+bug-triage`:** rola `qa-triage` (`disallowedTools: Edit, Write`), skill `qa-bug-triage` (5-krokowa pętla RCA → red test → minimalny fix → `qakit verify` 2× → `qa-review`) oraz szablon `docs/bug-reports/TEMPLATE.md`.
 * [x] **Refaktor `internal/engine/`:** wydzielenie niezależnych podpakietów `dirlock`, `overlay` i `verify` za cienką fasadą w `internal/engine`.
