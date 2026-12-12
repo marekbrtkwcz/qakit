@@ -38,7 +38,7 @@ func (s *Server) listTools() []Tool {
 	return []Tool{
 		{
 			Name:        "qakit_doctor",
-			Description: "Check local runtimes and AI CLI binaries (auto-detects preset requirements from .qakit.json when dir is provided). With fix=true, also repairs common repo config issues (git hooks path, AGENTS.md references in CLAUDE.md/GEMINI.md).",
+			Description: "Check local runtimes and AI CLI binaries (auto-detects preset requirements from .qakit.json when dir is provided). Read-only; never modifies the system or repository.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
@@ -53,9 +53,20 @@ func (s *Server) listTools() []Tool {
 						"items":       map[string]any{"type": "string", "enum": tools},
 						"description": fmt.Sprintf("Optional list of tool names to check (%s).", strings.Join(tools, ", ")),
 					},
-					"fix": map[string]any{
-						"type":        "boolean",
-						"description": "When true, automatically repair common repository configuration issues (git core.hooksPath, AGENTS.md references in CLAUDE.md/GEMINI.md). Default false.",
+				},
+			},
+		},
+		{
+			Name:        "qakit_doctor_fix",
+			Description: "Repair common repository configuration issues: set git core.hooksPath=.githooks when the git-hooks module is attached, and add missing @AGENTS.md references to CLAUDE.md/GEMINI.md. Modifies repository-local files and git config.",
+			Annotations: mutatingAnnotations(true),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir": map[string]any{
+						"type":        "string",
+						"description": "Repository directory to repair (defaults to '.').",
 					},
 				},
 			},

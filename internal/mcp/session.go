@@ -82,7 +82,7 @@ func (sess *session) serve(in io.Reader, out io.Writer) error {
 			ID:      json.RawMessage("null"),
 			Error: &RPCError{
 				Code:    ErrCodeParseError,
-				Message: fmt.Sprintf("JSON-RPC message exceeds the %d-byte line limit; reduce the request size", maxLineSize),
+				Message: fmt.Sprintf("JSON-RPC message exceeds the %d-byte line limit; the session cannot continue", maxLineSize),
 			},
 		})
 	}

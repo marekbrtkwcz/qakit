@@ -70,12 +70,14 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			missingRequired := countMissingRequired(results)
-			warnings := doctor.RepoWarnings(dir, m)
 
 			var fixes []doctor.FixResult
 			if fix {
 				fixes = doctor.FixRepoIssues(dir, m)
 			}
+			// Compute warnings AFTER fixing so a repaired issue is not shown
+			// as both a warning and a fix.
+			warnings := doctor.RepoWarnings(dir, m)
 
 			if opts.json {
 				payload := struct {

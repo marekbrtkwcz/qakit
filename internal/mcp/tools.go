@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // denyRemoteFetch is the MCP-wide overlay approver: an MCP tool call must
@@ -47,7 +49,6 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		var args struct {
 			Dir   string   `json:"dir"`
 			Tools []string `json:"tools"`
-			Fix   bool     `json:"fix"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -75,11 +76,18 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if warnings := doctor.RepoWarnings(args.Dir, m); len(warnings) > 0 {
 			payload["warnings"] = warnings
 		}
-		if args.Fix {
-			fixes := doctor.FixRepoIssues(args.Dir, m)
-			payload["fixes"] = fixes
-		}
 		return toolJSON(payload), nil
+
+	case "qakit_doctor_fix":
+		var args struct {
+			Dir string `json:"dir"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		m, _ := loadManifestForDir(args.Dir)
+		fixes := doctor.FixRepoIssues(args.Dir, m)
+		return toolJSON(map[string]any{"dir": args.Dir, "fixes": fixes}), nil
 
 	case "qakit_list":
 		var args struct {
@@ -322,6 +330,21 @@ func unmarshalOptionalArgs(raw json.RawMessage, dst any) *RPCError {
 		return &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("invalid tool arguments: %v (check the tool's input schema for exact field names)", err)}
 	}
 	return nil
+}
+
+// loadManifestForDir loads .qakit.json from dir, returning nil when absent.
+func loadManifestForDir(dir string) (*manifest.Manifest, error) {
+	if dir == "" {
+		dir = "."
+	}
+	m, err := manifest.Load(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
 }
 
 func toolJSON(v any) CallToolResult {

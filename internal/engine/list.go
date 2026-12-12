@@ -46,9 +46,9 @@ type VerbosePresetInfo struct {
 // VerboseModuleInfo extends ModuleCatalogEntry with the files a module adds.
 type VerboseModuleInfo struct {
 	ModuleCatalogEntry
-	Files         []string `json:"files,omitempty"`
-	ManagedFiles  []string `json:"managed_files,omitempty"`
-	UnmanagedFiles []string `json:"unmanaged_files,omitempty"`
+	Files          []string `json:"files,omitempty"`
+	ManagedFiles   []string `json:"managedFiles,omitempty"`
+	UnmanagedFiles []string `json:"unmanagedFiles,omitempty"`
 }
 
 // ListVerboseResult is the verbose catalog returned by ListVerbose.
@@ -150,24 +150,40 @@ func presetSkills(preset string) []string {
 	return out
 }
 
-// presetRequires returns the runtime requirements declared by a preset.
+// presetRequires returns the runtime tool names a preset needs, matching the
+// same mapping doctor.requiredToolsForManifest uses (single source of truth
+// would create an import cycle: doctor imports manifest, engine imports doctor).
 func presetRequires(preset string) []string {
 	switch preset {
-	case "web-e2e", "api-only", "vitest", "pact", "llm-evals", "qa-tooling", "perf-k6":
-		return []string{"node", "npm"}
+	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling", "api-only":
+		return []string{"git", "node"}
+	case "perf-k6":
+		return []string{"git", "k6", "node"}
 	case "go-api":
-		return []string{"go"}
+		return []string{"git", "go"}
 	case "python-pytest":
-		return []string{"python", "pip"}
+		return []string{"git", "python"}
 	default:
-		return nil
+		return []string{"git"}
 	}
 }
 
 // moduleFiles returns (managed, unmanaged) file lists for an attachable module.
+// Managed files live under managed/; everything else (files/, skills/, agents/,
+// presets/) is repository-owned/unmanaged.
 func moduleFiles(module string) (managed, unmanaged []string) {
 	managed = embeddedFileList("modules/" + module + "/managed")
-	unmanaged = embeddedFileList("modules/" + module + "/files")
+	root := "modules/" + module
+	all := embeddedFileList(root)
+	managedSet := make(map[string]bool, len(managed))
+	for _, f := range managed {
+		managedSet["managed/"+f] = true
+	}
+	for _, f := range all {
+		if !managedSet[f] {
+			unmanaged = append(unmanaged, f)
+		}
+	}
 	return managed, unmanaged
 }
 

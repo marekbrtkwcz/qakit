@@ -179,9 +179,9 @@ func PruneCache(source, keepCommit string) {
 		if commit == keepCommit {
 			continue
 		}
-		// Rename the stale cache dir aside before removing it, so a concurrent
-		// reader that already resolved this path keeps its open file handles
-		// valid (POSIX rename is atomic; the old path simply disappears).
+		// Best-effort removal: rename aside first so a concurrent reader that
+		// already resolved this path does not see it vanish mid-operation,
+		// then remove the tombstone.
 		tombstone := filepath.Join(base, ".pruned-"+e.Name())
 		_ = os.RemoveAll(tombstone)
 		if err := os.Rename(dir, tombstone); err == nil {

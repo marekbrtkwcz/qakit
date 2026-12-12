@@ -255,6 +255,12 @@ func Run(opts Options) (Result, error) {
 		if b != nil {
 			res.Baseline = path
 			applyBaseline(&res, b)
+			// With --since the scan only covers changed lines, so baseline
+			// entries outside the diff are not "stale" (the debt may still
+			// exist on unchanged lines). Suppress the misleading counter.
+			if opts.Since != "" {
+				res.StaleBaseline = 0
+			}
 		}
 	}
 
@@ -312,18 +318,17 @@ func rulesForFile(relSlash string) []rulePattern {
 }
 
 func isBinary(data []byte) bool {
-	// UTF-16/UTF-32 BOMs mark text encodings, not binary content: a file
-	// starting with a BOM is text even though it contains NUL bytes.
+	// UTF-16 BOMs mark text encodings, not binary content: a file starting
+	// with FF FE or FE FF is UTF-16 text even though it contains NUL bytes.
+	// (UTF-32 LE starts with FF FE 00 00, which the UTF-16 LE check already
+	// covers; UTF-32 BE starts with 00 00 FE FF and is caught here too.)
 	if len(data) >= 2 {
-		if data[0] == 0xFF && data[1] == 0xFE { // UTF-16 LE
+		if data[0] == 0xFF && data[1] == 0xFE { // UTF-16 LE / UTF-32 LE
 			return false
 		}
 		if data[0] == 0xFE && data[1] == 0xFF { // UTF-16 BE
 			return false
 		}
-	}
-	if len(data) >= 4 && data[0] == 0xFF && data[1] == 0xFE && data[2] == 0x00 && data[3] == 0x00 { // UTF-32 LE
-		return false
 	}
 	if len(data) >= 4 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0xFE && data[3] == 0xFF { // UTF-32 BE
 		return false
@@ -482,19 +487,114 @@ func truncateSnippet(s string, maxLen int) string {
 	return s[:maxLen-3] + "..."
 }
 
-// changedLinesSince runs `git diff --unified=0 <since>...HEAD` in dir and
-// returns a map of file -> set of added/modified line numbers (1-based).
-// Files that were deleted or are untracked are absent from the map.
+// changedLinesSince runs git diff in dir and returns a map of file -> set of
+// added/modified line numbers (1-based), with paths relative to dir (so they
+// match the audit's relSlash paths even when --dir is a subdirectory of the
+// git work tree).
+//
+// It covers committed changes (since...HEAD), staged changes (since vs index),
+// and unstaged changes (since vs working tree), plus untracked files (all
+// lines count as changed). The since ref is validated: it must not start with
+// '-' (a tampered value like --output=/path would otherwise be parsed as a git
+// option and write an arbitrary file), and "--end-of-options" ends option
+// parsing so the ref can never be interpreted as a flag.
 func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
+	since = strings.TrimSpace(since)
+	if since == "" {
+		return nil, fmt.Errorf("empty --since ref")
+	}
+	if strings.HasPrefix(since, "-") {
+		return nil, fmt.Errorf("refusing unsafe --since value %q: ref must not start with '-'", since)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--unified=0", since+"...HEAD")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	out, err := cmd.Output()
+
+	// Resolve the git work-tree root so diff paths (relative to the root) can
+	// be remapped to paths relative to dir.
+	rootOut, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
-		return nil, fmt.Errorf("git diff %s...HEAD: %w", since, err)
+		return nil, fmt.Errorf("git rev-parse --show-toplevel: %w (is %s inside a git work tree?)", err, dir)
 	}
-	return parseDiffLines(string(out)), nil
+	gitRoot := strings.TrimSpace(string(rootOut))
+	prefix := ""
+	if absDir, err := filepath.Abs(dir); err == nil {
+		if absRoot, err := filepath.Abs(gitRoot); err == nil {
+			if rel, err := filepath.Rel(absRoot, absDir); err == nil && rel != "." {
+				prefix = filepath.ToSlash(rel) + "/"
+			}
+		}
+	}
+
+	gitEnv := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	res := map[string]map[int]bool{}
+
+	merge := func(diff string) {
+		for path, lines := range parseDiffLines(diff) {
+			// With --relative, git diff paths are already relative to dir.
+			if res[path] == nil {
+				res[path] = map[int]bool{}
+			}
+			for ln := range lines {
+				res[path][ln] = true
+			}
+		}
+	}
+
+	// Committed changes: since...HEAD (--relative makes paths dir-relative)
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--end-of-options", since+"...HEAD")
+	cmd.Env = gitEnv
+	if out, err := cmd.Output(); err == nil {
+		merge(string(out))
+	}
+
+	// Staged changes: since vs index
+	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--cached", "--end-of-options", since)
+	cmd.Env = gitEnv
+	if out, err := cmd.Output(); err == nil {
+		merge(string(out))
+	}
+
+	// Unstaged changes: since vs working tree
+	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "diff", "--unified=0", "--relative", "--end-of-options", since)
+	cmd.Env = gitEnv
+	if out, err := cmd.Output(); err == nil {
+		merge(string(out))
+	}
+
+	// Untracked files: every line counts as changed. --full-name + manual
+	// prefix strip, or run from root. We run ls-files from dir but with
+	// --full-name so paths are root-relative, then strip the dir prefix.
+	cmd = exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--full-name", "-z")
+	cmd.Env = gitEnv
+	if out, err := cmd.Output(); err == nil {
+		for _, path := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
+			if path == "" {
+				continue
+			}
+			rel := path
+			if prefix != "" {
+				if !strings.HasPrefix(path, prefix) {
+					continue // outside --dir
+				}
+				rel = strings.TrimPrefix(path, prefix)
+			}
+			full := filepath.Join(dir, filepath.FromSlash(rel))
+			data, err := os.ReadFile(full)
+			if err != nil {
+				continue
+			}
+			if res[rel] == nil {
+				res[rel] = map[int]bool{}
+			}
+			lineCount := bytes.Count(data, []byte("\n")) + 1
+			for i := 1; i <= lineCount; i++ {
+				res[rel][i] = true
+			}
+		}
+	}
+
+	return res, nil
 }
 
 // parseDiffLines parses unified diff output with --unified=0 and extracts

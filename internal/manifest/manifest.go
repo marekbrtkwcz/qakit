@@ -97,13 +97,6 @@ func Load(dir string) (Manifest, error) {
 	if m.Files == nil {
 		m.Files = map[string]FileEntry{}
 	}
-	if m.Verify != nil {
-		for _, g := range m.Verify.Gates {
-			if err := g.Validate(); err != nil {
-				return Manifest{}, fmt.Errorf("invalid verify gate in %s: %w", FileName, err)
-			}
-		}
-	}
 	return m, nil
 }
 

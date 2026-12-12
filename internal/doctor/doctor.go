@@ -545,7 +545,13 @@ func FixRepoIssues(dir string, m *manifest.Manifest) []FixResult {
 	if path := filepath.Join(dir, "CLAUDE.md"); fileExists(path) {
 		if data, err := os.ReadFile(path); err == nil && !bytes.Contains(data, []byte("AGENTS.md")) {
 			fixed := append(data, []byte("\n@AGENTS.md\n")...)
-			if err := os.WriteFile(path, fixed, 0o644); err == nil {
+			if err := os.WriteFile(path, fixed, 0o644); err != nil {
+				fixes = append(fixes, FixResult{
+					Action:  "claude-md",
+					Detail:  fmt.Sprintf("failed to update CLAUDE.md: %v", err),
+					Applied: false,
+				})
+			} else {
 				fixes = append(fixes, FixResult{
 					Action:  "claude-md",
 					Detail:  "added '@AGENTS.md' reference to CLAUDE.md",
@@ -559,7 +565,13 @@ func FixRepoIssues(dir string, m *manifest.Manifest) []FixResult {
 	if path := filepath.Join(dir, "GEMINI.md"); fileExists(path) {
 		if data, err := os.ReadFile(path); err == nil && !bytes.Contains(data, []byte("AGENTS.md")) {
 			fixed := append(data, []byte("\n@./AGENTS.md\n")...)
-			if err := os.WriteFile(path, fixed, 0o644); err == nil {
+			if err := os.WriteFile(path, fixed, 0o644); err != nil {
+				fixes = append(fixes, FixResult{
+					Action:  "gemini-md",
+					Detail:  fmt.Sprintf("failed to update GEMINI.md: %v", err),
+					Applied: false,
+				})
+			} else {
 				fixes = append(fixes, FixResult{
 					Action:  "gemini-md",
 					Detail:  "added '@./AGENTS.md' reference to GEMINI.md",

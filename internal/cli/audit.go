@@ -131,6 +131,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
+	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline")
 	return cmd
 }
 

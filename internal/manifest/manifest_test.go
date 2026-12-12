@@ -184,3 +184,28 @@ func TestWriteFileAtomicAppliesPerm(t *testing.T) {
 		t.Fatalf("expected mode 0600, got %o", perm)
 	}
 }
+
+// TestLoadDoesNotValidateGates verifies that a manifest with a malformed
+// verify gate still loads (validation happens in verify.Run, not Load, so
+// status/sync/doctor keep working on a manifest with a bad gate).
+func TestLoadDoesNotValidateGates(t *testing.T) {
+	dir := t.TempDir()
+	raw := `{
+  "schemaVersion": 1,
+  "qakitVersion": "dev",
+  "preset": "ai-overlay",
+  "adapters": ["vibe"],
+  "verify": {"gates": [{"name": "", "command": []}]},
+  "files": {}
+}`
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load should not reject a malformed gate: %v", err)
+	}
+	if m.Preset != "ai-overlay" {
+		t.Fatalf("Preset = %q, want ai-overlay", m.Preset)
+	}
+}

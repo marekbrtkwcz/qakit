@@ -242,6 +242,17 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	// Validate custom gates only when verify actually runs them: a malformed
+	// gate must not break unrelated commands (status, sync, doctor) that load
+	// the same manifest.
+	for _, g := range gates {
+		for _, e := range g.Env {
+			key, _, found := strings.Cut(e, "=")
+			if !found || strings.TrimSpace(key) == "" {
+				return Result{}, fmt.Errorf("verify gate %q has invalid env entry %q (expected KEY=VALUE)", g.Name, e)
+			}
+		}
+	}
 	res := Result{
 		Dir:      opts.Dir,
 		Preset:   prev.Preset,
@@ -570,11 +581,6 @@ func (s *lineStreamer) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	s.pending = append(s.pending, p...)
-	// Bound the pending buffer: drop the oldest bytes when a gate emits a
-	// huge run without a newline so memory stays capped in long-lived MCP.
-	if len(s.pending) > pendingLimit {
-		s.pending = append([]byte(nil), s.pending[len(s.pending)-pendingLimit:]...)
-	}
 	for {
 		idx := bytes.IndexByte(s.pending, '\n')
 		if idx < 0 {
@@ -583,6 +589,11 @@ func (s *lineStreamer) Write(p []byte) (int, error) {
 		line := strings.TrimRight(string(s.pending[:idx]), "\r")
 		s.pending = s.pending[idx+1:]
 		s.hooks.OnOutput(s.gate, s.round, line)
+	}
+	// Bound the pending buffer AFTER line splitting: a single Write larger
+	// than the limit with multiple complete lines must not drop them.
+	if len(s.pending) > pendingLimit {
+		s.pending = append([]byte(nil), s.pending[len(s.pending)-pendingLimit:]...)
 	}
 	return len(p), nil
 }

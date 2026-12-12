@@ -81,10 +81,11 @@ func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVe
 		}
 		if len(p.Files) > 0 {
 			w("    files (%d):\n", len(p.Files))
-			for _, f := range p.Files {
-				if len(p.Files) > 20 && !strings.Contains(f, "SKILL.md") && !strings.Contains(f, "MODULE.md") {
-					continue // keep output compact for large presets
-				}
+			display := p.Files
+			if len(display) > 20 {
+				display = display[:20]
+			}
+			for _, f := range display {
 				w("      %s\n", f)
 			}
 			if len(p.Files) > 20 {

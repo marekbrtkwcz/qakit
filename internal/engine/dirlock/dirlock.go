@@ -16,22 +16,39 @@ import (
 var dirLocks sync.Map // map[string]*sync.Mutex
 
 // Lock takes the in-process mutex for dir and returns the unlock function.
+//
+// After acquiring the mutex it re-checks that the entry is still the one stored
+// under key: PruneIdle may have evicted it between LoadOrStore and Lock (the
+// pruner saw TryLock succeed because nobody held the mutex yet). If the entry
+// was evicted, the lock is released and the lookup retried, so two goroutines
+// can never hold different mutexes for the same directory.
 func Lock(dir string) func() {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		abs = filepath.Clean(dir)
 	}
 	key := filepath.Clean(abs)
-	l, _ := dirLocks.LoadOrStore(key, &sync.Mutex{})
-	mu := l.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
+
+	for {
+		l, _ := dirLocks.LoadOrStore(key, &sync.Mutex{})
+		mu := l.(*sync.Mutex)
+		mu.Lock()
+		// Re-check under the lock: PruneIdle may have deleted this entry
+		// after we loaded it but before we locked it. If so, release and retry.
+		if current, ok := dirLocks.Load(key); ok && current == mu {
+			return mu.Unlock
+		}
+		mu.Unlock()
+		// Entry was pruned mid-flight; retry with a fresh LoadOrStore.
+	}
 }
 
 // PruneIdle removes lock entries that are not currently held. It is safe to
 // call concurrently with Lock: a mutex that is locked (or about to be locked
-// by a goroutine that already loaded it) is skipped via TryLock. Call it
-// periodically from long-lived processes (e.g. the MCP server) to bound memory.
+// by a goroutine that already loaded it) is skipped via TryLock. The Lock
+// re-check after mu.Lock() closes the remaining race where a goroutine loaded
+// the entry, the pruner evicted it (TryLock succeeded because nobody held the
+// mutex yet), and the goroutine then locked the orphaned mutex.
 func PruneIdle() {
 	dirLocks.Range(func(k, v any) bool {
 		mu := v.(*sync.Mutex)

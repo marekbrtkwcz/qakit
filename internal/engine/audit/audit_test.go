@@ -2,7 +2,9 @@ package audit
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -181,5 +183,102 @@ func TestRunErrorsOnMissingOrNonDirPath(t *testing.T) {
 	}
 	if _, err := Run(Options{Dir: filePath}); err == nil {
 		t.Fatalf("expected error when target is a file")
+	}
+}
+
+// TestSinceRejectsOptionInjection verifies that a --since value starting with
+// '-' is rejected (it would otherwise be parsed as a git option like
+// --output=/path and write an arbitrary file).
+func TestSinceRejectsOptionInjection(t *testing.T) {
+	dir := t.TempDir()
+	// Must be a git repo for changedLinesSince to run, but the validation
+	// happens before any git call.
+	initGitRepo(t, dir)
+
+	for _, bad := range []string{"--output=/tmp/evil", "-o", "--upload-pack=x"} {
+		_, err := Run(Options{Dir: dir, Since: bad})
+		if err == nil {
+			t.Fatalf("Since=%q: expected error, got nil", bad)
+		}
+		if !strings.Contains(err.Error(), "must not start with '-'") {
+			t.Fatalf("Since=%q: unexpected error: %v", bad, err)
+		}
+	}
+}
+
+// TestSinceCoversUnstagedChanges verifies that --since catches skips in
+// unstaged working-tree changes (not just committed ones).
+func TestSinceCoversUnstagedChanges(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	// Commit a clean file first.
+	clean := filepath.Join(dir, "clean_test.go")
+	if err := os.WriteFile(clean, []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-m", "init")
+
+	// Now add an unstaged skip.
+	skipFile := filepath.Join(dir, "skip_test.go")
+	if err := os.WriteFile(skipFile, []byte("package x\nimport \"testing\"\nfunc TestX(t *testing.T) { t.Skip(\"why\") }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Run(Options{Dir: dir, Since: "HEAD"})
+	if err != nil {
+		t.Fatalf("Run with Since=HEAD: %v", err)
+	}
+	if len(res.Findings) == 0 {
+		t.Fatalf("expected finding for unstaged t.Skip, got 0 findings (scanned=%d)", res.ScannedFiles)
+	}
+}
+
+// TestSinceSubdirectory verifies that --since works when --dir is a
+// subdirectory of the git work tree (diff paths are root-relative).
+func TestSinceSubdirectory(t *testing.T) {
+	root := t.TempDir()
+	initGitRepo(t, root)
+
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Commit clean state.
+	if err := os.WriteFile(filepath.Join(sub, "clean_test.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, root, "add", ".")
+	gitRun(t, root, "commit", "-m", "init")
+
+	// Add unstaged skip in sub/.
+	if err := os.WriteFile(filepath.Join(sub, "skip_test.go"), []byte("package x\nimport \"testing\"\nfunc TestY(t *testing.T) { t.Skip(\"nope\") }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Run(Options{Dir: sub, Since: "HEAD"})
+	if err != nil {
+		t.Fatalf("Run with Dir=sub, Since=HEAD: %v", err)
+	}
+	if len(res.Findings) == 0 {
+		t.Fatalf("expected finding in subdirectory, got 0")
+	}
+}
+
+func initGitRepo(t *testing.T, dir string) {
+	t.Helper()
+	gitRun(t, dir, "init")
+	gitRun(t, dir, "config", "user.email", "test@test")
+	gitRun(t, dir, "config", "user.name", "test")
+}
+
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", dir}, args...)
+	out, err := exec.Command("git", full...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 }

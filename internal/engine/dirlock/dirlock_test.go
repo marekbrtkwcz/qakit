@@ -71,3 +71,43 @@ func TestLockAllowsDifferentDirectoriesInParallel(t *testing.T) {
 		t.Fatalf("Lock on a different directory blocked while dirA was held")
 	}
 }
+
+// TestLockPruneIdleRace verifies that PruneIdle cannot cause two goroutines
+// to hold different mutexes for the same directory: Lock re-checks the map
+// after acquiring the mutex and retries if the entry was evicted.
+func TestLockPruneIdleRace(t *testing.T) {
+	dir := t.TempDir()
+
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	var wg sync.WaitGroup
+
+	// Hammer Lock + PruneIdle concurrently: the pruner evicts idle entries
+	// while new goroutines keep loading and locking.
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			unlock := Lock(dir)
+			cur := active.Add(1)
+			for {
+				prev := maxActive.Load()
+				if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(time.Millisecond)
+			active.Add(-1)
+			unlock()
+		}()
+		// Prune between lock acquisitions.
+		if i%5 == 0 {
+			PruneIdle()
+		}
+	}
+	wg.Wait()
+
+	if got := maxActive.Load(); got > 1 {
+		t.Fatalf("PruneIdle race: %d goroutines held the lock simultaneously for the same dir", got)
+	}
+}
