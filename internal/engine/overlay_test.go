@@ -329,6 +329,7 @@ func TestInitRejectsSymlinkedOverlayEntry(t *testing.T) {
 		t.Fatalf("seed benign overlay file: %v", err)
 	}
 	if err := os.Symlink(secretPath, filepath.Join(overlay, "files", "leak.txt")); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="Windows without symlink privilege; covered on Linux and macOS CI"
 		t.Skipf("symlinks unavailable here: %v", err)
 	}
 

@@ -168,6 +168,7 @@ func TestWriteFileAtomicErrorPaths(t *testing.T) {
 
 func TestWriteFileAtomicAppliesPerm(t *testing.T) {
 	if runtime.GOOS == "windows" {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="Unix permission bits do not exist on Windows"
 		t.Skip("Unix permission bits are not meaningful on Windows")
 	}
 	dir := t.TempDir()

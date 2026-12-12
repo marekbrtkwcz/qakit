@@ -73,6 +73,12 @@ jobs:
         # shape (the ci-pipeline pin check below relies on it).
         run: go build -trimpath -ldflags "-X github.com/marekbrtkwcz/qakit/internal/cli.Version=99.0.0" -o ./qakit ./cmd/qakit
 
+      - name: Dogfood qakit audit on this repository
+        # assets/modules holds templates installed into other repositories
+        # (their intentional skips are that repository's business), and
+        # audit_test.go holds the scanner's own detection fixtures.
+        run: ./qakit audit --plain --exclude assets/modules --exclude internal/engine/audit/audit_test.go
+
       - name: Verify ai-overlay + bug-triage + mcp-config + ci-pipeline + hooks
         run: |
           TMPDIR="$(mktemp -d)"
@@ -607,6 +613,28 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./...
+
+  actionlint:
+    name: actionlint (repo + ci-pipeline templates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Lint GitHub Actions workflows
+        # Checks syntax, ${{ }} expressions, permissions, and action references
+        # in this repository's workflows and in every workflow the ci-pipeline
+        # module installs. shellcheck/pyflakes integration is disabled so the
+        # result does not depend on which linters the runner image ships.
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          actionlint -shellcheck= -pyflakes= \
+            .github/workflows/*.yml \
+            assets/modules/ci-pipeline/presets/*/managed/.github/workflows/*.yml
 
   e2e-runtime:
     name: Playwright runtime (web-e2e scaffold)

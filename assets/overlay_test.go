@@ -183,6 +183,7 @@ func symlinkOrSkip(t *testing.T, target, link string) {
 		t.Fatalf("mkdir for symlink %s: %v", link, err)
 	}
 	if err := os.Symlink(target, link); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="Windows without symlink privilege; covered on Linux and macOS CI"
 		t.Skipf("symlinks unavailable here: %v", err)
 	}
 }

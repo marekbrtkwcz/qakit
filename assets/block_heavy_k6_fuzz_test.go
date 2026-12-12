@@ -67,9 +67,11 @@ func runK6Hook(t *testing.T, payload string) (int, string) {
 	t.Helper()
 	bash, err := exec.LookPath("bash")
 	if err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook is a bash script; runners without bash (Windows) cannot execute it"
 		t.Skip("bash not available")
 	}
 	if _, err := exec.LookPath("perl"); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook parses JSON with perl; runners without perl cannot execute it"
 		t.Skip("perl not available")
 	}
 	hook, err := filepath.Abs(k6HookRelPath)
@@ -263,9 +265,11 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 // the obvious heavy encodings and never block benign k6 mentions.
 func TestBlockHeavyK6HookReportedCases(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook is a bash script; runners without bash (Windows) cannot execute it"
 		t.Skip("bash not available")
 	}
 	if _, err := exec.LookPath("perl"); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook parses JSON with perl; runners without perl cannot execute it"
 		t.Skip("perl not available")
 	}
 	blocked := []string{
@@ -349,10 +353,12 @@ func FuzzBlockHeavyK6RawJSON(f *testing.F) {
 func TestBlockHeavyK6CopilotProtocol(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
 		// qakit-waiver: owner=@qakit-maintainers expires=2027-12-31 reason="bash required to run shell hook tests"
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook is a bash script; runners without bash (Windows) cannot execute it"
 		t.Skip("bash not available")
 	}
 	if _, err := exec.LookPath("perl"); err != nil {
 		// qakit-waiver: owner=@qakit-maintainers expires=2027-12-31 reason="perl required to run shell hook tests"
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook parses JSON with perl; runners without perl cannot execute it"
 		t.Skip("perl not available")
 	}
 	script, err := FS.ReadFile(k6HookRelPath)
