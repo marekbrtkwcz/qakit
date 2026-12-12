@@ -21,6 +21,9 @@ func countMissingRequired(results []doctor.CheckResult) int {
 	return missingRequired
 }
 
+// doctorHintIndent aligns install/upgrade hints under the tool-name column.
+var doctorHintIndent = strings.Repeat(" ", 2+doctorColumnWidth+1)
+
 // writeDoctorReport renders the per-tool lines. A tool that is installed but
 // too old must not show [OK]: the badge reflects Satisfied (found AND version
 // ok), and an upgrade hint is printed instead.
@@ -32,14 +35,14 @@ func writeDoctorReport(out io.Writer, results []doctor.CheckResult, plain bool) 
 			if r.Version != "" {
 				versionPart = fmt.Sprintf(" (%s)", r.Version)
 			}
-			fmt.Fprintf(out, "  %s %-13s (%s) -> %s%s\n", badge, r.Tool.Name, r.Tool.Category, r.ResolvedPath, versionPart)
+			fmt.Fprintf(out, "  %s %-13s (%s) -> %s%s\n", padRight(badge, doctorColumnWidth), r.Tool.Name, r.Tool.Category, r.ResolvedPath, versionPart)
 			if !r.VersionOK {
-				fmt.Fprintf(out, "             upgrade: %s\n", r.InstallHint)
+				fmt.Fprintf(out, "%supgrade: %s\n", doctorHintIndent, r.InstallHint)
 			}
 			continue
 		}
-		fmt.Fprintf(out, "  %s %-13s (%s)\n", badge, r.Tool.Name, r.Tool.Category)
-		fmt.Fprintf(out, "             install: %s\n", r.InstallHint)
+		fmt.Fprintf(out, "  %s %-13s (%s)\n", padRight(badge, doctorColumnWidth), r.Tool.Name, r.Tool.Category)
+		fmt.Fprintf(out, "%sinstall: %s\n", doctorHintIndent, r.InstallHint)
 	}
 }
 

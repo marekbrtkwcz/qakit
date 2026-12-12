@@ -6,6 +6,9 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **Emoji badge alignment in CLI tables (`internal/cli/format.go`):** table columns (`status`, `init`/`add`/`sync`/`remove`, `doctor`, `audit`, `verify`) are now padded by terminal display width (`uniseg.StringWidth`) instead of rune count, and badges that relied on a U+FE0F variation selector (rendered one or two columns depending on the terminal) were replaced with single-code-point wide emoji: `🟡 modified` / `🟡 conflict-skip` / `🟡 OPTIONAL`, `🔁 overwrite`, `⏩ skip-exists`, `🔒 skip-unmanaged`, `🚮 remove`, `🚫 invalid-waiver`, and the `--fail-fast` header `🛑`. `--plain`, `--json`, and `NO_COLOR` output is unchanged.
+
 ## [1.1.0] — 2026-12-12
 
 ### Added

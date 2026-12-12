@@ -51,7 +51,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 
 			for _, f := range res.Findings {
 				badge := auditStatusBadge(f.Status, plain)
-				fmt.Fprintf(out, "  %-18s %-22s %s:%d\n", badge, string(f.Rule), f.Path, f.Line)
+				fmt.Fprintf(out, "  %s %-22s %s:%d\n", padRight(badge, auditColumnWidth), string(f.Rule), f.Path, f.Line)
 				fmt.Fprintf(out, "      %s\n", f.Snippet)
 				if f.Waiver != nil && f.Waiver.Error != "" {
 					fmt.Fprintf(out, "      waiver: %s\n", f.Waiver.Error)
@@ -89,7 +89,7 @@ func auditStatusBadge(status engine.AuditStatus, plain bool) string {
 	case engine.AuditStatusExpiredWaiver:
 		return "⏰ expired-waiver"
 	case engine.AuditStatusInvalidWaiver:
-		return "⚠️ invalid-waiver"
+		return "🚫 invalid-waiver"
 	default:
 		return "❌ unwaived"
 	}

@@ -48,15 +48,15 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				progress := cmd.ErrOrStderr()
 				hooks = engine.VerifyHooks{
 					OnStart: func(gate engine.GateCommand, round int) {
-						fmt.Fprintf(progress, "  %-8s round=%d %-12s %s\n",
-							progressBadge(gateBadgeRunning, plain), round, gate.Name, strings.Join(gate.Command, " "))
+						fmt.Fprintf(progress, "  %s round=%d %-12s %s\n",
+							padRight(progressBadge(gateBadgeRunning, plain), gateColumnWidth), round, gate.Name, strings.Join(gate.Command, " "))
 					},
 					OnOutput: func(gate string, round int, line string) {
 						fmt.Fprintf(progress, "  %s %s\n", progressGutter(plain), line)
 					},
 					OnFinish: func(run engine.GateRun) {
-						fmt.Fprintf(progress, "  %-8s round=%d %-12s %-8s (%dms)\n",
-							progressBadge(gateBadgeOf(run), plain), run.Round, run.Gate,
+						fmt.Fprintf(progress, "  %s round=%d %-12s %-8s (%dms)\n",
+							padRight(progressBadge(gateBadgeOf(run), plain), gateColumnWidth), run.Round, run.Gate,
 							strings.Join(run.Command, " "), run.DurationMs)
 					},
 				}
@@ -157,7 +157,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 						badge = "❌ FAIL"
 					}
 				}
-				fmt.Fprintf(out, "  %-8s round=%d %-12s %-8s (%dms)\n", badge, g.Round, g.Gate, strings.Join(g.Command, " "), g.DurationMs)
+				fmt.Fprintf(out, "  %s round=%d %-12s %-8s (%dms)\n", padRight(badge, gateColumnWidth), g.Round, g.Gate, strings.Join(g.Command, " "), g.DurationMs)
 			}
 
 			if res.Passed {
@@ -169,7 +169,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				// Fail-fast: later gates and rounds never ran, so say so instead
 				// of implying the remaining gates passed.
 				fmt.Fprintf(out, "\n%sStopped after the first failure (--fail-fast): later gates and rounds did not run.\n",
-					headerPrefix("⏹", plain))
+					headerPrefix("🛑", plain))
 			}
 			for _, g := range res.Gates {
 				if g.ExitCode != 0 {

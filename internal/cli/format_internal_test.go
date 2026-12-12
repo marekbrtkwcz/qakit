@@ -14,12 +14,12 @@ func TestDoctorBadge(t *testing.T) {
 		found, optional, plain bool
 		want                   string
 	}{
-		{found: true, plain: true, want: "[OK]      "},
-		{found: true, plain: false, want: "✅ OK      "},
+		{found: true, plain: true, want: "[OK]"},
+		{found: true, plain: false, want: "✅ OK"},
 		{optional: true, plain: true, want: "[OPTIONAL]"},
-		{optional: true, plain: false, want: "⚠️  OPTIONAL"},
-		{plain: true, want: "[MISSING] "},
-		{plain: false, want: "❌ MISSING "},
+		{optional: true, plain: false, want: "🟡 OPTIONAL"},
+		{plain: true, want: "[MISSING]"},
+		{plain: false, want: "❌ MISSING"},
 	}
 	for _, tc := range cases {
 		got := doctorBadge(tc.found, tc.optional, tc.plain)
@@ -52,12 +52,12 @@ func TestActionBadge(t *testing.T) {
 	nonPlain := map[engine.Action]string{
 		engine.ActionCreate:        "✨ create",
 		engine.ActionUpdate:        "🔄 update",
-		engine.ActionOverwrite:     "♻️  overwrite",
+		engine.ActionOverwrite:     "🔁 overwrite",
 		engine.ActionUnchanged:     "✅ unchanged",
-		engine.ActionSkipExists:    "⏭️  skip-exists",
-		engine.ActionSkipUnmanaged: "🛡️  skip-unmanaged",
-		engine.ActionConflictSkip:  "⚠️  conflict-skip",
-		engine.ActionRemove:        "🗑️  remove",
+		engine.ActionSkipExists:    "⏩ skip-exists",
+		engine.ActionSkipUnmanaged: "🔒 skip-unmanaged",
+		engine.ActionConflictSkip:  "🟡 conflict-skip",
+		engine.ActionRemove:        "🚮 remove",
 		engine.ActionUntrack:       "📤 untrack",
 	}
 	for a, want := range nonPlain {
@@ -91,7 +91,7 @@ func TestStatusBadge(t *testing.T) {
 	// Non-plain mode: emoji variants.
 	nonPlain := map[engine.FileState]string{
 		engine.StatusOK:       "✅ ok",
-		engine.StatusModified: "⚠️  modified",
+		engine.StatusModified: "🟡 modified",
 		engine.StatusOutdated: "🔄 outdated",
 		engine.StatusMissing:  "❌ missing",
 		engine.StatusOrphaned: "👻 orphaned",
@@ -124,8 +124,8 @@ func TestAuditStatusBadge(t *testing.T) {
 	if got := auditStatusBadge(engine.AuditStatusExpiredWaiver, false); got != "⏰ expired-waiver" {
 		t.Errorf("auditStatusBadge(expired, color) = %q, want %q", got, "⏰ expired-waiver")
 	}
-	if got := auditStatusBadge(engine.AuditStatusInvalidWaiver, false); got != "⚠️ invalid-waiver" {
-		t.Errorf("auditStatusBadge(invalid, color) = %q, want %q", got, "⚠️ invalid-waiver")
+	if got := auditStatusBadge(engine.AuditStatusInvalidWaiver, false); got != "🚫 invalid-waiver" {
+		t.Errorf("auditStatusBadge(invalid, color) = %q, want %q", got, "🚫 invalid-waiver")
 	}
 	if got := auditStatusBadge(engine.AuditStatusUnwaived, false); got != "❌ unwaived" {
 		t.Errorf("auditStatusBadge(unwaived, color) = %q, want %q", got, "❌ unwaived")
