@@ -17,8 +17,10 @@ import (
 )
 
 // Approver is consulted before a remote overlay source is fetched. Returning
-// false aborts the fetch so a tampered .qakit.json cannot trigger an
-// unapproved git clone.
+// false aborts the operation. A nil Approver allows every source (library
+// default); the CLI always installs one so a remote overlay recorded in a
+// cloned .qakit.json is never fetched without explicit user consent, and the
+// MCP server installs one that denies network fetches.
 type Approver func(source string) bool
 
 // DefaultGitTimeout bounds a single `git clone` of a remote overlay.
@@ -64,11 +66,14 @@ func splitOverlayRef(source string) (repo, ref string) {
 	return source, ""
 }
 
-// CacheBase overrides the overlay cache root in tests.
+// cacheBase overrides the overlay cache root in tests (empty uses the user
+// cache dir).
 var cacheBase = ""
 
 // SetCacheBaseForTest overrides the overlay cache root and returns a cleanup
-// function that restores the previous value.
+// function that restores the previous value. Test-only hook: it is exported
+// because internal/engine integration tests (a different package) must
+// isolate the persistent cache too; production code never calls it.
 func SetCacheBaseForTest(dir string) func() {
 	old := cacheBase
 	cacheBase = dir

@@ -12,6 +12,10 @@ to semantic versioning.
 ### Changed
 - **Modularized `internal/engine/` subpackages:** extracted `internal/engine/dirlock`, `internal/engine/overlay`, and `internal/engine/verify` with thin type-alias and function facades in `internal/engine` so `internal/cli` and `internal/mcp` keep their exact public API.
 
+### Fixed
+- **Local builds no longer write pseudo-versions into `.qakit.json` (`internal/cli/root.go`):** binaries built from a checkout without `-ldflags` reported Go build-info pseudo-versions such as `0.9.1-0.20261211231815-25c4295900e9+dirty`, which were recorded as `qakitVersion`, silently disabled the downgrade guard (non-numeric versions compare as equal), and made `ci-pipeline` pin a non-existent release. Pseudo-versions and `+dirty`/build-metadata versions are now reported as `dev`; tagged releases (including pre-release tags) are unchanged.
+- **`dirlock` path-normalization test (`internal/engine/dirlock/dirlock_test.go`):** the equivalent path is now built without `filepath.Join`, so the test actually exercises normalization inside `Lock`.
+
 ## [0.9.1] — 2026-12-11
 
 ### Security

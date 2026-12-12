@@ -10,8 +10,14 @@ import (
 
 func TestLockSerializesSameDirectoryAndNormalizesPath(t *testing.T) {
 	dir := t.TempDir()
-	// Equivalent path with redundant segments must map to the same lock.
-	equiv := filepath.Join(dir, ".", "sub", "..")
+	// Equivalent path with redundant segments must map to the same lock. Built
+	// by string concatenation (not filepath.Join, which would already clean
+	// it) so Lock itself has to normalize the key.
+	sep := string(filepath.Separator)
+	equiv := dir + sep + "." + sep + "sub" + sep + ".."
+	if equiv == filepath.Clean(equiv) {
+		t.Fatalf("test path %q must be unclean to exercise normalization", equiv)
+	}
 
 	var active atomic.Int32
 	var maxActive atomic.Int32
