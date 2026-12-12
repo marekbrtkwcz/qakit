@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "QAKIT_HOOK_CLIENT=copilot bash .claude/hooks/block-heavy-k6.sh",
+        "timeoutSec": 30
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "QAKIT_HOOK_CLIENT=copilot bash .claude/hooks/qa-gates.sh",
+        "timeoutSec": 300
+      }
+    ]
+  }
+}

@@ -1,10 +1,11 @@
 ---
 name: hooks
-description: Claude Code hooks enforcing deterministic QA gates — a PreToolUse kill switch blocking heavy k6 profiles and a Stop hook running the preset's lint and test gates.
+description: Claude Code and GitHub Copilot hooks enforcing deterministic QA gates — a PreToolUse/preToolUse kill switch blocking heavy k6 profiles and a Stop/sessionEnd hook running the preset's lint and test gates.
 ---
 
 Generates `.claude/settings.json` (only when the file does not exist yet; merge the
-`hooks` block manually if it does) plus managed scripts under `.claude/hooks/`:
+`hooks` block manually if it does), managed `.github/hooks/qakit.json` for GitHub
+Copilot (`preToolUse` + `sessionEnd`), and managed scripts under `.claude/hooks/`:
 
 - `block-heavy-k6.sh` (PreToolUse; matcher `Bash|PowerShell|mcp__k6__.*`): an
   allowlist, not a blocklist — only the `tool_input.command` field is inspected,

@@ -9,6 +9,7 @@ to semantic versioning.
 ### Added
 - **Silent-skip & expiring waiver scanner (`qakit audit`, `qakit_audit`, `internal/engine/audit/`):** deterministic, offline scanner detecting undocumented test skips (`test.skip`, `it.only`, `describe.fixme`, `xit`, `t.Skip`, `@pytest.mark.skip`, `pytest.skip`), lint/type suppressions (`//nolint`, `eslint-disable`, `biome-ignore`, `@ts-expect-error`, `@ts-ignore`, `# noqa`, `# type: ignore`), and CI `continue-on-error: true`. Temporary suppressions require an adjacent `qakit-waiver: owner=@name expires=YYYY-MM-DD reason="..."` comment; missing, malformed, or expired waivers exit with code `2` (`ExitCodeDrift`). Supports `--dir`, `--exclude`, `--plain`, `--json`, `NO_COLOR`, and read-only MCP tool `qakit_audit`.
 - **Wired `qakit audit` into `qa-review`, `qa-quality-gates`, and `git-hooks`:** `qa-review` now runs `qakit audit` / `qakit_audit` and blocks unwaived or expired skips, `qa-quality-gates` enforces the waiver rule, and `.githooks/pre-push` runs `qakit audit --plain` (opt-out via `QAKIT_AUDIT=0`) before `qakit verify --plain`.
+- **GitHub Copilot hooks in `hooks` module (`.github/hooks/qakit.json`):** added managed Copilot hook config (`preToolUse` + `sessionEnd`) and dual-protocol support in `block-heavy-k6.sh` (parsing Copilot `toolName` + object/stringified `toolArgs` and emitting `{"permissionDecision":"deny",...}` on block).
 
 ## [1.0.0] — 2026-12-12
 

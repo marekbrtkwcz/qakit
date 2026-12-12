@@ -345,3 +345,87 @@ func FuzzBlockHeavyK6RawJSON(f *testing.F) {
 		}
 	})
 }
+
+func TestBlockHeavyK6CopilotProtocol(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		// qakit-waiver: owner=@qakit-maintainers expires=2027-12-31 reason="bash required to run shell hook tests"
+		t.Skip("bash not available")
+	}
+	if _, err := exec.LookPath("perl"); err != nil {
+		// qakit-waiver: owner=@qakit-maintainers expires=2027-12-31 reason="perl required to run shell hook tests"
+		t.Skip("perl not available")
+	}
+	script, err := FS.ReadFile(k6HookRelPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", k6HookRelPath, err)
+	}
+	scriptPath := filepath.Join(t.TempDir(), "block-heavy-k6.sh")
+	if err := os.WriteFile(scriptPath, script, 0o755); err != nil {
+		t.Fatalf("write temp hook: %v", err)
+	}
+
+	runCopilot := func(payload string) (int, string, string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "bash", scriptPath)
+		cmd.Stdin = strings.NewReader(payload)
+		cmd.Env = append(os.Environ(), "QAKIT_HOOK_CLIENT=copilot")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		runErr := cmd.Run()
+		code := 0
+		if runErr != nil {
+			var ee *exec.ExitError
+			if errors.As(runErr, &ee) {
+				code = ee.ExitCode()
+			} else {
+				t.Fatalf("run hook: %v", runErr)
+			}
+		}
+		return code, stdout.String(), stderr.String()
+	}
+
+	blockedPayloads := []struct {
+		name    string
+		payload string
+	}{
+		{"object toolArgs heavy profile", `{"toolName":"bash","toolArgs":{"command":"k6 run -e PROFILE=stress k6/scenarios/checkout.ts"}}`},
+		{"stringified toolArgs heavy vus", `{"toolName":"bash","toolArgs":"{\"command\":\"k6 run --vus 50 k6/scenarios/checkout.ts\"}"}`},
+		{"copilot k6 MCP tool", `{"toolName":"k6_run_script","toolArgs":{}}`},
+	}
+	for _, tc := range blockedPayloads {
+		code, stdout, stderr := runCopilot(tc.payload)
+		if code != 2 {
+			t.Errorf("%s: expected exit 2, got %d (stdout=%q stderr=%q)", tc.name, code, stdout, stderr)
+			continue
+		}
+		var decision struct {
+			PermissionDecision       string `json:"permissionDecision"`
+			PermissionDecisionReason string `json:"permissionDecisionReason"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &decision); err != nil {
+			t.Errorf("%s: expected valid Copilot JSON decision on stdout, got %q: %v", tc.name, stdout, err)
+			continue
+		}
+		if decision.PermissionDecision != "deny" || !strings.Contains(decision.PermissionDecisionReason, "KILL SWITCH") {
+			t.Errorf("%s: unexpected decision %+v", tc.name, decision)
+		}
+	}
+
+	allowedPayloads := []struct {
+		name    string
+		payload string
+	}{
+		{"object toolArgs smoke", `{"toolName":"bash","toolArgs":{"command":"npm run smoke"}}`},
+		{"stringified toolArgs benign", `{"toolName":"bash","toolArgs":"{\"command\":\"git status\"}"}`},
+		{"copilot k6 docs MCP tool", `{"toolName":"k6_get_documentation","toolArgs":{}}`},
+	}
+	for _, tc := range allowedPayloads {
+		code, stdout, stderr := runCopilot(tc.payload)
+		if code != 0 {
+			t.Errorf("%s: expected exit 0, got %d (stdout=%q stderr=%q)", tc.name, code, stdout, stderr)
+		}
+	}
+}

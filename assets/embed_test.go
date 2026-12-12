@@ -424,3 +424,48 @@ func TestEnvDrivenPresetsShipEnvExample(t *testing.T) {
 		}
 	}
 }
+
+func TestHooksModuleIncludesCopilotHooksConfig(t *testing.T) {
+	bundle, err := LoadBundle("perf-k6", "hooks")
+	if err != nil {
+		t.Fatalf("LoadBundle(perf-k6, hooks): %v", err)
+	}
+	var copilotHooks *TemplateFile
+	for i := range bundle.Files {
+		if bundle.Files[i].Path == ".github/hooks/qakit.json" {
+			copilotHooks = &bundle.Files[i]
+			break
+		}
+	}
+	if copilotHooks == nil {
+		t.Fatalf("expected managed .github/hooks/qakit.json in hooks module")
+	}
+	if !copilotHooks.Managed {
+		t.Errorf("expected .github/hooks/qakit.json to be managed: true")
+	}
+	var parsed struct {
+		Version int `json:"version"`
+		Hooks   struct {
+			PreToolUse []struct {
+				Type string `json:"type"`
+				Bash string `json:"bash"`
+			} `json:"preToolUse"`
+			SessionEnd []struct {
+				Type string `json:"type"`
+				Bash string `json:"bash"`
+			} `json:"sessionEnd"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(copilotHooks.Content, &parsed); err != nil {
+		t.Fatalf("invalid .github/hooks/qakit.json: %v", err)
+	}
+	if parsed.Version != 1 || len(parsed.Hooks.PreToolUse) != 1 || len(parsed.Hooks.SessionEnd) != 1 {
+		t.Fatalf("unexpected .github/hooks/qakit.json structure: %+v", parsed)
+	}
+	if !strings.Contains(parsed.Hooks.PreToolUse[0].Bash, "block-heavy-k6.sh") {
+		t.Errorf("preToolUse must invoke block-heavy-k6.sh, got %q", parsed.Hooks.PreToolUse[0].Bash)
+	}
+	if !strings.Contains(parsed.Hooks.SessionEnd[0].Bash, "qa-gates.sh") {
+		t.Errorf("sessionEnd must invoke qa-gates.sh, got %q", parsed.Hooks.SessionEnd[0].Bash)
+	}
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# qakit kill switch (Claude Code PreToolUse; matcher Bash|PowerShell|mcp__k6__.*).
+# qakit kill switch (Claude Code PreToolUse & GitHub Copilot preToolUse).
 #
 # HELPER, not the authority: the authoritative kill switch runs inside the k6
 # process itself (k6/profiles.ts assertAgentLoadLimits + selectProfile), because
@@ -27,17 +27,50 @@ set -uf
 
 INPUT="$(cat)"
 
+IS_COPILOT=0
+if [ "${QAKIT_HOOK_CLIENT:-}" = "copilot" ] || printf '%s' "$INPUT" | grep -q '"toolName"'; then
+  IS_COPILOT=1
+fi
+
 deny() {
-  echo "KILL SWITCH: $1" >&2
+  MSG="KILL SWITCH: $1"
+  echo "$MSG" >&2
   echo "qa-perf-k6 rule: Smoke-Only for Agents. Allowed: 'npm run smoke' or 'k6 run [-e PROFILE=smoke] <script>' with no extra flags. The same limit is enforced inside the k6 script itself (K6_VUS cap in k6/profiles.ts). A human must run heavy profiles or export QAKIT_HEAVY_OK=1 in their own environment (settings/session env, not the command)." >&2
+  if [ "$IS_COPILOT" = "1" ]; then
+    ESCAPED="$(printf '%s' "$MSG" | perl -0777 -pe 's/\\/\\\\/g; s/"/\\"/g; s/\r/\\r/g; s/\n/\\n/g; s/\t/\\t/g' 2>/dev/null || printf 'KILL SWITCH: heavy k6 run blocked')"
+    printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$ESCAPED"
+  fi
   exit 2
 }
 
-# Extract tool_input.command from the hook JSON (perl ships with Git Bash and
-# is standard on macOS/Linux). Unescape the common JSON escapes.
+# Extract command from Claude Code (tool_input.command) or GitHub Copilot
+# (toolArgs.command — both object and JSON-stringified toolArgs forms).
+# perl ships with Git Bash and is standard on macOS/Linux.
 CMD=""
-if printf '%s' "$INPUT" | grep -q '"command"'; then
-  CMD="$(printf '%s' "$INPUT" | perl -0777 -ne 'if (/"command"\s*:\s*"((?:[^"\\]|\\.)*)"/s) { my $c = $1; $c =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge; $c =~ s/\\n/\n/g; $c =~ s/\\(["\\])/$1/g; print $c }' 2>/dev/null)"
+if printf '%s' "$INPUT" | grep -Eq '(\\"command\\"|\"command\")'; then
+  CMD="$(printf '%s' "$INPUT" | perl -0777 -ne '
+    my $in = $_;
+    if ($in =~ /"toolArgs"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
+      my $args = $1;
+      $args =~ s/\\(["\\])/$1/g;
+      $args =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
+      if ($args =~ /"command"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
+        my $c = $1;
+        $c =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
+        $c =~ s/\\n/\n/g;
+        $c =~ s/\\(["\\])/$1/g;
+        print $c;
+        exit 0;
+      }
+    }
+    if ($in =~ /"command"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
+      my $c = $1;
+      $c =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
+      $c =~ s/\\n/\n/g;
+      $c =~ s/\\(["\\])/$1/g;
+      print $c;
+    }
+  ' 2>/dev/null)"
   if [ -z "$CMD" ] && printf '%s' "$INPUT" | grep -qi 'k6'; then
     # Fail closed: a k6-related call whose command we could not parse is blocked.
     deny "could not parse the command field of a k6-related call."
@@ -48,8 +81,8 @@ if [ -z "$CMD" ]; then
   # No command field (e.g. an MCP tool call): k6 MCP tools that execute runs are
   # for humans/CI; read-only tools (docs search, help, listings) stay allowed.
   case "$INPUT" in
-  *mcp__k6__* | *mcp_k6_* | *'"tool_name":"k6'* | *'"tool_name": "k6'*)
-    TNAME="$(printf '%s' "$INPUT" | perl -0777 -ne 'if (/mcp[_]{1,2}k6[_]{1,2}([A-Za-z0-9_]+)/i) { print lc $1 }' 2>/dev/null)"
+  *mcp__k6__* | *mcp_k6_* | *'"tool_name":"k6'* | *'"tool_name": "k6'* | *'"toolName":"k6'* | *'"toolName": "k6'*)
+    TNAME="$(printf '%s' "$INPUT" | perl -0777 -ne 'if (/(?:mcp[_]{1,2}k6[_]{1,2}|"tool(?:_name|Name)"\s*:\s*"k6[_-]?)([A-Za-z0-9_-]+)/i) { print lc $1 }' 2>/dev/null)"
     case "$TNAME" in
       *doc*|*search*|*help*|*list*|*get*|*query*|*info*) exit 0 ;;
       *) deny "k6 MCP tool '$TNAME' is not allowed for agents; run 'npm run smoke' via the shell instead." ;;
