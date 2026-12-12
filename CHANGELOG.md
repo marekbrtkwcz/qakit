@@ -15,6 +15,11 @@ to semantic versioning.
 ### Changed
 - **Tightened core and domain skills (`qa-review`, `qa-quality-gates`, `qa-planner`, `qa-security-reg`, `qa-web-e2e`, `qa-vitest`, `qa-api-testing`):** added Tier-1 "lying test" slop blocking in `qa-review`, evidence-only reporting rules in `qa-quality-gates`, diff-to-check change-relevance scoping in `qa-planner`, LLM guardrail & artifact PII-scrubbing rules in `qa-security-reg`/`qa-web-e2e`, and boundary-only mocking & timezone/clock pinning in `qa-vitest`/`qa-api-testing`.
 
+### Fixed
+- **Overlay caching, switching, update atomicity, and annotated tags (`internal/engine/`):** stage Git clones inside `CacheRoot()` so `RenameWithRetry` stays same-filesystem (avoiding `EXDEV` across `/tmp` and `~/.cache`); stop passing the old overlay's pinned commit when switching or clearing overlays via `qakit init --overlay`; reconcile before updating `.qakit.overlay.lock`/`.qakit.json` and pruning cache in `OverlayUpdate` (preserving the downgrade guard and atomic rollback on invalid overlays); peel annotated tag refs (`^{}`) in `RemoteHead`; set `GIT_TERMINAL_PROMPT=0` on all overlay Git invocations; reject empty/trailing-slash `.tmpl` overlay paths and enforce `safeJoin` in `computeDrift`.
+- **Adapter, Verify, CLI, and MCP hardening:** respect individual `DisallowedTools` entries in the `copilot` adapter; distinguish caller context deadlines (`Cancelled: true`) from gate timeouts and bound `lineStreamer` memory in `qakit verify`; report cancelled runs in JUnit/SARIF and emit `resolvedVersion()` in SARIF; write interactive overlay approval prompts to stderr; keep `--plain` output strictly ASCII; guard nil `ExitError`/`ExitCodeOf`; validate `qakit_list` arguments, suppress post-cancellation `notifications/progress` frames, prevent `inflight` ID eviction races, and allow `server/discover` without `clientCapabilities` in `qakit mcp`.
+- **CI, hooks, and documentation parity:** removed duplicate `setup-k6-action` in `perf-k6` CI and duplicate unpinned `govulncheck@latest` in `.github/workflows/ci.yml`, added `npm test` to `perf-k6` Claude Stop hook, aligned `EVAL_MIN_PASS_RATE=0.90` in `llm-evals/.env.example`, unified `node-version: "24"` across `ci-pipeline` workflows, and synced `README.md`, `docs/CONTRACTS.md`, `docs/ROADMAP.md`, `AGENTS.md`, and module docs.
+
 ## [0.10.0] — 2026-12-12
 
 ### Added

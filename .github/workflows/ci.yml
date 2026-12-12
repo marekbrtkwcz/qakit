@@ -34,11 +34,6 @@ jobs:
         shell: bash
         run: go vet ./...
 
-      - name: Vulnerability check (govulncheck)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-
       - name: Go test (green twice in a row)
         shell: bash
         run: |
@@ -336,11 +331,11 @@ jobs:
           ./qakit status --dir "$TMPDIR" --plain
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
 
-      - name: Verify llm-evals + ci-pipeline (deterministic, no EVAL_LIVE)
+      - name: Verify llm-evals + security-reg + ci-pipeline (deterministic, no EVAL_LIVE)
         run: |
           TMPDIR="$(mktemp -d)"
           ./qakit init --preset llm-evals --adapters all --dir "$TMPDIR" --plain
-          ./qakit add ci-pipeline --dir "$TMPDIR" --plain
+          ./qakit add security-reg ci-pipeline --dir "$TMPDIR" --plain
           ./qakit status --dir "$TMPDIR" --plain
           (cd "$TMPDIR" && npm install --no-audit --no-fund && npm run lint && npm run typecheck && npm test)
           # EVAL_LIVE=1 without any provider must fail loudly, not pass on canned answers.

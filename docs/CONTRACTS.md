@@ -11,11 +11,11 @@ Every `qakit` command uses explicit, deterministic exit codes:
 | `0` | — | Success / clean state (no drift, all gates green, overlay up to date). |
 | `1` | — | Runtime, I/O, validation, or usage error. |
 | `2` | `ExitCodeDrift` | Drift detected by `qakit status`, or outdated overlay pin detected by `qakit overlay status --check`. |
-| `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, or `qakit overlay update` skipped one or more modified managed files (re-run with `--force` to overwrite). |
+| `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, or `qakit overlay update` skipped one or more modified managed files (re-run with `--force`, or `qakit sync --force` after `overlay update`, to overwrite). |
 | `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
 | `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |
 
-All commands support `--plain` (ASCII-only, no emoji/color), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable. Interactive TUI mode activates only in a TTY with zero flags.
+All human-facing commands support `--plain` (ASCII-only, no emoji/color), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable (`qakit mcp` speaks JSON-RPC over stdio and ignores formatting flags). Interactive TUI mode activates only in a TTY with zero flags.
 
 ## 2. Manifest Contract (`.qakit.json`, `schemaVersion: 1`)
 

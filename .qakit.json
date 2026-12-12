@@ -36,7 +36,7 @@
   },
   "files": {
     ".agents/skills/qa-bug-triage/SKILL.md": {
-      "sha256": "a906255d9eba10141d526f33821237a9baa89326984b5638971373752ed3ca98",
+      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
       "managed": true
     },
     ".agents/skills/qa-planner/SKILL.md": {
@@ -88,7 +88,7 @@
       "managed": true
     },
     ".claude/skills/qa-bug-triage/SKILL.md": {
-      "sha256": "a906255d9eba10141d526f33821237a9baa89326984b5638971373752ed3ca98",
+      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
@@ -164,7 +164,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "61a4a1652835c8432c99b59ee5be30ccf448eb65b22b52a3a7c9de1dcc80ef05",
+      "sha256": "5796b54b83d9503dded38d95bdd29e85222c8f1110722df1c3c1b2c4e6320ec7",
       "managed": false
     },
     "CLAUDE.md": {

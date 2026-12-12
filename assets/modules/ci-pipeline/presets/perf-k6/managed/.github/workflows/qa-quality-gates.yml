@@ -49,8 +49,6 @@ jobs:
       - name: Warn if BASE_URL is not configured
         if: ${{ vars.BASE_URL == '' }}
         run: echo "::warning::BASE_URL repository variable is not set — skipping k6 smoke tests. Set it in Settings → Variables → Actions."
-      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
-        if: ${{ vars.BASE_URL != '' }}
       - name: k6 smoke gate (run 1)
         if: ${{ vars.BASE_URL != '' }}
         env:

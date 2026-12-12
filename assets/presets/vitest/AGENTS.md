@@ -12,7 +12,7 @@
 - **Typecheck:** `npm run typecheck`
 - **Test (single run):** `npm test`
 - **Test (green twice in a row):** `npm test && npm test`
-- **Runtime:** Node.js 18+ with Vitest.
+- **Runtime:** Node.js 20.19+ with Vitest.
 
 ## 3. Environment & Auth Notes
 - Unit tests must run completely offline with zero external credentials or live network access.

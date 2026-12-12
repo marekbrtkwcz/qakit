@@ -7,15 +7,23 @@ import (
 )
 
 func TestAvailablePresetsAndModules(t *testing.T) {
+	wantPresets := []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"}
 	presets := AvailablePresets()
-	for _, want := range []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"} {
+	if len(presets) != len(wantPresets) {
+		t.Errorf("preset count = %d (%v), want %d (%v)", len(presets), presets, len(wantPresets), wantPresets)
+	}
+	for _, want := range wantPresets {
 		if !containsString(presets, want) {
 			t.Errorf("expected preset %q in %v", want, presets)
 		}
 	}
 
+	wantModules := []string{"bug-triage", "ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"}
 	modules := AvailableModules()
-	for _, want := range []string{"bug-triage", "ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"} {
+	if len(modules) != len(wantModules) {
+		t.Errorf("module count = %d (%v), want %d (%v)", len(modules), modules, len(wantModules), wantModules)
+	}
+	for _, want := range wantModules {
 		if !containsString(modules, want) {
 			t.Errorf("expected module %q in %v", want, modules)
 		}
@@ -72,6 +80,38 @@ func TestLoadModuleInfoAndSupportsPreset(t *testing.T) {
 	for _, p := range AvailablePresets() {
 		if !bt.SupportsPreset(p) {
 			t.Errorf("expected bug-triage to support %q", p)
+		}
+	}
+
+	sec, err := LoadModuleInfo("security-reg")
+	if err != nil {
+		t.Fatalf("LoadModuleInfo(security-reg): %v", err)
+	}
+	for _, p := range []string{"ai-overlay", "api-only", "go-api", "llm-evals", "python-pytest", "web-e2e"} {
+		if !sec.SupportsPreset(p) {
+			t.Errorf("expected security-reg to support %q", p)
+		}
+	}
+	for _, p := range []string{"pact", "perf-k6", "qa-tooling", "vitest"} {
+		if sec.SupportsPreset(p) {
+			t.Errorf("expected security-reg not to support %q", p)
+		}
+	}
+
+	for _, mod := range AvailableModules() {
+		info, err := LoadModuleInfo(mod)
+		if err != nil {
+			t.Fatalf("LoadModuleInfo(%q): %v", mod, err)
+		}
+		if info.Description == "" {
+			t.Errorf("module %q has empty description", mod)
+		}
+		for _, p := range AvailablePresets() {
+			if info.SupportsPreset(p) {
+				if _, err := LoadBundle(p, mod); err != nil {
+					t.Errorf("LoadBundle(%q, %q) failed: %v", p, mod, err)
+				}
+			}
 		}
 	}
 

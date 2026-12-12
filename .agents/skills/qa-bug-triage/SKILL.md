@@ -21,6 +21,6 @@ Use this skill when investigating a bug report, a failing CI gate, a production 
    - Never "fix" a failure by weakening assertions, silencing errors, adding blind sleeps, or skipping tests.
 4. **Green-Twice Verification (`qakit verify`):**
    - Run the full repository quality gates twice in a row (`qakit verify` or the commands in `AGENTS.md`) to prove the fix holds and introduced no flakiness or regressions.
-   - Respect the `qa-quality-gates` retry cap: if a fix fails twice, stop and return to Step 1 (`qa-triage`) instead of guessing.
+   - Respect the `qa-quality-gates` retry cap (**Max 3 Fix Attempts**): if a fix fails three times, stop and return to Step 1 (`qa-triage`) instead of guessing.
 5. **Independent Audit (`qa-review`):**
    - Review the diff to confirm the regression test actually guards the root cause, no assertions were loosened, and no unrelated changes leaked in.

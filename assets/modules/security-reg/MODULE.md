@@ -34,6 +34,16 @@ never guess application internals:
   real authorization decision and not a broken endpoint or a rejected token.
 - `QAKIT_SEC_HEADERS` (optional JSON object) — extra headers attached to every
   probe (e.g. `{"X-Tenant":"acme"}`).
+- `QAKIT_SEC_JWT_URL` — JWT hardening probe (rejects `alg:none` and tampered
+  signatures with 401/403).
+- `QAKIT_SEC_SSRF_URL` (+ `QAKIT_SEC_SSRF_PARAM`, default `url`) — SSRF probe
+  verifying internal/metadata destinations are rejected.
+- `QAKIT_SEC_RATELIMIT_URL` (+ `QAKIT_SEC_RATELIMIT_BURST`) — burst probe
+  verifying `429` or `RateLimit-*` headers under load.
+- `QAKIT_SEC_REDIRECT_URL` (`web-e2e`) — open-redirect probe verifying external
+  redirect targets are not followed/reflected.
+- `QAKIT_SEC_LLM_URL` (`llm-evals`) — live prompt-injection & system-prompt
+  leakage probe against an allowlisted LLM endpoint.
 
 Every probe URL is enforced by the `QAKIT_SEC_ALLOWLIST` kill switch: an origin
 not on the explicit allowlist is never attacked. Without an explicit allowlist

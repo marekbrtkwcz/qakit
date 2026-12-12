@@ -222,7 +222,7 @@ func TestSecurityRedirectNotFollowed(t *testing.T) {
 func TestSecuritySecretHygiene(t *testing.T) {
 	patterns := []*regexp.Regexp{
 		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),
-		regexp.MustCompile(`\bghp_[A-Za-z0-9]{36}\b`),
+		regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9_]{20,}\b`),
 		regexp.MustCompile(`-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`),
 	}
 	matches, err := filepath.Glob("*_test.go")

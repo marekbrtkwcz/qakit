@@ -22,7 +22,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | Module | Compatible Presets | What It Adds |
 | :--- | :--- | :--- |
 | `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill (WCAG 2.2 AA), `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter tests (reflow 320px, forced-colors). |
-| `bug-triage` | All presets | `qa-bug-triage` skill, read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write` — enforced by tooling in `claude` and as a prompt rule in skill-only adapters `agy`/`codex`/`gemini`), and unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. |
+| `bug-triage` | All presets | `qa-bug-triage` skill, read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write` — enforced by tooling in `claude`, `copilot`, and `vibe`, and as a prompt rule in skill-only adapters `agy`/`codex`/`gemini`), and unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. |
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `llm-evals`, `python-pytest`, `web-e2e` | `qa-security-reg` skill and security regression baseline (BOLA/BFLA/Mass Assignment, CORS, JWT, SSRF, Rate Limiting, LLM guardrails, secret scan) with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
@@ -64,7 +64,7 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 # Check local environment (runtimes + AI CLIs + optional MCP stdio check; --dir auto-promotes preset requirements)
 qakit doctor
 qakit doctor --dir ./path/to/repo
-qakit doctor --check git,go,golangci-lint,node,k6,agy,claude,gemini,vibe,codex,copilot,mcp
+qakit doctor --check git,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,mcp
 
 # Browse available presets, modules, and adapters
 qakit list
@@ -130,14 +130,14 @@ Without `--preset`, `qakit init` reads the repository and only SUGGESTS a preset
 | `package.json`: `node --test` script or `zod` | `api-only` |
 | nothing recognized | `ai-overlay` (default) |
 
-Precedence: Playwright config → `go.mod` → `package.json` tooling (pact > k6 > evals > Playwright dep > CLI bin > vitest > `node --test`). Detection never installs anything by itself: an existing `.qakit.json` is kept on re-init, `--preset` installs explicitly, and `--no-detect` silences the suggestion (plain `ai-overlay` default). `--json` exposes the suggestion as `detected: true` plus a `detection` object with the signals and notes it used.
+Precedence: Playwright config → `go.mod` → `pyproject.toml`/`pytest.ini` → `package.json` tooling (pact > k6 > evals > Playwright dep > CLI bin > vitest > `node --test`). Detection never installs anything by itself: an existing `.qakit.json` is kept on re-init, `--preset` installs explicitly, and `--no-detect` silences the suggestion (plain `ai-overlay` default). `--json` exposes the suggestion as `detected: true` plus a `detection` object with the signals and notes it used.
 
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
-- **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
+- **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 
 Attach the starter `.mcp.json` and `qa-mcp-server` skill to any initialized repo:
 
@@ -252,4 +252,4 @@ go test -race -count=2 ./...
 
 ## 🗺️ Roadmap, Architecture & License
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture, adapter mapping, manifest contract, and phased plan (`v0.1.0` → `v0.8+`). Licensed under the [MIT License](LICENSE).
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full architecture and phased plan (`v0.1.0` → `v1.0.0+`), [docs/CONTRACTS.md](docs/CONTRACTS.md) for CLI/manifest/MCP stability contracts, and [docs/OVERLAYS.md](docs/OVERLAYS.md) for authoring and pinning team overlays. Licensed under the [MIT License](LICENSE).

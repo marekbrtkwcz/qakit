@@ -13,7 +13,7 @@
 - **Typecheck:** `npm run typecheck`
 - **Test (single run):** `npm test`
 - **Test (green twice in a row):** `npm test && npm test`
-- **Runtime:** Node.js 18+ with Vitest.
+- **Runtime:** Node.js 20.19+ with Vitest.
 
 ## 3. Environment & Auth Notes
 - Keep credentials in `.env` (gitignored); guard any destructive seeding/cleanup commands behind `--dry-run` and an explicit environment allowlist.

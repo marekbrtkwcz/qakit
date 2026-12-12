@@ -22,8 +22,7 @@ STATE="$STATE_DIR/.qa-gates-state"
 # Signature covers HEAD, tracked diffs, and untracked file contents — names alone would miss
 # an edit inside an already-modified file. The state file is excluded (and gitignored).
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null;   git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null   | while IFS= read -r f; do printf '%s
-' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)"
+  SIG="$( { git rev-parse HEAD 2>/dev/null; git diff HEAD 2>/dev/null;   git ls-files --others --exclude-standard --exclude=.claude/hooks/.qa-gates-state 2>/dev/null   | while IFS= read -r f; do printf '%s\n' "--- $f"; cat "$f" 2>/dev/null; done; } | sha256sum | cut -d' ' -f1)"
 else
   SIG=""
 fi
