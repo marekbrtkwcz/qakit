@@ -284,6 +284,149 @@ func TestCheckRecursiveAggregatesStages(t *testing.T) {
 	}
 }
 
+func TestSyncRecursiveUpdatesWorkspaceWithOwnPreset(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root)
+	ws := filepath.Join(root, "services", "api")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	initRepo(t, ws)
+	setWorkspaces(t, root, []string{"services/*"})
+
+	// Outdated managed file in the workspace: manifest digest points at old content.
+	writerRel := ".claude/agents/qa-writer.md"
+	oldContent := []byte("# old writer\n")
+	wsWriter := filepath.Join(ws, filepath.FromSlash(writerRel))
+	if err := os.WriteFile(wsWriter, oldContent, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Files[writerRel] = manifest.FileEntry{SHA256: manifest.SHA256Hex(oldContent), Managed: true}
+	if err := manifest.Save(ws, m); err != nil {
+		t.Fatal(err)
+	}
+
+	// Dry-run first: nothing written.
+	if _, err := engine.SyncRecursive(engine.SyncOptions{Dir: root, DryRun: true}); err != nil {
+		t.Fatalf("SyncRecursive dry-run: %v", err)
+	}
+	if got, _ := os.ReadFile(wsWriter); string(got) != string(oldContent) {
+		t.Fatal("dry-run must not write files")
+	}
+
+	res, err := engine.SyncRecursive(engine.SyncOptions{Dir: root})
+	if err != nil {
+		t.Fatalf("SyncRecursive: %v", err)
+	}
+	if len(res.Workspaces) != 2 {
+		t.Fatalf("expected 2 workspaces, got %d", len(res.Workspaces))
+	}
+	if res.Conflicts() != 0 {
+		t.Fatalf("expected no conflicts, got %d", res.Conflicts())
+	}
+	// The outdated file must be restored to the current asset content.
+	st, err := engine.Status(engine.StatusOptions{Dir: ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.HasDrift() {
+		t.Fatalf("workspace still has drift after recursive sync: %+v", st.Files)
+	}
+}
+
+func TestSyncRecursiveReportsConflicts(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root)
+	ws := filepath.Join(root, "pkg")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	initRepo(t, ws)
+	setWorkspaces(t, root, []string{"pkg"})
+
+	// Locally modified managed file (digest in manifest matches the OLD content,
+	// disk has new content) -> conflict-skip without --force.
+	refactorRel := ".claude/agents/qa-refactor.md"
+	if err := os.WriteFile(filepath.Join(ws, filepath.FromSlash(refactorRel)), []byte("# my local edits\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := engine.SyncRecursive(engine.SyncOptions{Dir: root})
+	if err != nil {
+		t.Fatalf("SyncRecursive: %v", err)
+	}
+	if res.Conflicts() == 0 {
+		t.Fatal("expected conflicts to be aggregated across workspaces")
+	}
+	// And with Force the conflict is overwritten.
+	resForce, err := engine.SyncRecursive(engine.SyncOptions{Dir: root, Force: true})
+	if err != nil {
+		t.Fatalf("SyncRecursive --force: %v", err)
+	}
+	if resForce.Conflicts() != 0 {
+		t.Fatalf("expected 0 conflicts with --force, got %d", resForce.Conflicts())
+	}
+}
+
+func TestInitRecursiveInitializesOnlyMissing(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root)
+	wsNew := filepath.Join(root, "services", "new-api")
+	wsExisting := filepath.Join(root, "services", "api")
+	for _, d := range []string{wsNew, wsExisting} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	initRepo(t, wsExisting) // already initialized -> must be skipped
+	setWorkspaces(t, root, []string{"services/*"})
+
+	res, err := engine.InitRecursive(engine.InitOptions{
+		Dir:      root,
+		Preset:   "ai-overlay",
+		Adapters: []string{"claude"},
+	})
+	if err != nil {
+		t.Fatalf("InitRecursive: %v", err)
+	}
+	if len(res.Workspaces) != 2 {
+		t.Fatalf("expected 2 candidates, got %d", len(res.Workspaces))
+	}
+	byDir := map[string]engine.WorkspaceInit{}
+	for _, w := range res.Workspaces {
+		byDir[w.Dir] = w
+	}
+	newWS := byDir[mustAbs(t, wsNew)]
+	if !newWS.Initialized || newWS.Err != "" {
+		t.Fatalf("new workspace should be initialized, got %+v", newWS)
+	}
+	if !hasManifestFile(t, wsNew) {
+		t.Fatal("new workspace must have .qakit.json after init")
+	}
+	exWS := byDir[mustAbs(t, wsExisting)]
+	if exWS.Initialized || exWS.Skipped == "" {
+		t.Fatalf("existing workspace must be skipped, got %+v", exWS)
+	}
+}
+
+func TestInitRecursiveRequiresGlobs(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root) // no workspaces globs
+	if _, err := engine.InitRecursive(engine.InitOptions{Dir: root, Preset: "ai-overlay"}); err == nil {
+		t.Fatal("expected error when root manifest has no workspaces globs")
+	}
+}
+
+func hasManifestFile(t *testing.T, dir string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(dir, ".qakit.json"))
+	return err == nil
+}
+
 func mustAbs(t *testing.T, p string) string {
 	t.Helper()
 	abs, err := filepath.Abs(p)

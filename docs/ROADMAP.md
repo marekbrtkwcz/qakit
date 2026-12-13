@@ -304,10 +304,11 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ### Wydanie `v1.4.0` — Wsparcie dla monorepo ✅ *(zrealizowane)*
 * [x] **Pole `workspaces` w `.qakit.json` roota:** lista globów względem roota (np. `["services/*", "packages/*"]`), walidowana jak ścieżki managed (odrzucane `..`, ścieżki absolutne, symlinki). Puste pole = auto-discovery: skan do głębokości 3 z pominięciem `.git`/`node_modules`/`vendor` itp., zbierające katalogi z własnym `.qakit.json`.
 * [x] **`--recursive` dla `status`, `audit`, `verify` i `check`:** root + każdy workspace z osobnym per-directory lockiem (root bez locka — uniknięcie self-deadlocku na niereentrantnym mutexie); agregacja wyników per workspace, exit code = najgorszy z wyników (drift `2`, audit `2`, verify `4`). `--json` zwraca agregat `{"root", "workspaces": [...]}`. Dla `check --recursive` uruchamiany jest pełny potok (doctor+status+audit+verify) per workspace; `--sarif`/`--summary`/`--record` są w tym trybie wyłączone.
-* [x] **Testy:** globy, auto-discovery, odrzucenie ucieczki poza root, pomijanie symlinków, agregacja driftu/findings/gates/stages per workspace.
+* [x] **`sync --recursive` i `init --recursive` (propagacja do workspace'ów):** `sync --recursive` uruchamia sync per workspace z konfiguracją dziedziczoną z własnego `.qakit.json` każdego workspace (root nigdy nie narzuca swojego presetu); konflikty agregowane, exit `3`. `init --recursive` inicjuje tylko katalogi pasujące do globów `workspaces`, które nie mają jeszcze `.qakit.json` (istniejące są skipowane z komunikatem „use sync”); wymaga jawnych globów — auto-discovery celowo wyłączone dla init. Preset/adaptery/moduły z flag CLI stosują się jednolicie do wszystkich nowo inicjowanych workspace'ów.
+* [x] **Testy:** globy, auto-discovery, odrzucenie ucieczki poza root, pomijanie symlinków, agregacja driftu/findings/gates/stages per workspace, sync z własnym presetem per workspace, konflikty + `--force`, init tylko dla missing workspace'ów.
 
 ---
 
 ### Backlog (na później — `v1.4.0+`)
 * [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `mobile-maestro`.
-* [ ] **`--recursive` dla `sync`/`init`:** propagacja zmian presetu/modułów do wszystkich workspace'ów (obecnie recursive jest read-only: status/audit/verify/check).
+* [ ] **SARIF/JUnit per workspace w trybie `--recursive`:** raporty dla wielu workspace'ów w jednym pliku (obecnie dostępne tylko dla pojedynczego repo).

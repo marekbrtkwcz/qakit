@@ -25,6 +25,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		dryRun               bool
 		force                bool
 		noDetect             bool
+		recursive            bool
 	)
 
 	cmd := &cobra.Command{
@@ -61,6 +62,10 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 						modules = append(modules, m)
 					}
 				}
+			}
+
+			if recursive {
+				return runInitRecursive(cmd, opts, dir, preset, overlay, requireSignedOverlay, selectedAdapters, modules, goModule, dryRun, force, !noDetect)
 			}
 
 			res, err := engine.Init(engine.InitOptions{
@@ -142,8 +147,65 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview planned file changes without writing to disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
 	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, Python project files, playwright.config); keep the ai-overlay default silently")
+	cmd.Flags().BoolVar(&recursive, "recursive", false, "Initialize every workspace matching the root .qakit.json \"workspaces\" globs that has no .qakit.json yet (already-initialized ones are skipped; use 'qakit sync --recursive' for them). Requires a root .qakit.json with workspaces globs")
 
 	return cmd
+}
+
+func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, overlay string, requireSignedOverlay bool, adapters, modules []string, goModule string, dryRun, force, detect bool) error {
+	res, err := engine.InitRecursive(engine.InitOptions{
+		Dir:                  dir,
+		Preset:               preset,
+		Overlay:              overlay,
+		Adapters:             adapters,
+		Modules:              modules,
+		DryRun:               dryRun,
+		Force:                force,
+		GoModule:             goModule,
+		QakitVersion:         resolvedVersion(),
+		DetectPreset:         detect,
+		OverlayApprover:      overlayApprover(cmd, opts, overlay != ""),
+		OverlayRequireSigned: requireSignedOverlay,
+	})
+	if err != nil {
+		return err
+	}
+
+	out := cmd.OutOrStdout()
+	if opts.json {
+		if err := writeJSON(out, res); err != nil {
+			return err
+		}
+	} else {
+		plain := isPlainMode(opts.plain, out)
+		mode := "applied"
+		icon := "🚀"
+		if dryRun {
+			mode = "dry-run (no files written)"
+			icon = "🔍"
+		}
+		fmt.Fprintf(out, "%sqakit init --recursive [%s] root=%s workspaces=%d\n", headerPrefix(icon, plain), mode, res.Root, len(res.Workspaces))
+		conflicts := 0
+		for _, w := range res.Workspaces {
+			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
+			if w.Err != "" {
+				fmt.Fprintf(out, "  error: %s\n", w.Err)
+				conflicts++
+				continue
+			}
+			if w.Skipped != "" {
+				fmt.Fprintf(out, "  skip: %s\n", w.Skipped)
+				continue
+			}
+			fmt.Fprintf(out, "  preset=%s adapters=%s\n", w.Init.Preset, strings.Join(w.Init.Adapters, ","))
+			conflicts += w.Init.Conflicts
+		}
+		if conflicts > 0 {
+			fmt.Fprintf(out, "\n%s%d conflict(s) across workspaces; re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), conflicts)
+			return exitError(ExitCodeConflicts, fmt.Errorf("init --recursive skipped %d conflict(s) (exit code %d)", conflicts, ExitCodeConflicts))
+		}
+	}
+	return nil
 }
 
 // splitCSVFlag splits a comma-separated flag value, trimming whitespace.

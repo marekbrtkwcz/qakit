@@ -138,3 +138,55 @@ func hasManifest(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, manifest.FileName))
 	return err == nil && !info.IsDir()
 }
+
+// ResolveWorkspaceCandidates returns sorted directories matching the root
+// manifest's workspaces globs, whether or not they already contain .qakit.json.
+// Unlike ResolveWorkspaces it is meant for `init --recursive`, which must see
+// not-yet-initialized directories too. The same safety rules apply: patterns
+// are validated, matches must stay inside root, symlinks are never followed.
+// It requires non-empty patterns: auto-discovery is intentionally not offered
+// for init, which must never initialize arbitrary subdirectories by accident.
+func ResolveWorkspaceCandidates(root string, patterns []string) ([]string, error) {
+	if len(patterns) == 0 {
+		return nil, fmt.Errorf("no \"workspaces\" globs in root %s: init --recursive requires explicit workspaces patterns", manifest.FileName)
+	}
+	if err := manifest.ValidateWorkspaces(patterns); err != nil {
+		return nil, err
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	if resolved, rerr := filepath.EvalSymlinks(absRoot); rerr == nil {
+		absRoot = resolved
+	}
+
+	seen := map[string]bool{}
+	var out []string
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(filepath.Join(absRoot, filepath.FromSlash(strings.TrimSpace(pattern))))
+		if err != nil {
+			return nil, fmt.Errorf("invalid workspaces glob %q: %w", pattern, err)
+		}
+		for _, m := range matches {
+			rel, err := filepath.Rel(absRoot, m)
+			if err != nil || !filepath.IsLocal(rel) {
+				return nil, fmt.Errorf("workspaces glob %q resolved outside the repository root: %s", pattern, m)
+			}
+			info, err := os.Lstat(m)
+			if err != nil {
+				continue
+			}
+			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				continue
+			}
+			if seen[m] {
+				continue
+			}
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}

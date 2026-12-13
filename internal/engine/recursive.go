@@ -187,6 +187,128 @@ func (r RecursiveCheckResult) ExitCode() int {
 	return code
 }
 
+// WorkspaceSync is the per-workspace outcome of a recursive sync run.
+type WorkspaceSync struct {
+	Dir  string     `json:"dir"`
+	Sync SyncResult `json:"sync"`
+	Err  string     `json:"error,omitempty"`
+}
+
+// RecursiveSyncResult aggregates `qakit sync --recursive` across workspaces.
+// Each workspace is synced with the preset/modules/adapters recorded in its own
+// .qakit.json — recursive sync never imposes the root's configuration.
+type RecursiveSyncResult struct {
+	Root       string          `json:"root"`
+	Workspaces []WorkspaceSync `json:"workspaces"`
+}
+
+// Conflicts returns the total number of conflict-skipped files across workspaces.
+func (r RecursiveSyncResult) Conflicts() int {
+	n := 0
+	for _, w := range r.Workspaces {
+		if w.Err != "" {
+			n++
+			continue
+		}
+		n += w.Sync.Conflicts
+	}
+	return n
+}
+
+// SyncRecursive runs Sync in the root and every workspace directory. Only
+// DryRun, Force, QakitVersion, and OverlayApprover propagate from opts; each
+// workspace keeps its own preset, modules, adapters, and overlay.
+func SyncRecursive(opts SyncOptions) (RecursiveSyncResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return RecursiveSyncResult{}, fmt.Errorf("load root %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+	dirs, err := ResolveWorkspaces(opts.Dir, prev.Workspaces)
+	if err != nil {
+		return RecursiveSyncResult{}, err
+	}
+	if len(dirs) == 0 {
+		return RecursiveSyncResult{}, fmt.Errorf("no workspaces found under %s (add \"workspaces\" globs to %s or initialize a sub-repository)", opts.Dir, manifest.FileName)
+	}
+
+	res := RecursiveSyncResult{Root: opts.Dir, Workspaces: make([]WorkspaceSync, 0, len(dirs))}
+	for _, ws := range dirs {
+		wsOpts := opts
+		wsOpts.Dir = ws
+		sr, err := Sync(wsOpts)
+		wsRes := WorkspaceSync{Dir: ws, Sync: sr}
+		if err != nil {
+			wsRes.Err = err.Error()
+		}
+		res.Workspaces = append(res.Workspaces, wsRes)
+	}
+	return res, nil
+}
+
+// WorkspaceInit is the per-workspace outcome of a recursive init run.
+type WorkspaceInit struct {
+	Dir         string     `json:"dir"`
+	Initialized bool       `json:"initialized"`
+	Skipped     string     `json:"skipped,omitempty"` // reason when not initialized
+	Init        InitResult `json:"init,omitempty"`
+	Err         string     `json:"error,omitempty"`
+}
+
+// RecursiveInitResult aggregates `qakit init --recursive` across workspace
+// candidates. Only directories without .qakit.json are initialized; ones
+// that already have a manifest are reported as skipped (use sync for them).
+type RecursiveInitResult struct {
+	Root       string          `json:"root"`
+	Workspaces []WorkspaceInit `json:"workspaces"`
+}
+
+// InitRecursive initializes every workspace candidate under the root that does
+// not yet have a .qakit.json. It requires explicit workspaces globs in the root
+// manifest (auto-discovery is deliberately not offered for init). Preset,
+// adapters, modules, and overlay come from opts and apply to every newly
+// initialized workspace uniformly.
+func InitRecursive(opts InitOptions) (RecursiveInitResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return RecursiveInitResult{}, fmt.Errorf("load root %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+	candidates, err := ResolveWorkspaceCandidates(opts.Dir, prev.Workspaces)
+	if err != nil {
+		return RecursiveInitResult{}, err
+	}
+	if len(candidates) == 0 {
+		return RecursiveInitResult{}, fmt.Errorf("no workspace directories match the \"workspaces\" globs in root %s", manifest.FileName)
+	}
+
+	res := RecursiveInitResult{Root: opts.Dir, Workspaces: make([]WorkspaceInit, 0, len(candidates))}
+	for _, ws := range candidates {
+		if hasManifest(ws) {
+			res.Workspaces = append(res.Workspaces, WorkspaceInit{
+				Dir:     ws,
+				Skipped: "already initialized (use 'qakit sync' to update)",
+			})
+			continue
+		}
+		wsOpts := opts
+		wsOpts.Dir = ws
+		ir, err := Init(wsOpts)
+		wsRes := WorkspaceInit{Dir: ws, Initialized: err == nil, Init: ir}
+		if err != nil {
+			wsRes.Err = err.Error()
+		}
+		res.Workspaces = append(res.Workspaces, wsRes)
+	}
+	return res, nil
+}
+
 // CheckRecursive runs the full check pipeline (doctor + status + audit +
 // verify) in the root and every workspace directory.
 func CheckRecursive(opts CheckOptions) (RecursiveCheckResult, error) {
