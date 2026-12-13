@@ -52,6 +52,8 @@ type Options struct {
 	// .qakit.json unless they match the committed HEAD version. The MCP
 	// server sets it so an agent cannot edit the manifest and run arbitrary
 	// commands through qakit_verify; preset default gates are unaffected.
+	// It also requires every .qakit.quarantine.json entry to match HEAD, so
+	// an agent cannot quarantine (silence) a failing gate on its own.
 	RequireCommittedGates bool
 	// Now overrides the current clock when checking .qakit.quarantine.json
 	// expiry dates (zero uses time.Now().UTC()).
@@ -184,6 +186,14 @@ func Run(opts Options) (Result, error) {
 	qf, err := LoadQuarantine(opts.Dir)
 	if err != nil {
 		return Result{}, err
+	}
+	if err := validateQuarantineHorizon(qf, opts.Now); err != nil {
+		return Result{}, err
+	}
+	if opts.RequireCommittedGates {
+		if err := checkCommittedQuarantine(opts.Dir, qf); err != nil {
+			return Result{}, err
+		}
 	}
 	activeQuarantine, expiredQuarantine := partitionQuarantine(qf, opts.Now)
 	res := Result{

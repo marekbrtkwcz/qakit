@@ -6,7 +6,8 @@
 # files (.qakit.json, .qakit.audit-baseline.json, .qakit.overlay.lock), and the
 # hook configs/scripts themselves (.claude/settings.json, .agents/hooks.json,
 # .github/hooks/qakit.json, .claude/hooks/*). First-time creation of a missing
-# file stays allowed. This is a guardrail against accidental edits via file-edit
+# file stays allowed, except .qakit.quarantine.json, which is blocked even
+# when it does not exist yet (creating it silences failing gates). This is a guardrail against accidental edits via file-edit
 # tools, not a security boundary against shell redirection. A human can
 # explicitly allow an edit by exporting QAKIT_CONFIG_EDIT_OK=1 or
 # QAKIT_DISABLED_HOOKS=config-protection.
@@ -97,18 +98,22 @@ case "$TARGET" in
     ;;
 esac
 
-# First-time creation of a config file is allowed; only modifying an existing
-# protected file is blocked.
-if [ ! -e "$CHECK_PATH" ]; then
-  exit 0
-fi
-
 NORM_PATH="$(printf '%s' "$TARGET" | tr '\\' '/')"
 LOWER_PATH="$(printf '%s' "$NORM_PATH" | tr '[:upper:]' '[:lower:]')"
 BASE="$(basename "$NORM_PATH")"
 LOWER="$(printf '%s' "$BASE" | tr '[:upper:]' '[:lower:]')"
 
 PROTECTED=0
+# .qakit.quarantine.json makes failing gates non-blocking, so even creating it
+# is a gate-weakening change: it is protected whether or not it exists yet.
+if [ "$LOWER" = ".qakit.quarantine.json" ]; then
+  PROTECTED=1
+# First-time creation of any other config file is allowed; only modifying an
+# existing protected file is blocked.
+elif [ ! -e "$CHECK_PATH" ]; then
+  exit 0
+fi
+
 case "$LOWER_PATH" in
   .claude/settings.json | */.claude/settings.json | \
   .agents/hooks.json | */.agents/hooks.json | \

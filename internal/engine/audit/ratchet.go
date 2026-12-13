@@ -25,7 +25,7 @@ var (
 // count in dir against baseRef (default "HEAD", or merge-base(since, HEAD)
 // when since is set). Any regression is returned as a RuleRatchetRegression
 // finding so the audit fails deterministically regardless of client hooks.
-func runRatchet(dir, since string, excludes []string, baselinePath string, currentWaivers int) ([]Finding, error) {
+func runRatchet(dir, since string, excludes []string, baselinePath string, currentWaivers int, today time.Time) ([]Finding, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -149,8 +149,19 @@ func runRatchet(dir, since string, excludes []string, baselinePath string, curre
 		}
 	}
 
-	// 3. Active waiver count ratchet.
-	baseWaivers := countWaiversAtRef(ctx, dir, baseRef, excludes)
+	// 3. Flaky-gate quarantine ratchet: entries may only be removed, and an
+	// existing entry's expires date may never be pushed later. A missing file
+	// at the base counts as zero entries, so creating one is a regression too.
+	if curRaw, readErr := os.ReadFile(filepath.Join(dir, quarantineFileName)); readErr == nil {
+		var baseRaw []byte
+		if raw, err := git("show", baseRef+":"+quarantineFileName); err == nil {
+			baseRaw = raw
+		}
+		findings = append(findings, quarantineRegressions(baseRaw, curRaw)...)
+	}
+
+	// 4. Active waiver count ratchet.
+	baseWaivers := countWaiversAtRef(ctx, dir, baseRef, excludes, today)
 	if currentWaivers > baseWaivers {
 		findings = append(findings, Finding{
 			Path:    ".",
@@ -243,8 +254,14 @@ func baselineTotalCount(raw []byte) int {
 	return total
 }
 
-func countWaiversAtRef(ctx context.Context, dir, ref string, excludes []string) int {
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "grep", "-i", "-n", "qakit-waiver:", ref)
+// countWaiversAtRef returns the number of active waivers in the tree at ref,
+// measured exactly like the working-tree count: the same skip directories,
+// excludes, per-file rules, and scanFile waiver parsing. A raw text count of
+// "qakit-waiver:" would also match strings, docs, and expired or invalid
+// waivers, inflating the base and letting new waivers through unnoticed.
+// Errors (for example a ref without the files) count as zero.
+func countWaiversAtRef(ctx context.Context, dir, ref string, excludes []string, today time.Time) int {
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "core.quotePath=false", "grep", "-l", "-z", "-i", "-F", "qakit-waiver:", ref)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.Output()
 	if err != nil {
@@ -252,19 +269,79 @@ func countWaiversAtRef(ctx context.Context, dir, ref string, excludes []string) 
 	}
 	prefix := ref + ":"
 	count := 0
-	for _, line := range strings.Split(string(out), "\n") {
-		if !strings.HasPrefix(line, prefix) {
+	for _, entry := range strings.Split(string(out), "\x00") {
+		rel, ok := strings.CutPrefix(entry, prefix)
+		if !ok || rel == "" || skippedAtRef(rel, excludes) {
 			continue
 		}
-		rest := strings.TrimPrefix(line, prefix)
-		rel, _, ok := strings.Cut(rest, ":")
-		if !ok || rel == "" {
+		rules := rulesForFile(rel)
+		if len(rules) == 0 {
 			continue
 		}
-		if isExcluded(rel, path.Base(rel), excludes) || len(rulesForFile(rel)) == 0 {
+		show := exec.CommandContext(ctx, "git", "-C", dir, "show", ref+":./"+rel)
+		show.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		data, err := show.Output()
+		if err != nil || isBinary(data) {
 			continue
 		}
-		count++
+		_, waivers, _ := scanFile(rel, data, rules, today)
+		count += len(waivers)
 	}
 	return count
+}
+
+// skippedAtRef mirrors the working-tree walk: a file is skipped when any
+// parent directory is a default skip directory or excluded, or when the file
+// itself is excluded.
+func skippedAtRef(rel string, excludes []string) bool {
+	parts := strings.Split(rel, "/")
+	for i := 0; i < len(parts)-1; i++ {
+		if defaultSkipDirs[parts[i]] || isExcluded(strings.Join(parts[:i+1], "/"), parts[i], excludes) {
+			return true
+		}
+	}
+	return isExcluded(rel, path.Base(rel), excludes)
+}
+
+// quarantineFileName mirrors verify.QuarantineFileName (the audit package must
+// not import verify).
+const quarantineFileName = ".qakit.quarantine.json"
+
+type quarantineDoc struct {
+	Entries []struct {
+		Gate    string `json:"gate"`
+		Expires string `json:"expires"`
+	} `json:"entries"`
+}
+
+// quarantineRegressions compares .qakit.quarantine.json at the ratchet base
+// (baseRaw, nil when absent) with the working tree (curRaw).
+func quarantineRegressions(baseRaw, curRaw []byte) []Finding {
+	var base, cur quarantineDoc
+	if len(baseRaw) > 0 {
+		_ = json.Unmarshal(baseRaw, &base) // malformed base: treat as empty
+	}
+	if err := json.Unmarshal(curRaw, &cur); err != nil {
+		return nil // verify reports malformed quarantine files
+	}
+	finding := func(msg string) Finding {
+		return Finding{Path: quarantineFileName, Line: 1, Rule: RuleRatchetRegression, Status: StatusUnwaived, Snippet: "ratchet: " + msg}
+	}
+	var out []Finding
+	if len(cur.Entries) > len(base.Entries) {
+		out = append(out, finding(fmt.Sprintf("quarantined gate count grew from %d to %d", len(base.Entries), len(cur.Entries))))
+	}
+	baseExpiry := make(map[string]string, len(base.Entries))
+	for _, e := range base.Entries {
+		baseExpiry[strings.TrimSpace(e.Gate)] = strings.TrimSpace(e.Expires)
+	}
+	for _, e := range cur.Entries {
+		gate := strings.TrimSpace(e.Gate)
+		prev, ok := baseExpiry[gate]
+		// YYYY-MM-DD compares correctly as a string.
+		if ok && strings.TrimSpace(e.Expires) > prev {
+			out = append(out, finding(fmt.Sprintf("quarantine for gate %q extended from %s to %s", gate, prev, strings.TrimSpace(e.Expires))))
+		}
+	}
+	return out
 }

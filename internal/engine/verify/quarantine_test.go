@@ -1,8 +1,10 @@
 package verify
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,4 +51,83 @@ func TestVerifyQuarantineActiveAllowsFailureAndExpiredBlocks(t *testing.T) {
 	if expRes.Passed || len(expRes.ExpiredQuarantine) != 1 || expRes.ExpiredQuarantine[0] != "flaky-e2e" {
 		t.Fatalf("expected expired quarantine to fail build, got %+v", expRes)
 	}
+}
+
+func writeQuarantine(t *testing.T, dir, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, QuarantineFileName), []byte(body), 0o644); err != nil {
+		t.Fatalf("write quarantine: %v", err)
+	}
+}
+
+func TestVerifyQuarantineRejectsHorizonBeyondMax(t *testing.T) {
+	dir := t.TempDir()
+	saveGates(t, dir, noopGate("unit"))
+	writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[{"gate":"unit","owner":"@a","expires":"2099-12-31","reason":"mute"}]}`)
+
+	_, err := Run(Options{Dir: dir, Rounds: 1, Now: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)})
+	if err == nil || !strings.Contains(err.Error(), "more than 30 days ahead") {
+		t.Fatalf("expected horizon error, got %v", err)
+	}
+
+	// Exactly MaxQuarantineDays ahead is still accepted.
+	writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[{"gate":"unit","owner":"@a","expires":"2027-01-12","reason":"flaky #1"}]}`)
+	if _, err := Run(Options{Dir: dir, Rounds: 1, Now: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}); err != nil {
+		t.Fatalf("expires at the horizon must be accepted: %v", err)
+	}
+}
+
+func TestVerifyRequireCommittedQuarantine(t *testing.T) {
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	entry := `{"gate":"unit","owner":"@a","expires":"2026-12-20","reason":"flaky #1"}`
+	other := `{"gate":"lint","owner":"@a","expires":"2026-12-20","reason":"flaky #2"}`
+
+	t.Run("uncommitted quarantine is refused over MCP but allowed in the CLI", func(t *testing.T) {
+		dir := t.TempDir()
+		gitInDir(t, dir, "init", "-q", "-b", "main")
+		saveGates(t, dir, noopGate("unit"))
+		gitInDir(t, dir, "add", "-A")
+		gitInDir(t, dir, "commit", "-qm", "gates")
+		writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[`+entry+`]}`)
+
+		_, err := Run(Options{Dir: dir, Rounds: 1, Now: now, RequireCommittedGates: true})
+		if !errors.Is(err, ErrUncommittedQuarantine) {
+			t.Fatalf("expected ErrUncommittedQuarantine, got %v", err)
+		}
+		if _, err := Run(Options{Dir: dir, Rounds: 1, Now: now}); err != nil {
+			t.Fatalf("CLI path must not require a committed quarantine: %v", err)
+		}
+	})
+
+	t.Run("committed quarantine runs, and removing entries stays allowed", func(t *testing.T) {
+		dir := t.TempDir()
+		gitInDir(t, dir, "init", "-q", "-b", "main")
+		saveGates(t, dir, noopGate("unit"))
+		writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[`+entry+`,`+other+`]}`)
+		gitInDir(t, dir, "add", "-A")
+		gitInDir(t, dir, "commit", "-qm", "quarantine")
+
+		if _, err := Run(Options{Dir: dir, Rounds: 1, Now: now, RequireCommittedGates: true}); err != nil {
+			t.Fatalf("committed quarantine should run: %v", err)
+		}
+		writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[`+entry+`]}`)
+		if _, err := Run(Options{Dir: dir, Rounds: 1, Now: now, RequireCommittedGates: true}); err != nil {
+			t.Fatalf("a subset of committed entries should run: %v", err)
+		}
+	})
+
+	t.Run("edited committed entry is refused", func(t *testing.T) {
+		dir := t.TempDir()
+		gitInDir(t, dir, "init", "-q", "-b", "main")
+		saveGates(t, dir, noopGate("unit"))
+		writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[`+entry+`]}`)
+		gitInDir(t, dir, "add", "-A")
+		gitInDir(t, dir, "commit", "-qm", "quarantine")
+		writeQuarantine(t, dir, `{"schemaVersion":1,"entries":[{"gate":"unit","owner":"@a","expires":"2027-01-10","reason":"flaky #1"}]}`)
+
+		_, err := Run(Options{Dir: dir, Rounds: 1, Now: now, RequireCommittedGates: true})
+		if !errors.Is(err, ErrUncommittedQuarantine) {
+			t.Fatalf("expected ErrUncommittedQuarantine for an extended expiry, got %v", err)
+		}
+	})
 }

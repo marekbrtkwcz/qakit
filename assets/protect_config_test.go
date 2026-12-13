@@ -110,6 +110,18 @@ func TestProtectQAConfigHook(t *testing.T) {
 		t.Fatalf("expected allow (exit 0) for new ruff.toml, got code=%d stderr=%q", code, stderr)
 	}
 
+	// .qakit.quarantine.json is blocked even when it does not exist yet:
+	// creating it would silence failing verify gates.
+	if _, err := os.Stat(filepath.Join(dir, ".qakit.quarantine.json")); !os.IsNotExist(err) {
+		t.Fatalf("precondition: quarantine file must not exist, stat err=%v", err)
+	}
+	if code, _, stderr := runHookInDir(dir, `{"tool_name":"Write","tool_input":{"file_path":".qakit.quarantine.json"}}`, "CLAUDE_PROJECT_DIR="+dir); code != 2 || !strings.Contains(stderr, "CONFIG PROTECTION") {
+		t.Fatalf("expected block (exit 2) when creating .qakit.quarantine.json, got code=%d stderr=%q", code, stderr)
+	}
+	if code, _, stderr := runHookInDir(dir, `{"tool_name":"Write","tool_input":{"file_path":"`+filepath.ToSlash(filepath.Join(dir, "svc", ".qakit.quarantine.json"))+`"}}`, "CLAUDE_PROJECT_DIR="+dir); code != 2 {
+		t.Fatalf("expected block (exit 2) for an absolute workspace quarantine path, got code=%d stderr=%q", code, stderr)
+	}
+
 	// Normal source file stays allowed.
 	if code, _, stderr := runHookInDir(dir, `{"tool_name":"Edit","tool_input":{"file_path":"src/app.ts"}}`, "CLAUDE_PROJECT_DIR="+dir); code != 0 {
 		t.Fatalf("expected allow (exit 0) for src/app.ts, got code=%d stderr=%q", code, stderr)

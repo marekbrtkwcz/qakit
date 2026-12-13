@@ -222,6 +222,19 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 
 **Flaky gates:** because every gate runs twice, a gate that passes in one round and fails in the other is reported as flaky (`flakyGates` in JSON, a `Flaky:` line in the summary). That is a nondeterministic test to stabilize (timing, ordering, shared state), not product logic to change.
 
+**Flaky-gate quarantine (`.qakit.quarantine.json`, `flaky-quarantine` module):** a known-flaky gate can be made non-blocking for a bounded time while it is stabilized. The gate still runs on every `qakit verify`; its failures are reported in `quarantinedGates` instead of failing the run, and once `expires` passes the entry itself fails the run (`expiredQuarantine`) until it is removed.
+
+```json
+{
+  "schemaVersion": 1,
+  "entries": [
+    { "gate": "e2e", "owner": "@alice", "expires": "2027-01-10", "reason": "#123 intermittent timeout in checkout flow" }
+  ]
+}
+```
+
+Quarantine silences a gate, so it is guarded like the gates themselves: `expires` may be at most **30 days** ahead (a later date fails `qakit verify`), `qakit_verify`/`qakit_check` over MCP honor only entries committed at `HEAD`, `qakit audit --ratchet` fails when entries are added or an `expires` date is pushed later, and the `hooks` module blocks agent file-edit tools from creating or editing the file. Adding a quarantine entry is a human, reviewed decision.
+
 Reports are written before the exit code is decided, so a failing run still leaves artifacts for CI. A repository without gates writes no report — an empty suite must never read as green.
 
 ## 🔎 Silent-Skip Audit (`qakit audit`)
@@ -248,6 +261,25 @@ The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `q
 
 Human output switches to plain ASCII automatically when stdout is not a terminal (redirects, pipes, CI logs).
 
+## 🏗️ Monorepos (`workspaces` + `--recursive`)
+
+Each service or package keeps its own `.qakit.json` (its own preset, modules, and adapters). The root manifest lists them with globs relative to the root:
+
+```json
+{ "workspaces": ["services/*", "packages/*"] }
+```
+
+```bash
+qakit status --recursive      # root + every workspace; also audit, verify, check
+qakit sync --recursive        # each workspace syncs with its OWN preset/modules/adapters
+qakit init --recursive --preset vitest --adapters claude   # initializes only matching dirs without .qakit.json
+```
+
+- **Discovery:** without `workspaces`, `status`/`audit`/`verify`/`check`/`sync --recursive` auto-discover directories with a `.qakit.json` up to 3 levels deep, skipping hidden directories, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, and `__pycache__`. `init --recursive` requires explicit globs and never initializes directories by auto-discovery.
+- **Safety:** globs must be relative (no `..`, no absolute paths), and a workspace is never reached through a symbolic link at any path component, so recursive commands cannot read or write outside the repository.
+- **Output and exit codes:** `--json` returns `{"root": ..., "workspaces": [{"dir": ..., "<result>": ..., "error": ...}]}`. The exit code is the worst result across workspaces (drift/findings `2`, conflicts `3`, verify failed `4`); a workspace that fails with an error makes the run exit `1`, also with `--json`. `check --recursive` runs the full pipeline per workspace; `--sarif`, `--summary`, and `--record` are not available in recursive mode.
+- **MCP:** recursive mode is CLI-only; MCP tools operate on one directory per call (pass each workspace's `dir`).
+
 ## 🏢 Team Overlays (`--overlay`)
 
 Layer private company or team standards on top of built-in `core/` from a local directory or Git repository (supports `#branch-or-tag`, cleared with `--overlay none`):
@@ -267,6 +299,7 @@ qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#
 qakit sync                  # re-applies the locked overlay commit safely via SHA-256 digests
 qakit overlay update        # explicitly fetch the latest upstream commit and move the pin
 qakit overlay update --yes  # approve network fetch non-interactively (CI / scripts)
+qakit overlay init ./my-team-overlay   # scaffold a new overlay repository (skills/, agents/, files/, managed/, README, validation workflow)
 ```
 
 A remote overlay is pinned by commit SHA in `.qakit.overlay.lock` (commit it next to `.qakit.json`):

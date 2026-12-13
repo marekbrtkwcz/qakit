@@ -104,6 +104,7 @@ func TestResolveWorkspacesSkipsSymlink(t *testing.T) {
 	outside := t.TempDir()
 	initRepo(t, outside)
 	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (Windows without symlink privilege); behavior covered on Linux and macOS CI"
 		t.Skip("symlinks not supported")
 	}
 	setWorkspaces(t, root, []string{"*"})
@@ -437,4 +438,50 @@ func mustAbs(t *testing.T, p string) string {
 		abs = resolved
 	}
 	return abs
+}
+
+// Regression: filepath.Glob follows a symlink on an intermediate directory, so
+// "link/*" used to list the children of a directory outside the repository and
+// sync/init --recursive would write there.
+func TestResolveWorkspacesRejectsIntermediateSymlink(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root)
+	outside := t.TempDir()
+	svc := filepath.Join(outside, "svc")
+	if err := os.MkdirAll(svc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	initRepo(t, svc)
+	if err := os.MkdirAll(filepath.Join(outside, "fresh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (Windows without symlink privilege); behavior covered on Linux and macOS CI"
+		t.Skip("symlinks not supported")
+	}
+	setWorkspaces(t, root, []string{"link/*"})
+
+	dirs, err := engine.ResolveWorkspaces(root, []string{"link/*"})
+	if err != nil {
+		t.Fatalf("ResolveWorkspaces: %v", err)
+	}
+	if len(dirs) != 1 || dirs[0] != mustAbs(t, root) {
+		t.Fatalf("expected only the root (no workspace through the symlink), got %v", dirs)
+	}
+
+	cands, err := engine.ResolveWorkspaceCandidates(root, []string{"link/*"})
+	if err != nil {
+		t.Fatalf("ResolveWorkspaceCandidates: %v", err)
+	}
+	if len(cands) != 0 {
+		t.Fatalf("expected no init candidates through the symlink, got %v", cands)
+	}
+
+	// init --recursive must not write into the symlink target.
+	if _, err := engine.InitRecursive(engine.InitOptions{Dir: root, Preset: "ai-overlay", Adapters: []string{"claude"}}); err == nil {
+		t.Fatal("expected init --recursive to find no candidates")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "fresh", manifest.FileName)); !os.IsNotExist(err) {
+		t.Fatalf("init --recursive wrote outside the repository: stat err=%v", err)
+	}
 }

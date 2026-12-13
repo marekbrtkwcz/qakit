@@ -274,6 +274,9 @@ func Run(opts Options) (Result, error) {
 	}
 
 	res := Result{Dir: dir}
+	// allWaivers counts active waivers before the --since filter: the ratchet
+	// compares it with the whole tree at the base ref, never a changed-line subset.
+	allWaivers := 0
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -315,6 +318,7 @@ func Run(opts Options) (Result, error) {
 
 		res.ScannedFiles++
 		findings, waivers, optIns := scanFile(relSlash, data, rules, today)
+		allWaivers += len(waivers)
 		if changed != nil {
 			findings = filterChanged(findings, changed[relSlash])
 			waivers = filterChanged(waivers, changed[relSlash])
@@ -386,7 +390,7 @@ func Run(opts Options) (Result, error) {
 		res.ExpiringSoon = len(res.ExpiringWaivers)
 	}
 	if opts.Ratchet {
-		ratchetFindings, err := runRatchet(dir, opts.Since, excludes, opts.BaselinePath, res.Waived)
+		ratchetFindings, err := runRatchet(dir, opts.Since, excludes, opts.BaselinePath, allWaivers, today)
 		if err != nil {
 			return Result{}, err
 		}

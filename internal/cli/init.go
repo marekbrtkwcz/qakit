@@ -185,12 +185,10 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 			icon = "🔍"
 		}
 		fmt.Fprintf(out, "%sqakit init --recursive [%s] root=%s workspaces=%d\n", headerPrefix(icon, plain), mode, res.Root, len(res.Workspaces))
-		conflicts := 0
 		for _, w := range res.Workspaces {
 			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
 			if w.Err != "" {
 				fmt.Fprintf(out, "  error: %s\n", w.Err)
-				conflicts++
 				continue
 			}
 			if w.Skipped != "" {
@@ -198,12 +196,18 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 				continue
 			}
 			fmt.Fprintf(out, "  preset=%s adapters=%s\n", w.Init.Preset, strings.Join(w.Init.Adapters, ","))
-			conflicts += w.Init.Conflicts
 		}
-		if conflicts > 0 {
-			fmt.Fprintf(out, "\n%s%d conflict(s) across workspaces; re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), conflicts)
-			return exitError(ExitCodeConflicts, fmt.Errorf("init --recursive skipped %d conflict(s) (exit code %d)", conflicts, ExitCodeConflicts))
+		if res.Failed() == 0 && res.Conflicts() > 0 {
+			fmt.Fprintf(out, "\n%s%d conflict(s) across workspaces; re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), res.Conflicts())
 		}
+	}
+	// Exit codes apply to --json too: a JSON consumer (CI, scripts) must see
+	// failed workspaces and conflicts in the exit status, not only in the body.
+	if n := res.Failed(); n > 0 {
+		return fmt.Errorf("init --recursive failed in %d workspace(s); see the per-workspace errors above (or \"error\" in --json)", n)
+	}
+	if n := res.Conflicts(); n > 0 {
+		return exitError(ExitCodeConflicts, fmt.Errorf("init --recursive skipped %d conflict(s) (exit code %d)", n, ExitCodeConflicts))
 	}
 	return nil
 }

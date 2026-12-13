@@ -202,15 +202,25 @@ type RecursiveSyncResult struct {
 	Workspaces []WorkspaceSync `json:"workspaces"`
 }
 
-// Conflicts returns the total number of conflict-skipped files across workspaces.
+// Conflicts returns the total number of conflict-skipped files across
+// workspaces. Workspaces that failed are counted by Failed, not here.
 func (r RecursiveSyncResult) Conflicts() int {
+	n := 0
+	for _, w := range r.Workspaces {
+		if w.Err == "" {
+			n += w.Sync.Conflicts
+		}
+	}
+	return n
+}
+
+// Failed returns the number of workspaces whose sync returned an error.
+func (r RecursiveSyncResult) Failed() int {
 	n := 0
 	for _, w := range r.Workspaces {
 		if w.Err != "" {
 			n++
-			continue
 		}
-		n += w.Sync.Conflicts
 	}
 	return n
 }
@@ -264,6 +274,29 @@ type WorkspaceInit struct {
 type RecursiveInitResult struct {
 	Root       string          `json:"root"`
 	Workspaces []WorkspaceInit `json:"workspaces"`
+}
+
+// Conflicts returns the total number of conflict-skipped files across
+// initialized workspaces. Workspaces that failed are counted by Failed.
+func (r RecursiveInitResult) Conflicts() int {
+	n := 0
+	for _, w := range r.Workspaces {
+		if w.Err == "" {
+			n += w.Init.Conflicts
+		}
+	}
+	return n
+}
+
+// Failed returns the number of workspaces whose init returned an error.
+func (r RecursiveInitResult) Failed() int {
+	n := 0
+	for _, w := range r.Workspaces {
+		if w.Err != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // InitRecursive initializes every workspace candidate under the root that does

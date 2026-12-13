@@ -36,7 +36,7 @@ var skipWorkspaceDirs = map[string]bool{
 //
 // Every returned path is guaranteed to stay inside root: patterns are validated
 // by manifest.ValidateWorkspaces, glob matches are checked with
-// filepath.IsLocal, and symlinked directories are never followed.
+// filepath.IsLocal, and no path component below root may be a symlink.
 func ResolveWorkspaces(root string, patterns []string) ([]string, error) {
 	if err := manifest.ValidateWorkspaces(patterns); err != nil {
 		return nil, err
@@ -75,12 +75,9 @@ func ResolveWorkspaces(root string, patterns []string) ([]string, error) {
 				if err != nil || !filepath.IsLocal(rel) {
 					return nil, fmt.Errorf("workspaces glob %q resolved outside the repository root: %s", pattern, m)
 				}
-				info, err := os.Lstat(m)
-				if err != nil {
-					continue // dangling glob match
-				}
-				if info.Mode()&os.ModeSymlink != 0 {
-					continue // never follow a symlinked workspace
+				info, ok := lstatNoSymlinks(absRoot, rel)
+				if !ok {
+					continue // dangling match, or a symlink on the way: never follow it
 				}
 				if !info.IsDir() || !hasManifest(m) {
 					continue
@@ -134,6 +131,24 @@ func ResolveWorkspaces(root string, patterns []string) ([]string, error) {
 	return out, nil
 }
 
+// lstatNoSymlinks walks rel (a local path below absRoot) one component at a
+// time and returns the Lstat of the last one. ok is false when any component
+// is missing or is a symbolic link. filepath.Glob follows symlinks on
+// intermediate directories ("link/*" lists the link target's children), so
+// checking only the final component would let a workspace escape the root.
+func lstatNoSymlinks(absRoot, rel string) (info os.FileInfo, ok bool) {
+	cur := absRoot
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			return nil, false
+		}
+		info = fi
+	}
+	return info, info != nil
+}
+
 func hasManifest(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, manifest.FileName))
 	return err == nil && !info.IsDir()
@@ -173,11 +188,8 @@ func ResolveWorkspaceCandidates(root string, patterns []string) ([]string, error
 			if err != nil || !filepath.IsLocal(rel) {
 				return nil, fmt.Errorf("workspaces glob %q resolved outside the repository root: %s", pattern, m)
 			}
-			info, err := os.Lstat(m)
-			if err != nil {
-				continue
-			}
-			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			info, ok := lstatNoSymlinks(absRoot, rel)
+			if !ok || !info.IsDir() {
 				continue
 			}
 			if seen[m] {

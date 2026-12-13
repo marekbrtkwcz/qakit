@@ -122,6 +122,9 @@ func runSyncRecursive(cmd *cobra.Command, opts *globalOptions, dir string, dryRu
 		}
 	}
 
+	if n := res.Failed(); n > 0 {
+		return fmt.Errorf("sync --recursive failed in %d workspace(s); see the per-workspace errors above (or \"error\" in --json)", n)
+	}
 	if res.Conflicts() > 0 {
 		return exitError(ExitCodeConflicts, fmt.Errorf("sync --recursive skipped %d conflict(s) across workspaces (exit code %d); re-run with --force to overwrite managed files", res.Conflicts(), ExitCodeConflicts))
 	}

@@ -6,6 +6,27 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **Monorepo support (`workspaces` in `.qakit.json` + `--recursive`):** the root manifest lists workspace globs (for example `["services/*", "packages/*"]`); without them, directories with their own `.qakit.json` are auto-discovered up to 3 levels deep (skipping hidden, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, `__pycache__`). `status`, `audit`, `verify`, and `check` accept `--recursive` and aggregate per-workspace results (`{"root", "workspaces": [...]}` in JSON, worst exit code wins). `sync --recursive` syncs each workspace with its own preset, modules, and adapters; `init --recursive` initializes only glob-matched directories without a `.qakit.json` and requires explicit globs. `check --recursive` does not support `--sarif`, `--summary`, or `--record`. Recursive mode is CLI-only (not exposed over MCP).
+
+### Security
+- **Workspaces never escape the repository through a symlinked directory (`internal/engine/workspaces.go`):** `filepath.Glob` follows symlinks on intermediate directories, and only the final path component was checked, so a root symlink `link -> /elsewhere` with `"workspaces": ["link/*"]` made `status`/`audit`/`verify`/`check --recursive` read, and `sync`/`init --recursive` write, outside the repository. Every component below the root is now checked; matches through a symlink are skipped.
+- **Flaky-gate quarantine can no longer be used by an agent to silence a gate:**
+  - `expires` in `.qakit.quarantine.json` may be at most 30 days ahead; a later date fails `qakit verify` (previously `2099-12-31` muted a gate indefinitely).
+  - Over MCP, `qakit_verify` and `qakit_check` honor only quarantine entries committed at `HEAD` (`verify.ErrUncommittedQuarantine`), as they already did for custom `verify.gates`. Removing entries stays allowed. The CLI is unchanged.
+  - `qakit audit --ratchet` reports a `ratchet-regression` when quarantine entries are added (a file missing at the base counts as empty) or an existing entry's `expires` is pushed later.
+  - The `hooks` module's `protect-qa-config.sh` blocks agent file-edit tools from editing `.qakit.quarantine.json` and, unlike other configs, also from creating it.
+
+### Fixed
+- **`qakit init --recursive --json` always exited 0:** failed workspaces and conflicts were only counted when printing text. JSON output now exits `1` for failed workspaces and `3` for conflicts, the same as text output.
+- **`qakit sync --recursive` reported a failed workspace as a conflict:** a workspace that could not be synced (for example an unreadable `.qakit.json`) exited `3` with advice to re-run with `--force`, which could not help. It now exits `1` and points to the per-workspace error; `RecursiveSyncResult.Conflicts()` counts only conflict-skipped files, and the new `Failed()` counts failed workspaces (also on `RecursiveInitResult`).
+- **`qakit audit --ratchet` missed new waivers:** the base count was a raw `git grep "qakit-waiver:"` (it also matched string literals, docs comments, and expired or invalid waivers) while the current count came from the scanner, so the inflated base hid new waivers; in this repository about 26 could be added unnoticed. With `--since`, the current count was also cut down to changed lines. Both sides are now measured by the same scanner, with the same skip directories and excludes, over the whole tree.
+- **This repository's own `qakit audit` failed in CI:** a platform skip in `internal/engine/workspaces_test.go` lacked the `qakit-waiver` comment every other symlink skip carries.
+
+### Upgrade notes
+- An existing `.qakit.quarantine.json` entry whose `expires` lies more than 30 days ahead now fails `qakit verify`; shorten it (and renew it later if the gate is still being stabilized).
+- Agents calling `qakit_verify` over MCP need the quarantine file committed before its entries take effect.
+
 ## [1.3.0] — 2026-12-13
 
 ### Added
