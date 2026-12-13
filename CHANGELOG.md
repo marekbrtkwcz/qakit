@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-13
+
 ### Added
 - **Monorepo support (`workspaces` in `.qakit.json` + `--recursive`):** the root manifest lists workspace globs (for example `["services/*", "packages/*"]`); without them, directories with their own `.qakit.json` are auto-discovered up to 3 levels deep (skipping hidden, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, `__pycache__`). `status`, `audit`, `verify`, and `check` accept `--recursive` and aggregate per-workspace results (`{"root", "workspaces": [...]}` in JSON, worst exit code wins). `sync --recursive` syncs each workspace with its own preset, modules, and adapters; `init --recursive` initializes only glob-matched directories without a `.qakit.json` and requires explicit globs. `check --recursive` does not support `--sarif`, `--summary`, or `--record`. Recursive mode is CLI-only (not exposed over MCP).
 

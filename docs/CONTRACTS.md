@@ -24,7 +24,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.3.0",
+  "qakitVersion": "1.4.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
