@@ -91,9 +91,11 @@ qakit remove ux-wcag --dir ./path/to/repo
 # Check drift, silent skips/expired waivers, and inspect unified diffs (read-only)
 qakit status --dir ./path/to/repo
 qakit diff --dir ./path/to/repo
-qakit audit --dir ./path/to/repo                    # detect unwaived/expired skips & suppressions (exit 2 on findings)
+qakit audit --dir ./path/to/repo                    # detect unwaived/expired skips, tautologies, empty catches/tests, runner weakening (exit 2)
+qakit audit --dir ./path/to/repo --ratchet          # fail if coverage thresholds (fail_under/coverageThreshold), baseline, or waivers regressed vs HEAD
 qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existing findings once, fail only on NEW ones
 qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
+qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
@@ -143,7 +145,7 @@ Precedence: Playwright config → `go.mod` → Python project files → `package
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_check`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
 - **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 

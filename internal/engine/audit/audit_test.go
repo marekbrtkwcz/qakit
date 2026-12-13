@@ -162,7 +162,7 @@ func TestRunSkipsDefaultDirsBinaryAndExcludes(t *testing.T) {
 	writeTestFile(t, dir, ".agents/skills/qa-review/SKILL.md", `test.skip("docs prose")`)
 	writeTestFile(t, dir, "legacy/old.spec.ts", `test.skip("excluded dir", () => {});`)
 	writeTestFile(t, dir, "tests/binary.js", "test.skip()\x00binary")
-	writeTestFile(t, dir, "tests/clean.spec.ts", `test("passes", () => { expect(1).toBe(1); });`)
+	writeTestFile(t, dir, "tests/clean.spec.ts", `test("passes", () => { expect(sum(1, 1)).toBe(2); });`)
 
 	res, err := Run(Options{Dir: dir, Exclude: []string{"legacy"}, Now: now})
 	if err != nil {
@@ -448,7 +448,7 @@ describe.skipIf(!live)("live", () => {});
 it.runIf(enabled)("y", () => {});
 test("z", (t) => { t.skip("later"); });
 it("m", function () { this.skip(); });
-test("ok", { skip: false }, () => {});
+test("ok", { skip: false }, () => { expect(result).toBe(200); });
 const page = await db.findMany({ skip: 10, take: 5 });
 `)
 	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)})

@@ -156,11 +156,12 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Exclude    []string `json:"exclude"`
 			NoBaseline bool     `json:"no_baseline"`
 			Since      string   `json:"since"`
+			Ratchet    bool     `json:"ratchet"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude, IgnoreBaseline: args.NoBaseline, Since: args.Since})
+		res, err := engine.Audit(engine.AuditOptions{Dir: args.Dir, Exclude: args.Exclude, IgnoreBaseline: args.NoBaseline, Since: args.Since, Ratchet: args.Ratchet})
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -257,6 +258,40 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			// Custom gates are arbitrary commands: over MCP they must be
 			// committed, so editing .qakit.json is not a shell bypass.
 			RequireCommittedGates: true,
+		})
+		if err != nil {
+			return toolError(err), nil
+		}
+		return toolJSON(res), nil
+
+	case "qakit_check":
+		var args struct {
+			Dir        string `json:"dir"`
+			SkipDoctor bool   `json:"skip_doctor"`
+			SkipStatus bool   `json:"skip_status"`
+			SkipAudit  bool   `json:"skip_audit"`
+			SkipVerify bool   `json:"skip_verify"`
+			FailFast   bool   `json:"fail_fast"`
+			Ratchet    bool   `json:"ratchet"`
+			Since      string `json:"since"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		res, err := engine.Check(engine.CheckOptions{
+			Dir:                   args.Dir,
+			QakitVersion:          s.version,
+			SkipDoctor:            args.SkipDoctor,
+			SkipStatus:            args.SkipStatus,
+			SkipAudit:             args.SkipAudit,
+			SkipVerify:            args.SkipVerify,
+			FailFast:              args.FailFast,
+			Ratchet:               args.Ratchet,
+			Since:                 args.Since,
+			OverlayApprover:       denyRemoteFetch,
+			RequireCommittedGates: true,
+			Context:               ctx,
+			VerifyHooks:           verifyHooks(newProgressReporter(ctx, sess, proto.progressToken)),
 		})
 		if err != nil {
 			return toolError(err), nil

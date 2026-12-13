@@ -68,6 +68,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(
 		newAddCmd(opts),
 		newAuditCmd(opts),
+		newCheckCmd(opts),
 		newDiffCmd(opts),
 		newDoctorCmd(opts),
 		newInitCmd(opts),

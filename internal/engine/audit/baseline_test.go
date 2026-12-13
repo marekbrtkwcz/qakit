@@ -45,7 +45,7 @@ func TestBaselineAcceptsKnownAndFailsOnNewFindings(t *testing.T) {
 	}
 
 	// 3. Fixed findings are reported as stale baseline entries.
-	writeTestFile(t, dir, "a.spec.ts", "test(\"fixed\", () => {});\n")
+	writeTestFile(t, dir, "a.spec.ts", "test(\"fixed\", () => { expect(status).toBe(200); });\n")
 	if err := os.Remove(filepath.Join(dir, "b.spec.ts")); err != nil {
 		t.Fatal(err)
 	}

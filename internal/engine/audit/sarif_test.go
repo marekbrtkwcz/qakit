@@ -60,7 +60,7 @@ it.skip("waived", () => {});
 		t.Fatalf("unexpected SARIF envelope:\n%s", buf.String())
 	}
 	run := log.Runs[0]
-	if run.Tool.Driver.Name != "qakit audit" || run.Tool.Driver.Version != "1.2.3" || len(run.Tool.Driver.Rules) != 4 {
+	if run.Tool.Driver.Name != "qakit audit" || run.Tool.Driver.Version != "1.2.3" || len(run.Tool.Driver.Rules) != len(allSARIFRules) {
 		t.Fatalf("unexpected driver: %+v", run.Tool.Driver)
 	}
 	if len(run.Results) != 2 {

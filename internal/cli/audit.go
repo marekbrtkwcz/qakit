@@ -20,6 +20,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		writeBaseline bool
 		pruneBaseline bool
 		since         string
+		ratchet       bool
 	)
 
 	cmd := &cobra.Command{
@@ -46,6 +47,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				BaselinePath:   baselinePath,
 				IgnoreBaseline: noBaseline || writeBaseline,
 				Since:          since,
+				Ratchet:        ratchet,
 			})
 			if err != nil {
 				return err
@@ -164,6 +166,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("no-baseline", "write-baseline", "prune-baseline")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
+	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Fail if coverage thresholds (fail_under / coverageThreshold), baseline debt, or active waivers regressed vs HEAD (or --since)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
 	return cmd

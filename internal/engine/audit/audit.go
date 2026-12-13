@@ -38,6 +38,11 @@ const (
 	RuleSuppressLint      Rule = "suppress-lint"
 	RuleSuppressType      Rule = "suppress-type"
 	RuleCIContinueOnError Rule = "ci-continue-on-error"
+	RuleTautologyAssert   Rule = "tautology-assert"
+	RuleEmptyCatch        Rule = "empty-catch"
+	RuleEmptyTest         Rule = "empty-test"
+	RuleRunnerWeakening   Rule = "runner-weakening"
+	RuleRatchetRegression Rule = "ratchet-regression"
 )
 
 // Options configures a silent-skip and waiver audit.
@@ -58,6 +63,10 @@ type Options struct {
 	// Only findings on added/modified lines are reported; unchanged lines are
 	// not re-reported even if they contain skips.
 	Since string
+	// Ratchet fails the audit if coverage thresholds (fail_under /
+	// coverageThreshold), baseline debt, or active waivers regressed relative
+	// to HEAD (or Since when set).
+	Ratchet bool
 }
 
 // Waiver holds the parsed metadata from a `qakit-waiver:` comment, or from a
@@ -181,6 +190,20 @@ var (
 	}
 	ciWorkflowRules = []rulePattern{
 		{rule: RuleCIContinueOnError, re: regexp.MustCompile(`^\s*(?:-\s+)?continue-on-error\s*:\s*true\b`)},
+		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|\bpytest\b[^\n]*\s(?:-k\s+["']?not\b|--deselect(?:=|\s))`)},
+	}
+	jsTestExtraRules = []rulePattern{
+		{rule: RuleTautologyAssert, re: regexp.MustCompile(`\bexpect\s*\(\s*(?:true\s*\)\s*\.\s*(?:toBe\s*\(\s*true\s*\)|toEqual\s*\(\s*true\s*\)|toStrictEqual\s*\(\s*true\s*\)|toBeTruthy\s*\(\s*\))|false\s*\)\s*\.\s*(?:toBe\s*\(\s*false\s*\)|toEqual\s*\(\s*false\s*\)|toBeFalsy\s*\(\s*\))|1\s*\)\s*\.\s*toBe\s*\(\s*1\s*\))|\bassert\.(?:ok\s*\(\s*true\s*\)|(?:strictEqual|equal)\s*\(\s*true\s*,\s*true\s*\))`)},
+		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}`)},
+		{rule: RuleEmptyTest, re: regexp.MustCompile(`\b(?:it|test)\s*\([^)]*,\s*(?:async\s*)?(?:\([^)]*\)\s*=>|function\s*\([^)]*\))\s*\{\s*\}\s*\)`)},
+	}
+	pyTestExtraRules = []rulePattern{
+		{rule: RuleTautologyAssert, re: regexp.MustCompile(`^\s*assert\s+True(?:\s*(?:,|$))|\bassert(?:Equal\s*\(\s*True\s*,\s*True\s*\)|True\s*\(\s*True\s*\))`)},
+		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bexcept\b[^:]*:\s*pass\b`)},
+		{rule: RuleEmptyTest, re: regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\([^)]*\)\s*:\s*(?:pass|\.\.\.)\s*$`)},
+	}
+	runnerConfigRules = []rulePattern{
+		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))`)},
 	}
 
 	waiverMarkerRe = regexp.MustCompile(`(?i)qakit-waiver\s*:\s*(.+)$`)
@@ -335,6 +358,17 @@ func Run(opts Options) (Result, error) {
 	}
 	res.Waived = len(res.Waivers)
 	res.OptedIn = len(res.OptIns)
+	if opts.Ratchet {
+		ratchetFindings, err := runRatchet(dir, opts.Since, excludes, opts.BaselinePath, res.Waived)
+		if err != nil {
+			return Result{}, err
+		}
+		for _, rf := range ratchetFindings {
+			res.Findings = append(res.Findings, rf)
+			res.Unwaived++
+		}
+		sortFindings(res.Findings)
+	}
 	res.Passed = len(res.Findings) == 0
 	return res, nil
 }
@@ -354,6 +388,28 @@ func isExcluded(relSlash, baseName string, excludes []string) bool {
 	return false
 }
 
+func isJSTestFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
+		strings.Contains(lower, "/__tests__/") || strings.HasPrefix(lower, "__tests__/")
+}
+
+func isPyTestFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py")
+}
+
+func isRunnerConfigFile(lower string) bool {
+	base := path.Base(lower)
+	switch base {
+	case "package.json", "pyproject.toml", "pytest.ini", "tox.ini", "setup.cfg":
+		return true
+	}
+	return strings.HasPrefix(base, "vitest.config.") ||
+		strings.HasPrefix(base, "jest.config.") ||
+		strings.HasPrefix(base, "playwright.config.")
+}
+
 func rulesForFile(relSlash string) []rulePattern {
 	lower := strings.ToLower(relSlash)
 	if strings.HasSuffix(lower, ".min.js") || strings.HasSuffix(lower, ".min.mjs") {
@@ -362,8 +418,17 @@ func rulesForFile(relSlash string) []rulePattern {
 	if strings.HasPrefix(lower, ".github/workflows/") && (strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml")) {
 		return ciWorkflowRules
 	}
+	if isRunnerConfigFile(lower) {
+		if filepath.Ext(lower) == ".ts" || filepath.Ext(lower) == ".js" || filepath.Ext(lower) == ".mjs" || filepath.Ext(lower) == ".cjs" || filepath.Ext(lower) == ".mts" || filepath.Ext(lower) == ".cts" {
+			return append(append([]rulePattern(nil), jsRules...), runnerConfigRules...)
+		}
+		return runnerConfigRules
+	}
 	switch filepath.Ext(lower) {
 	case ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs":
+		if isJSTestFile(lower) {
+			return append(append([]rulePattern(nil), jsRules...), jsTestExtraRules...)
+		}
 		return jsRules
 	case ".go":
 		if strings.HasSuffix(lower, "_test.go") {
@@ -371,6 +436,9 @@ func rulesForFile(relSlash string) []rulePattern {
 		}
 		return []rulePattern{goLintRule}
 	case ".py":
+		if isPyTestFile(lower) {
+			return append(append([]rulePattern(nil), pyRules...), pyTestExtraRules...)
+		}
 		return pyRules
 	default:
 		return nil
@@ -425,13 +493,21 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			if matchedRules[rp.rule] {
 				continue
 			}
+			// Do not double-report an empty body on a test line that already
+			// triggered skip-test (e.g. `test.skip("...", () => {})`).
+			if rp.rule == RuleEmptyTest && matchedRules[RuleSkipTest] {
+				continue
+			}
+			if lang == langPython && rp.rule == RuleEmptyTest && i > 0 && i-1 < len(codeLines) && pyRules[0].re.MatchString(codeLines[i-1]) {
+				continue
+			}
 			// Executable skip rules match against codeLines (strings and
 			// comments masked out); lint/type rules match against commentLine
 			// (only comment text preserved) so string literals never trigger
 			// false positives; CI YAML rules match against the raw line.
 			target := line
 			switch rp.rule {
-			case RuleSkipTest:
+			case RuleSkipTest, RuleTautologyAssert, RuleEmptyCatch, RuleEmptyTest:
 				target = codeLine
 			case RuleSuppressLint, RuleSuppressType:
 				target = commentLine
@@ -439,7 +515,7 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			if !rp.re.MatchString(target) || (rp.unless != nil && rp.unless.MatchString(target)) {
 				continue
 			}
-			if rp.rule == RuleSkipTest && isCommentOnlyLineAt(lines, noCommentLines, i, lang) {
+			if (rp.rule == RuleSkipTest || rp.rule == RuleTautologyAssert || rp.rule == RuleEmptyCatch || rp.rule == RuleEmptyTest) && isCommentOnlyLineAt(lines, noCommentLines, i, lang) {
 				continue
 			}
 			matchedRules[rp.rule] = true
@@ -475,7 +551,101 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			}
 		}
 	}
+	if lang == langPython && isPyTestFile(strings.ToLower(relSlash)) {
+		extraF, extraW, extraO := scanPythonMultilineEmpty(relSlash, lines, codeLines, noCommentLines, today)
+		findings = append(findings, extraF...)
+		waivers = append(waivers, extraW...)
+		optIns = append(optIns, extraO...)
+	}
 	return findings, waivers, optIns
+}
+
+var (
+	pyDefTestHeaderRe = regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\([^)]*\)\s*:\s*$`)
+	pyExceptHeaderRe  = regexp.MustCompile(`^\s*except\b[^:]*:\s*$`)
+	pyPassOnlyRe      = regexp.MustCompile(`^\s*(?:pass|\.\.\.)\s*$`)
+)
+
+func scanPythonMultilineEmpty(relSlash string, lines, codeLines, noCommentLines []string, today time.Time) (findings, waivers, optIns []Finding) {
+	for i := 0; i < len(codeLines); i++ {
+		var rule Rule
+		switch {
+		case pyDefTestHeaderRe.MatchString(codeLines[i]):
+			// Skip reporting empty-test when the function is already decorated
+			// with a skip/xfail marker on the immediately preceding line.
+			if i > 0 && pyRules[0].re.MatchString(codeLines[i-1]) {
+				continue
+			}
+			rule = RuleEmptyTest
+		case pyExceptHeaderRe.MatchString(codeLines[i]):
+			rule = RuleEmptyCatch
+		default:
+			continue
+		}
+		headerIndent := leadingSpaces(codeLines[i])
+		// Find first non-empty, non-comment body line.
+		j := i + 1
+		for j < len(codeLines) && strings.TrimSpace(codeLines[j]) == "" {
+			j++
+		}
+		if j >= len(codeLines) || leadingSpaces(codeLines[j]) <= headerIndent || !pyPassOnlyRe.MatchString(codeLines[j]) {
+			continue
+		}
+		// Ensure there are no further body statements at the same or deeper indent.
+		k := j + 1
+		for k < len(codeLines) && strings.TrimSpace(codeLines[k]) == "" {
+			k++
+		}
+		if k < len(codeLines) && leadingSpaces(codeLines[k]) > headerIndent {
+			continue
+		}
+
+		w, found := findAdjacentWaiver(lines, noCommentLines, i, langPython)
+		f := Finding{
+			Path:    relSlash,
+			Line:    i + 1,
+			Rule:    rule,
+			Snippet: truncateSnippet(strings.TrimSpace(lines[i]), 120),
+		}
+		switch {
+		case !found:
+			f.Status = StatusUnwaived
+			findings = append(findings, f)
+		case w.OptIn:
+			f.Waiver = w
+			f.Status = evaluateOptIn(w, rule, noCommentLines)
+			if f.Status == StatusOptIn {
+				optIns = append(optIns, f)
+			} else {
+				findings = append(findings, f)
+			}
+		default:
+			f.Waiver = w
+			status := evaluateWaiver(w, today)
+			f.Status = status
+			if status == StatusWaived {
+				waivers = append(waivers, f)
+			} else {
+				findings = append(findings, f)
+			}
+		}
+	}
+	return findings, waivers, optIns
+}
+
+func leadingSpaces(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case ' ':
+			n++
+		case '\t':
+			n += 4
+		default:
+			return n
+		}
+	}
+	return n
 }
 
 // commentOnlyLine extracts only the comment portions of line using the

@@ -13,7 +13,7 @@ import (
 func TestAuditCLICleanAndFindings(t *testing.T) {
 	dir := t.TempDir()
 	cleanFile := filepath.Join(dir, "ok.spec.ts")
-	if err := os.WriteFile(cleanFile, []byte("test('ok', () => {});\n"), 0o644); err != nil {
+	if err := os.WriteFile(cleanFile, []byte("test('ok', () => { expect(status).toBe(200); });\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

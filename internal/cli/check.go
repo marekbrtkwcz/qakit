@@ -1,0 +1,158 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/marekbrtkwcz/qakit/internal/engine"
+)
+
+func newCheckCmd(opts *globalOptions) *cobra.Command {
+	var (
+		dir           string
+		skipDoctor    bool
+		skipStatus    bool
+		skipAudit     bool
+		skipVerify    bool
+		failFast      bool
+		ratchet       bool
+		since         string
+		excludes      []string
+		rounds        int
+		timeout       time.Duration
+		sarifPath     string
+		summaryPath   string
+		githubSummary bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Run doctor, status, audit, and verify in one pass with unified exit code, JSON, SARIF, and Markdown summary",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
+			res, err := engine.Check(engine.CheckOptions{
+				Dir:             dir,
+				QakitVersion:    resolvedVersion(),
+				SkipDoctor:      skipDoctor,
+				SkipStatus:      skipStatus,
+				SkipAudit:       skipAudit,
+				SkipVerify:      skipVerify,
+				FailFast:        failFast,
+				Ratchet:         ratchet,
+				Since:           since,
+				Exclude:         excludes,
+				Rounds:          rounds,
+				Timeout:         timeout,
+				OverlayApprover: overlayApprover(cmd, opts, false),
+				Context:         ctx,
+			})
+			if err != nil {
+				return err
+			}
+
+			if sarifPath != "" {
+				if err := writeReportFile(sarifPath, func(w io.Writer) error {
+					return engine.WriteCheckSARIF(w, res, resolvedVersion())
+				}); err != nil {
+					return fmt.Errorf("write SARIF report: %w", err)
+				}
+			}
+
+			if summaryPath != "" {
+				if err := writeReportFile(summaryPath, func(w io.Writer) error {
+					return engine.WriteCheckMarkdown(w, res)
+				}); err != nil {
+					return fmt.Errorf("write Markdown summary: %w", err)
+				}
+			}
+			if githubSummary {
+				if ghPath := strings.TrimSpace(os.Getenv("GITHUB_STEP_SUMMARY")); ghPath != "" {
+					var buf bytes.Buffer
+					if err := engine.WriteCheckMarkdown(&buf, res); err != nil {
+						return fmt.Errorf("render GitHub step summary: %w", err)
+					}
+					buf.WriteByte('\n')
+					f, openErr := os.OpenFile(ghPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+					if openErr != nil {
+						return fmt.Errorf("open GITHUB_STEP_SUMMARY: %w", openErr)
+					}
+					_, writeErr := f.Write(buf.Bytes())
+					closeErr := f.Close()
+					if writeErr != nil {
+						return fmt.Errorf("write GITHUB_STEP_SUMMARY: %w", writeErr)
+					}
+					if closeErr != nil {
+						return fmt.Errorf("close GITHUB_STEP_SUMMARY: %w", closeErr)
+					}
+				}
+			}
+
+			out := cmd.OutOrStdout()
+			if opts.json {
+				if err := writeJSON(out, res); err != nil {
+					return err
+				}
+				if !res.Passed {
+					return exitError(res.ExitCode, fmt.Errorf("qakit check failed (exit code %d)", res.ExitCode))
+				}
+				return nil
+			}
+
+			plain := isPlainMode(opts.plain, out)
+			fmt.Fprintf(out, "%sqakit check dir=%s\n\n", headerPrefix("🧪", plain), res.Dir)
+			for _, st := range res.Stages {
+				badge := checkStageBadge(st.Status, plain)
+				fmt.Fprintf(out, "  %s %-8s %s\n", padRight(badge, 8), st.Name, st.Detail)
+			}
+
+			if !res.Passed {
+				fmt.Fprintf(out, "\n%sCheck failed (exit code %d).\n", headerPrefix("❌", plain), res.ExitCode)
+				return exitError(res.ExitCode, fmt.Errorf("qakit check failed (exit code %d)", res.ExitCode))
+			}
+			fmt.Fprintf(out, "\n%sAll checks passed.\n", headerPrefix("✅", plain))
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")
+	cmd.Flags().BoolVar(&skipDoctor, "skip-doctor", false, "Skip the doctor environment check")
+	cmd.Flags().BoolVar(&skipStatus, "skip-status", false, "Skip the status drift check")
+	cmd.Flags().BoolVar(&skipAudit, "skip-audit", false, "Skip the silent-skip / ratchet audit")
+	cmd.Flags().BoolVar(&skipVerify, "skip-verify", false, "Skip running verification gates")
+	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop at the first failing stage or verification gate")
+	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Enable --ratchet in the audit stage (block coverage/baseline/waiver regressions)")
+	cmd.Flags().StringVar(&since, "since", "", "Limit audit stage (and ratchet base) to changes since this git ref")
+	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "Additional paths/globs to exclude in the audit stage (repeatable)")
+	cmd.Flags().IntVar(&rounds, "rounds", 0, "Verification rounds for the verify stage (default: 2)")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout for the verify stage (e.g. 2m)")
+	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a combined SARIF 2.1.0 report (audit + verify) to this path")
+	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
+	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
+
+	return cmd
+}
+
+func checkStageBadge(status string, plain bool) string {
+	if plain {
+		return "[" + strings.ToUpper(status) + "]"
+	}
+	switch status {
+	case "pass":
+		return "✅ PASS"
+	case "fail":
+		return "❌ FAIL"
+	default:
+		return "⏩ SKIP"
+	}
+}

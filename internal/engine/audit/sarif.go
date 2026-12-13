@@ -82,6 +82,23 @@ var ruleDescriptions = map[Rule]string{
 	RuleSuppressLint:      "Lint rule suppressed without a valid qakit-waiver",
 	RuleSuppressType:      "Type check suppressed without a valid qakit-waiver",
 	RuleCIContinueOnError: "CI step allowed to fail (continue-on-error) without a valid qakit-waiver",
+	RuleTautologyAssert:   "Tautological assertion (e.g. expect(true).toBe(true), assert True) without a valid qakit-waiver",
+	RuleEmptyCatch:        "Empty catch/except block swallowing errors in a test without a valid qakit-waiver",
+	RuleEmptyTest:         "Empty test body with no assertions without a valid qakit-waiver",
+	RuleRunnerWeakening:   "Test runner configured to pass with no tests or deselect tests (--passWithNoTests, -k not, --deselect)",
+	RuleRatchetRegression: "Quality gate ratchet regressed (coverage threshold lowered or waiver/baseline debt increased)",
+}
+
+var allSARIFRules = []Rule{
+	RuleSkipTest,
+	RuleSuppressLint,
+	RuleSuppressType,
+	RuleCIContinueOnError,
+	RuleTautologyAssert,
+	RuleEmptyCatch,
+	RuleEmptyTest,
+	RuleRunnerWeakening,
+	RuleRatchetRegression,
 }
 
 // WriteSARIF renders an audit as SARIF 2.1.0 for code scanning: every
@@ -91,8 +108,8 @@ var ruleDescriptions = map[Rule]string{
 // Findings accepted by the audit baseline carry an external suppression.
 // Paths are relative to the scanned directory (uriBaseId %SRCROOT%).
 func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
-	rules := make([]sarifRule, 0, len(ruleDescriptions))
-	for _, r := range []Rule{RuleSkipTest, RuleSuppressLint, RuleSuppressType, RuleCIContinueOnError} {
+	rules := make([]sarifRule, 0, len(allSARIFRules))
+	for _, r := range allSARIFRules {
 		rules = append(rules, sarifRule{
 			ID:               string(r),
 			Name:             string(r),
