@@ -80,6 +80,23 @@ type Manifest struct {
 	Verify               *VerifyConfig        `json:"verify,omitempty"`
 	Audit                *AuditConfig         `json:"audit,omitempty"`
 	Files                map[string]FileEntry `json:"files"`
+	// Workspaces lists glob patterns (relative to the repository root) that
+	// resolve to workspace directories, each with its own .qakit.json. Used by
+	// `qakit status/audit/verify --recursive`. Empty means auto-discovery.
+	Workspaces []string `json:"workspaces,omitempty"`
+}
+
+// ValidateWorkspaces rejects workspace patterns that are absolute or escape
+// the repository root, so a tampered .qakit.json can never point qakit at
+// directories outside the monorepo.
+func ValidateWorkspaces(patterns []string) error {
+	for _, p := range patterns {
+		clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(p)))
+		if clean == "" || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {
+			return fmt.Errorf("invalid workspaces entry %q: must be a relative path or glob inside the repository", p)
+		}
+	}
+	return nil
 }
 
 // SHA256Hex returns the lowercase hex-encoded SHA-256 digest of data.
@@ -104,6 +121,9 @@ func Load(dir string) (Manifest, error) {
 	}
 	if m.Files == nil {
 		m.Files = map[string]FileEntry{}
+	}
+	if err := ValidateWorkspaces(m.Workspaces); err != nil {
+		return Manifest{}, fmt.Errorf("parse %s: %w", FileName, err)
 	}
 	return m, nil
 }

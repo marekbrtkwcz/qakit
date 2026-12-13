@@ -31,6 +31,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		junitPath string
 		sarifPath string
 		record    bool
+		recursive bool
 	)
 
 	cmd := &cobra.Command{
@@ -43,6 +44,10 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
+
+			if recursive {
+				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast)
+			}
 
 			// Live progress is stderr-only: stdout stays a clean result table (or
 			// pure JSON), so piping verify into jq never sees a half-written gate.
@@ -230,8 +235,100 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report to this path")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report to this path")
 	cmd.Flags().BoolVar(&record, "record", false, "Append run metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
+	cmd.Flags().BoolVar(&recursive, "recursive", false, "Run gates in the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "sarif")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
 
 	return cmd
+}
+
+func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gates []string, rounds int, timeout time.Duration, failFast bool) error {
+	plain := isPlainMode(opts.plain, cmd.OutOrStdout())
+	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var hooks engine.VerifyHooks
+	if !opts.json {
+		progress := cmd.ErrOrStderr()
+		errPlain := isPlainMode(opts.plain, progress)
+		hooks = engine.VerifyHooks{
+			OnStart: func(gate engine.GateCommand, round int) {
+				fmt.Fprintf(progress, "  %s round=%d %-12s %s\n",
+					padRight(progressBadge(gateBadgeRunning, errPlain), gateColumnWidth), round, gate.Name, strings.Join(gate.Command, " "))
+			},
+			OnOutput: func(gate string, round int, line string) {
+				fmt.Fprintf(progress, "  %s %s\n", progressGutter(errPlain), line)
+			},
+			OnFinish: func(run engine.GateRun) {
+				fmt.Fprintf(progress, "  %s round=%d %-12s %-8s (%dms)\n",
+					padRight(progressBadge(gateBadgeOf(run), errPlain), gateColumnWidth), run.Round, run.Gate,
+					strings.Join(run.Command, " "), run.DurationMs)
+			},
+		}
+	}
+
+	res, err := engine.VerifyRecursive(engine.VerifyOptions{
+		Dir:      dir,
+		Gates:    gates,
+		FailFast: failFast,
+		Rounds:   rounds,
+		Timeout:  timeout,
+		Context:  ctx,
+		Hooks:    hooks,
+	})
+	if err != nil {
+		return err
+	}
+
+	out := cmd.OutOrStdout()
+	if opts.json {
+		if err := writeJSON(out, res); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintf(out, "%sqakit verify --recursive root=%s workspaces=%d\n", headerPrefix("🏁", plain), res.Root, len(res.Workspaces))
+		for _, w := range res.Workspaces {
+			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
+			if w.Err != "" {
+				fmt.Fprintf(out, "  error: %s\n", w.Err)
+				continue
+			}
+			for _, g := range w.Verify.Gates {
+				badge := "✅ pass"
+				if plain {
+					badge = "pass"
+				}
+				if g.ExitCode != 0 {
+					if g.Quarantined {
+						if plain {
+							badge = "QUAR"
+						} else {
+							badge = "⚠️ QUAR"
+						}
+					} else if plain {
+						badge = "FAIL"
+					} else {
+						badge = "❌ FAIL"
+					}
+				}
+				fmt.Fprintf(out, "  %s round=%d %-12s %-8s (%dms)\n", padRight(badge, gateColumnWidth), g.Round, g.Gate, strings.Join(g.Command, " "), g.DurationMs)
+			}
+			fmt.Fprintf(out, "  -> passed=%t failed=%d rounds=%d\n", w.Verify.Passed, w.Verify.Failed, w.Verify.Rounds)
+		}
+	}
+
+	if !res.Passed() {
+		failed := 0
+		for _, w := range res.Workspaces {
+			failed += w.Verify.Failed
+			if w.Err != "" {
+				failed++
+			}
+		}
+		return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed across workspaces: %d failing gate run(s) or error(s) (exit code %d)", failed, ExitCodeVerifyFailed))
+	}
+	return nil
 }
 
 // gateBadge values rendered by the live progress stream.

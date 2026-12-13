@@ -299,6 +299,15 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
+---
+
+### Wydanie `v1.4.0` — Wsparcie dla monorepo ✅ *(zrealizowane)*
+* [x] **Pole `workspaces` w `.qakit.json` roota:** lista globów względem roota (np. `["services/*", "packages/*"]`), walidowana jak ścieżki managed (odrzucane `..`, ścieżki absolutne, symlinki). Puste pole = auto-discovery: skan do głębokości 3 z pominięciem `.git`/`node_modules`/`vendor` itp., zbierające katalogi z własnym `.qakit.json`.
+* [x] **`--recursive` dla `status`, `audit` i `verify`:** root + każdy workspace z osobnym per-directory lockiem (root bez locka — uniknięcie self-deadlocku na niereentrantnym mutexie); agregacja wyników per workspace, exit code = najgorszy z wyników (drift `2`, audit `2`, verify `4`). `--json` zwraca agregat `{"root", "workspaces": [...]}`.
+* [x] **Testy:** globy, auto-discovery, odrzucenie ucieczki poza root, pomijanie symlinków, agregacja driftu/findings/gates per workspace.
+
+---
+
 ### Backlog (na później — `v1.4.0+`)
-* [ ] **Wsparcie dla monorepo:** `--recursive` lub `workspaces` w `.qakit.json` dla `status`, `audit` i `verify`.
 * [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `mobile-maestro`.
+* [ ] **`--recursive` dla `sync`/`init`/`check`:** propagacja zmian presetu/modułów do wszystkich workspace'ów (obecnie recursive jest read-only: status/audit/verify).

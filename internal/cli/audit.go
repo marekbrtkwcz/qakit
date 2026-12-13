@@ -24,6 +24,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		ratchet        bool
 		expiringWithin string
 		record         bool
+		recursive      bool
 	)
 
 	cmd := &cobra.Command{
@@ -47,6 +48,9 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			expiringDays, err := parseExpiringWithinDays(expiringWithin)
 			if err != nil {
 				return err
+			}
+			if recursive {
+				return runAuditRecursive(cmd, opts, dir, excludes, since, ratchet, expiringDays)
 			}
 			res, err := engine.Audit(engine.AuditOptions{
 				Dir:                dir,
@@ -193,9 +197,57 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Fail if coverage thresholds (fail_under / coverageThreshold), baseline debt, or active waivers regressed vs HEAD (or --since)")
 	cmd.Flags().StringVar(&expiringWithin, "expiring-within", "", "Warn (non-blocking) about active waivers expiring within this window, e.g. 14d or 14")
 	cmd.Flags().BoolVar(&record, "record", false, "Append audit metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
+	cmd.Flags().BoolVar(&recursive, "recursive", false, "Scan the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "write-baseline", "prune-baseline", "sarif")
 	return cmd
+}
+
+func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excludes []string, since string, ratchet bool, expiringDays int) error {
+	res, err := engine.AuditRecursive(engine.AuditOptions{
+		Dir:                dir,
+		Exclude:            excludes,
+		Since:              since,
+		Ratchet:            ratchet,
+		ExpiringWithinDays: expiringDays,
+	})
+	if err != nil {
+		return err
+	}
+
+	out := cmd.OutOrStdout()
+	if opts.json {
+		if err := writeJSON(out, res); err != nil {
+			return err
+		}
+	} else {
+		plain := isPlainMode(opts.plain, out)
+		fmt.Fprintf(out, "%sqakit audit --recursive root=%s workspaces=%d\n", headerPrefix("🔎", plain), res.Root, len(res.Workspaces))
+		for _, w := range res.Workspaces {
+			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
+			if w.Err != "" {
+				fmt.Fprintf(out, "  error: %s\n", w.Err)
+				continue
+			}
+			fmt.Fprintf(out, "scanned=%d\n", w.Audit.ScannedFiles)
+			printAuditFindings(out, w.Audit.Findings, plain)
+			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s), %d opt-in(s)\n",
+				w.Audit.Unwaived, w.Audit.Invalid, w.Audit.Expired, w.Audit.Waived, w.Audit.OptedIn)
+		}
+	}
+
+	if !res.Passed() {
+		total := 0
+		for _, w := range res.Workspaces {
+			total += w.Audit.Unwaived + w.Audit.Invalid + w.Audit.Expired
+			if w.Err != "" {
+				total++
+			}
+		}
+		return exitError(ExitCodeDrift, fmt.Errorf("audit failed across workspaces: %d unwaived/invalid/expired finding(s) or error(s)", total))
+	}
+	return nil
 }
 
 func printAuditFindings(out io.Writer, findings []engine.AuditFinding, plain bool) {
