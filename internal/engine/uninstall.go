@@ -1,11 +1,16 @@
 package engine
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/lockfile"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
@@ -26,6 +31,7 @@ type UninstallResult struct {
 	Files           []FileResult `json:"files"`
 	Conflicts       int          `json:"conflicts"`
 	ManifestRemoved bool         `json:"manifestRemoved"`
+	Warnings        []string     `json:"warnings,omitempty"`
 }
 
 // Uninstall removes qakit-managed files recorded in .qakit.json while
@@ -118,5 +124,32 @@ func Uninstall(opts UninstallOptions) (UninstallResult, error) {
 		Files:           results,
 		Conflicts:       conflicts,
 		ManifestRemoved: manifestRemoved,
+		Warnings:        uninstallCleanupWarnings(opts.Dir),
 	}, nil
+}
+
+// uninstallCleanupWarnings checks repository-owned config that qakit never
+// deletes automatically (.claude/settings.json and git core.hooksPath) and
+// warns when it still points at removed qakit hook scripts.
+func uninstallCleanupWarnings(dir string) []string {
+	var warnings []string
+
+	if settingsPath, err := safeJoin(dir, ".claude/settings.json"); err == nil {
+		if data, readErr := os.ReadFile(settingsPath); readErr == nil && bytes.Contains(data, []byte(".claude/hooks/")) {
+			warnings = append(warnings, ".claude/settings.json is repository-owned and was preserved, but still references removed .claude/hooks/ scripts; remove the qakit entries from its \"hooks\" block so Claude Code does not error on tool calls")
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output(); err == nil && strings.TrimSpace(string(inTree)) == "true" {
+		if rawOut, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output(); err == nil {
+			norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(string(rawOut))), "./"), "/")
+			if norm == ".githooks" {
+				warnings = append(warnings, "git core.hooksPath is still set to .githooks (whose managed scripts were removed); run 'git config --unset core.hooksPath' to restore default Git hooks")
+			}
+		}
+	}
+
+	return warnings
 }

@@ -305,8 +305,10 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
   * Po zmianach w `assets/core/` zsynchronizować samo repozytorium `qakit` przez `qakit sync`.
 * [ ] **CLI, ergonomia i zespoły:**
   * `qakit audit --expiring-within <days>` (np. `14d`): wczesne ostrzeganie o waiverach wygasających wkrótce (CLI, JSON, SARIF) bez blokowania buildu.
+  * Ochrona progów pokrycia w `qakit audit` (wykrywanie obniżenia `fail_under` / `coverageThreshold` względem `HEAD` lub `--since`).
+  * `qakit uninstall --clean-hooks`: opcjonalne automatyczne usuwanie wpisów `qakit` z `.claude/settings.json` i reset `git config --unset core.hooksPath`.
   * `qakit overlay init <dir>`: generator gotowego szkieletu repozytorium firmowego overlaya (`skills/`, `agents/`, `files/`, `managed/` + szablon walidacji w CI).
   * Eksport podsumowania Markdown (`$GITHUB_STEP_SUMMARY` / komentarz PR) dla `audit`/`verify` lub zbiorczej komendy `qakit check`.
   * Wsparcie dla monorepo (`--recursive` lub `workspaces` w `.qakit.json`) w `status`, `audit` i `verify`.
-  * Autouzupełnianie powłoki (`qakit completion bash|zsh|fish|powershell`) oraz wpięcie go w manifest Homebrew (`internal/packaging`).
-* [ ] **Wydanie `v1.3.0`:** zebrać zmiany od `v1.2.0` (`uv`/Poetry/venv, `qakit-optin`, `--since`, `doctor --fix`, `list --verbose`, `audit.exclude`, `--prune-baseline`, lekser w `audit`, `--require-signed-overlay`, `#<commit-sha>`, `--rounds`/`--timeout` w `verify`) w `CHANGELOG.md` i `docs/ROADMAP.md`.
+  * Wpięcie autouzupełniania powłoki (`qakit completion`, już dostarczanego przez Cobra) w manifest Homebrew (`internal/packaging`).
+* [ ] **Wydanie `v1.3.0`:** zebrać zmiany od `v1.2.0` (`uv`/Poetry/venv, `qakit-optin`, `--since`, `doctor --fix`, `[OUTDATED]`, `list --verbose`, `audit.exclude`, `--prune-baseline`, lekser w `audit`, `--require-signed-overlay`, `#<commit-sha>`, `--rounds`/`--timeout` w `verify`, `protect-qa-config.sh` + `.agents/hooks.json`, `qakit uninstall`, `Target Acceptance`) w `CHANGELOG.md` i `docs/ROADMAP.md`.

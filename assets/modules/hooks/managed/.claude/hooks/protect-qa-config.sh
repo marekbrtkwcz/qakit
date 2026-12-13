@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# qakit config-protection guard (Claude Code PreToolUse & GitHub Copilot preToolUse).
+# qakit config-protection guard (Claude Code PreToolUse, GitHub Copilot
+# preToolUse, and Antigravity PreToolUse).
 #
-# Blocks agent edits to existing linter/formatter configs and qakit gate/baseline
-# files (.qakit.json, .qakit.audit-baseline.json, .qakit.overlay.lock, biome.json,
-# .golangci.yml, ruff.toml, eslint.config.*, etc.). First-time creation of a
-# missing file stays allowed. A human can explicitly allow an edit by exporting
-# QAKIT_CONFIG_EDIT_OK=1 or QAKIT_DISABLED_HOOKS=config-protection.
+# Blocks agent edits to existing linter/formatter configs, qakit gate/baseline
+# files (.qakit.json, .qakit.audit-baseline.json, .qakit.overlay.lock), and the
+# hook configs/scripts themselves (.claude/settings.json, .agents/hooks.json,
+# .github/hooks/qakit.json, .claude/hooks/*). First-time creation of a missing
+# file stays allowed. This is a guardrail against accidental edits via file-edit
+# tools, not a security boundary against shell redirection. A human can
+# explicitly allow an edit by exporting QAKIT_CONFIG_EDIT_OK=1 or
+# QAKIT_DISABLED_HOOKS=config-protection.
 #
-# Hook protocol: exit 0 allows the call, exit 2 blocks it and feeds stderr back.
+# Hook protocol:
+#   Claude Code: exit 0 allows, exit 2 blocks (stderr fed back)
+#   Copilot:     exit 0 allows, exit 2 + {"permissionDecision":"deny",...}
+#   Antigravity: exit 0 + {"decision":"deny","reason":"..."}
 set -uf
 
 # Selective opt-out via comma-separated QAKIT_DISABLED_HOOKS.
@@ -21,13 +28,29 @@ fi
 
 INPUT="$(cat)"
 
+# Explicit QAKIT_HOOK_CLIENT always takes precedence over payload sniffing:
+# Copilot payloads can carry "hookEventName" too, so sniffing first would
+# misclassify Copilot as Antigravity and exit 0 (allowing the edit).
 IS_COPILOT=0
 IS_AGY=0
-if [ "${QAKIT_HOOK_CLIENT:-}" = "agy" ] || printf '%s' "$INPUT" | grep -q '"hookEventName"'; then
-  IS_AGY=1
-elif [ "${QAKIT_HOOK_CLIENT:-}" = "copilot" ] || printf '%s' "$INPUT" | grep -q '"toolName"'; then
-  IS_COPILOT=1
-fi
+case "${QAKIT_HOOK_CLIENT:-}" in
+  agy)     IS_AGY=1 ;;
+  copilot) IS_COPILOT=1 ;;
+  claude)  ;;
+  *)
+    if printf '%s' "$INPUT" | grep -q '"toolName"'; then
+      IS_COPILOT=1
+    elif printf '%s' "$INPUT" | grep -q '"hookEventName"'; then
+      IS_AGY=1
+    fi
+    ;;
+esac
+
+# Derive the repository root from CLAUDE_PROJECT_DIR when set, otherwise from
+# this script's location (.claude/hooks/protect-qa-config.sh -> ../..). This
+# keeps relative paths working even when Antigravity runs hooks with cwd=.agents/.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 
 # Extract target file path from Claude Code (tool_input.file_path / path),
 # Antigravity (toolCall.args.Path / TargetFile), or GitHub Copilot
@@ -59,13 +82,17 @@ if [ -z "$TARGET" ]; then
   exit 0
 fi
 
-# Resolve relative paths against CLAUDE_PROJECT_DIR when set.
+# Resolve relative paths against REPO_ROOT (falling back to current PWD).
 CHECK_PATH="$TARGET"
 case "$TARGET" in
   /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
   *)
-    if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
-      CHECK_PATH="${CLAUDE_PROJECT_DIR}/${TARGET}"
+    if [ -e "${REPO_ROOT}/${TARGET}" ]; then
+      CHECK_PATH="${REPO_ROOT}/${TARGET}"
+    elif [ -e "$TARGET" ]; then
+      CHECK_PATH="$TARGET"
+    else
+      CHECK_PATH="${REPO_ROOT}/${TARGET}"
     fi
     ;;
 esac
@@ -76,29 +103,42 @@ if [ ! -e "$CHECK_PATH" ]; then
   exit 0
 fi
 
-BASE="$(basename "$TARGET")"
+NORM_PATH="$(printf '%s' "$TARGET" | tr '\\' '/')"
+LOWER_PATH="$(printf '%s' "$NORM_PATH" | tr '[:upper:]' '[:lower:]')"
+BASE="$(basename "$NORM_PATH")"
 LOWER="$(printf '%s' "$BASE" | tr '[:upper:]' '[:lower:]')"
 
 PROTECTED=0
-case "$LOWER" in
-  .qakit.json | .qakit.audit-baseline.json | .qakit.overlay.lock | \
-  biome.json | biome.jsonc | .biome.json | .biome.jsonc | \
-  .golangci.yml | .golangci.yaml | \
-  ruff.toml | .ruff.toml | \
-  .eslintrc | .eslintrc.* | eslint.config.* | .eslintignore | \
-  .prettierrc | .prettierrc.* | prettier.config.* | .prettierignore | \
-  .stylelintrc | .stylelintrc.* | stylelint.config.* | .stylelintignore | \
-  .markdownlint.* | .markdownlintrc | .markdownlint-cli2.* | .markdownlintignore | \
-  .shellcheckrc)
+case "$LOWER_PATH" in
+  .claude/settings.json | */.claude/settings.json | \
+  .agents/hooks.json | */.agents/hooks.json | \
+  .github/hooks/qakit.json | */.github/hooks/qakit.json | \
+  .claude/hooks/* | */.claude/hooks/*)
     PROTECTED=1
     ;;
 esac
 
 if [ "$PROTECTED" = "0" ]; then
+  case "$LOWER" in
+    .qakit.json | .qakit.audit-baseline.json | .qakit.overlay.lock | \
+    biome.json | biome.jsonc | .biome.json | .biome.jsonc | \
+    .golangci.yml | .golangci.yaml | \
+    ruff.toml | .ruff.toml | \
+    .eslintrc | .eslintrc.* | eslint.config.* | .eslintignore | \
+    .prettierrc | .prettierrc.* | prettier.config.* | .prettierignore | \
+    .stylelintrc | .stylelintrc.* | stylelint.config.* | .stylelintignore | \
+    .markdownlint.* | .markdownlintrc | .markdownlint-cli2.* | .markdownlintignore | \
+    .shellcheckrc)
+      PROTECTED=1
+      ;;
+  esac
+fi
+
+if [ "$PROTECTED" = "0" ]; then
   exit 0
 fi
 
-MSG="CONFIG PROTECTION: refusing to modify existing QA/linter config '$BASE'. Fix the source code or tests instead of weakening quality gates or audit baselines. A human can export QAKIT_CONFIG_EDIT_OK=1 (or QAKIT_DISABLED_HOOKS=config-protection) when a legitimate config change is intended."
+MSG="CONFIG PROTECTION: refusing to modify existing QA/linter/hook config '$BASE'. Fix the source code or tests instead of weakening quality gates or audit baselines. A human can export QAKIT_CONFIG_EDIT_OK=1 (or QAKIT_DISABLED_HOOKS=config-protection) when a legitimate config change is intended."
 echo "$MSG" >&2
 if [ "$IS_AGY" = "1" ]; then
   ESCAPED="$(printf '%s' "$MSG" | perl -0777 -pe 's/\\/\\\\/g; s/"/\\"/g; s/\r/\\r/g; s/\n/\\n/g; s/\t/\\t/g' 2>/dev/null || printf 'CONFIG PROTECTION: protected config edit blocked')"

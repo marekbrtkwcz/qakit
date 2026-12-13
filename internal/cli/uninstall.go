@@ -51,6 +51,7 @@ func newUninstallCmd(opts *globalOptions) *cobra.Command {
 				headerPrefix(icon, plain), mode, res.Preset, res.Dir)
 
 			printFileResults(out, res.Files, plain)
+			printWarnings(out, res.Warnings, plain, true)
 
 			if res.Conflicts > 0 {
 				fmt.Fprintf(out, "\n%s%d managed file(s) had local edits and were preserved (.qakit.json kept). Re-run with --force to remove them.\n", headerPrefix("⚠️", plain), res.Conflicts)

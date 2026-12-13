@@ -20,14 +20,28 @@ func TestProtectQAConfigHook(t *testing.T) {
 		t.Fatalf("read embedded protect-qa-config.sh: %v", err)
 	}
 
+	// Place script in its real repo layout (.claude/hooks/protect-qa-config.sh)
+	// so REPO_ROOT resolution from dirname "$0" works identically to production.
 	dir := t.TempDir()
-	scriptPath := filepath.Join(dir, "protect-qa-config.sh")
+	scriptPath := filepath.Join(dir, ".claude", "hooks", "protect-qa-config.sh")
+	if err := os.MkdirAll(filepath.Dir(scriptPath), 0o755); err != nil {
+		t.Fatalf("mkdir hooks dir: %v", err)
+	}
 	if err := os.WriteFile(scriptPath, script, 0o755); err != nil {
 		t.Fatalf("write script: %v", err)
 	}
 
-	// Create existing protected and non-protected files.
-	for _, rel := range []string{".qakit.json", ".qakit.audit-baseline.json", "biome.json", ".golangci.yml", "src/app.ts"} {
+	// Create existing protected (including hook configs/scripts) and non-protected files.
+	for _, rel := range []string{
+		".qakit.json",
+		".qakit.audit-baseline.json",
+		"biome.json",
+		".golangci.yml",
+		".claude/settings.json",
+		".agents/hooks.json",
+		".github/hooks/qakit.json",
+		"src/app.ts",
+	} {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatalf("mkdir: %v", err)
@@ -37,11 +51,11 @@ func TestProtectQAConfigHook(t *testing.T) {
 		}
 	}
 
-	runHook := func(payload string, extraEnv ...string) (int, string, string) {
+	runHookInDir := func(cwd, payload string, extraEnv ...string) (int, string, string) {
 		cmd := exec.Command(bash, scriptPath)
+		cmd.Dir = cwd
 		cmd.Stdin = strings.NewReader(payload)
-		cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR="+dir)
-		cmd.Env = append(cmd.Env, extraEnv...)
+		cmd.Env = append(os.Environ(), extraEnv...)
 		var stdout, stderr strings.Builder
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
@@ -58,41 +72,54 @@ func TestProtectQAConfigHook(t *testing.T) {
 		return code, stdout.String(), stderr.String()
 	}
 
-	// Existing protected files must be blocked (exit 2).
-	for _, rel := range []string{".qakit.json", ".qakit.audit-baseline.json", "biome.json", ".golangci.yml"} {
-		code, _, stderr := runHook(`{"tool_name":"Edit","tool_input":{"file_path":"` + rel + `"}}`)
+	// Existing protected files (configs + hooks themselves) must be blocked (exit 2).
+	for _, rel := range []string{
+		".qakit.json",
+		".qakit.audit-baseline.json",
+		"biome.json",
+		".golangci.yml",
+		".claude/settings.json",
+		".agents/hooks.json",
+		".github/hooks/qakit.json",
+		".claude/hooks/protect-qa-config.sh",
+	} {
+		code, _, stderr := runHookInDir(dir, `{"tool_name":"Edit","tool_input":{"file_path":"`+rel+`"}}`, "CLAUDE_PROJECT_DIR="+dir)
 		if code != 2 || !strings.Contains(stderr, "CONFIG PROTECTION") {
 			t.Fatalf("expected block (exit 2) for %s, got code=%d stderr=%q", rel, code, stderr)
 		}
 	}
 
-	// Copilot payload must also emit JSON permissionDecision: "deny".
-	code, stdout, _ := runHook(`{"toolName":"edit","toolArgs":"{\"file_path\":\".qakit.json\"}"}`, "QAKIT_HOOK_CLIENT=copilot")
+	// Regression: QAKIT_HOOK_CLIENT=copilot MUST win even if the payload also
+	// contains "hookEventName" (must exit 2 with Copilot JSON, never exit 0).
+	code, stdout, _ := runHookInDir(dir, `{"hookEventName":"preToolUse","toolName":"edit","toolArgs":"{\"file_path\":\".qakit.json\"}"}`, "QAKIT_HOOK_CLIENT=copilot")
 	if code != 2 || !strings.Contains(stdout, `"permissionDecision":"deny"`) {
-		t.Fatalf("expected copilot deny JSON, got code=%d stdout=%q", code, stdout)
+		t.Fatalf("expected copilot deny JSON + exit 2 even with hookEventName, got code=%d stdout=%q", code, stdout)
 	}
 
-	// Antigravity payload must emit protojson {"decision":"deny","reason":"..."} and exit 0.
-	code, stdout, _ = runHook(`{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"`+filepath.ToSlash(filepath.Join(dir, ".qakit.json"))+`"}}}`, "QAKIT_HOOK_CLIENT=agy")
+	// Regression: Antigravity executes hooks with cwd=.agents/ and no
+	// CLAUDE_PROJECT_DIR; a relative Path ".qakit.json" must still resolve
+	// against REPO_ROOT and be denied.
+	agentsDir := filepath.Join(dir, ".agents")
+	code, stdout, _ = runHookInDir(agentsDir, `{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":".qakit.json"}}}`, "QAKIT_HOOK_CLIENT=agy")
 	if code != 0 || !strings.Contains(stdout, `"decision":"deny"`) {
-		t.Fatalf("expected antigravity deny JSON (exit 0), got code=%d stdout=%q", code, stdout)
+		t.Fatalf("expected antigravity deny JSON from cwd=.agents/ with relative Path, got code=%d stdout=%q", code, stdout)
 	}
 
 	// First-time creation of a non-existent protected file stays allowed.
-	if code, _, stderr := runHook(`{"tool_name":"Write","tool_input":{"file_path":"ruff.toml"}}`); code != 0 {
+	if code, _, stderr := runHookInDir(dir, `{"tool_name":"Write","tool_input":{"file_path":"ruff.toml"}}`, "CLAUDE_PROJECT_DIR="+dir); code != 0 {
 		t.Fatalf("expected allow (exit 0) for new ruff.toml, got code=%d stderr=%q", code, stderr)
 	}
 
 	// Normal source file stays allowed.
-	if code, _, stderr := runHook(`{"tool_name":"Edit","tool_input":{"file_path":"src/app.ts"}}`); code != 0 {
+	if code, _, stderr := runHookInDir(dir, `{"tool_name":"Edit","tool_input":{"file_path":"src/app.ts"}}`, "CLAUDE_PROJECT_DIR="+dir); code != 0 {
 		t.Fatalf("expected allow (exit 0) for src/app.ts, got code=%d stderr=%q", code, stderr)
 	}
 
 	// Human overrides allow edits cleanly.
-	if code, _, _ := runHook(`{"tool_name":"Edit","tool_input":{"file_path":".qakit.json"}}`, "QAKIT_CONFIG_EDIT_OK=1"); code != 0 {
+	if code, _, _ := runHookInDir(dir, `{"tool_name":"Edit","tool_input":{"file_path":".qakit.json"}}`, "CLAUDE_PROJECT_DIR="+dir, "QAKIT_CONFIG_EDIT_OK=1"); code != 0 {
 		t.Fatalf("expected QAKIT_CONFIG_EDIT_OK=1 to allow edit, got code=%d", code)
 	}
-	if code, _, _ := runHook(`{"tool_name":"Edit","tool_input":{"file_path":".qakit.json"}}`, "QAKIT_DISABLED_HOOKS=k6-kill-switch,config-protection"); code != 0 {
+	if code, _, _ := runHookInDir(dir, `{"tool_name":"Edit","tool_input":{"file_path":".qakit.json"}}`, "CLAUDE_PROJECT_DIR="+dir, "QAKIT_DISABLED_HOOKS=k6-kill-switch,config-protection"); code != 0 {
 		t.Fatalf("expected QAKIT_DISABLED_HOOKS to allow edit, got code=%d", code)
 	}
 }

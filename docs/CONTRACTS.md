@@ -11,7 +11,7 @@ Every `qakit` command uses explicit, deterministic exit codes:
 | `0` | — | Success / clean state (no drift, all gates green, overlay up to date). |
 | `1` | — | Runtime, I/O, validation, or usage error. |
 | `2` | `ExitCodeDrift` | Drift detected by `qakit status`, outdated overlay pin detected by `qakit overlay status --check`, or unwaived/invalid/expired skips detected by `qakit audit`. |
-| `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, or `qakit overlay update` skipped one or more modified managed files (re-run with `--force`, or `qakit sync --force` after `overlay update`, to overwrite). |
+| `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, `qakit overlay update`, or `qakit uninstall` skipped one or more modified managed files (re-run with `--force` to overwrite/remove). |
 | `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
 | `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |
 
@@ -47,7 +47,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 - **`overlayRequireSigned` (optional, default `false`):** when `true`, every remote overlay commit must pass `git verify-commit` before use (fresh fetch and cache hit). Hand-edited policy, preserved by `sync`.
 - **Audit baseline (`.qakit.audit-baseline.json`, `schemaVersion: 1`):** optional file of `{path, rule, snippet, count}` entries accepted as existing debt; applied automatically by `qakit audit` / `qakit_audit` when present. Matching ignores line numbers and whitespace.
 - **`audit.exclude` (optional):** list of relative paths, directory names, or globs in `.qakit.json` excluded by `qakit audit` / `qakit_audit` in addition to CLI `--exclude` flags; preserved by `sync`.
-- **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
+- **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`uninstall`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
 - **Downgrade guard:** An older `qakit` binary refuses to reconcile a manifest written by a newer release unless `--force` is passed. Developer builds (`dev`) bypass the guard.
 
 ## 3. Overlay Lockfile Contract (`.qakit.overlay.lock`, `schemaVersion: 1`)
@@ -72,6 +72,6 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 - **Network policy:** MCP tool calls **never** perform unapproved network fetches of remote Git overlays (remote cache misses are denied; `qakit_overlay_status` is strictly offline).
 - **Read-only tools (`readOnlyHint: true`):** `qakit_doctor`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`.
 - **Execution tools (`readOnlyHint: false`, `destructiveHint: false`):** `qakit_verify`. Custom `verify.gates` are arbitrary commands, so over MCP they run **only if identical to the `.qakit.json` committed at `HEAD`**; uncommitted or edited gates (or a directory outside Git) return a tool error before any gate starts. Preset default gates are unaffected, and the CLI (`qakit verify`) is not restricted.
-- **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`, `qakit_doctor_fix` (sets `core.hooksPath=.githooks` when `git-hooks` is attached and adds missing `@AGENTS.md` references to `CLAUDE.md`/`GEMINI.md`; requires `.qakit.json`).
+- **Mutating tools (`destructiveHint: true`):** `qakit_init`, `qakit_sync`, `qakit_add`, `qakit_remove`, `qakit_doctor_fix` (sets `core.hooksPath=.githooks` when `git-hooks` is attached and adds missing `AGENTS.md` references to `CLAUDE.md`/`GEMINI.md`/`.github/copilot-instructions.md`; requires `.qakit.json`). `qakit uninstall` is intentionally CLI-only (not exposed over MCP so an agent cannot remove QA guardrails from a repository).
 - **`qakit_overlay_status` without an overlay:** a normal result `{"dir": ..., "configured": false}` (never a tool error); with an overlay the result includes `"configured": true`.
 - **Resources (`qakit://`):** `qakit://skills/<name>`, `qakit://agents/<name>`, `qakit://presets/<name>/AGENTS.md`, `qakit://modules/<name>`. `resources/templates/list` returns an empty list (no templated resources).

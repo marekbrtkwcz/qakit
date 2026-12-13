@@ -32,13 +32,23 @@ esac
 
 INPUT="$(cat)"
 
+# Explicit QAKIT_HOOK_CLIENT always takes precedence over payload sniffing:
+# Copilot payloads can carry "hookEventName" too, so sniffing first would
+# misclassify Copilot as Antigravity and exit 0 (allowing the command).
 IS_COPILOT=0
 IS_AGY=0
-if [ "${QAKIT_HOOK_CLIENT:-}" = "agy" ] || printf '%s' "$INPUT" | grep -q '"hookEventName"'; then
-  IS_AGY=1
-elif [ "${QAKIT_HOOK_CLIENT:-}" = "copilot" ] || printf '%s' "$INPUT" | grep -q '"toolName"'; then
-  IS_COPILOT=1
-fi
+case "${QAKIT_HOOK_CLIENT:-}" in
+  agy)     IS_AGY=1 ;;
+  copilot) IS_COPILOT=1 ;;
+  claude)  ;;
+  *)
+    if printf '%s' "$INPUT" | grep -q '"toolName"'; then
+      IS_COPILOT=1
+    elif printf '%s' "$INPUT" | grep -q '"hookEventName"'; then
+      IS_AGY=1
+    fi
+    ;;
+esac
 
 deny() {
   MSG="KILL SWITCH: $1"
@@ -124,7 +134,9 @@ fi
 # (cd k6, git add k6, grep -rn k6 docs, git commit -m "fix k6 thresholds")
 # have a different head and are allowed — the in-script kill switch still
 # guards the actual run.
-PKG="${CLAUDE_PROJECT_DIR:-.}/package.json"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+PKG="${REPO_ROOT}/package.json"
 REASON="$(perl -e '
 use strict;
 use warnings;
