@@ -12,6 +12,11 @@ to semantic versioning.
 ### Fixed
 - **Hooks no longer skip the gates when `qakit` is missing (`assets/modules/`):** `.githooks/pre-commit` skipped the drift check, `.githooks/pre-push` and the `ai-overlay` Claude `Stop` hook (`qa-gates.sh`) printed a "not found in PATH, skipping" note and exited `0`, so a repository with hooks installed but without `qakit` on `PATH` enforced nothing while looking green. All three now fail closed with install instructions (`go install …`, Homebrew/Scoop/Winget manifests) and keep their existing human overrides — `QAKIT_GIT_HOOKS=0` for the Git hooks, `QAKIT_HOOK_GATES=0` for the Stop hook.
 - **Hook regression tests (`assets/hook_scripts_test.go`):** run the embedded scripts under `bash` and assert that a missing binary blocks, that the documented override still passes, that a repo without `.qakit.json` stays a no-op, and that a present binary actually invokes `qakit verify` and propagates its exit code.
+- **`llm-evals`: `.env` is no longer ignored:** `npm run eval:live` loads it before starting Vitest (variables already set in the environment win), while `npm test` stays offline and never reads it. `.env.example` no longer lists `EVAL_LIVE`, which only the `eval:live` script sets.
+- **`perf-k6`: `.env` works within k6 constraints:** k6 never reads `.env`, so `npm run smoke` (also the `smoke` gate of `qakit verify`) is now a Node wrapper (`scripts/smoke.ts`) that forwards only `BASE_URL` from `.env`; `QAKIT_HEAVY_OK`, `PROFILE`, and `K6_*` in that file can never lift the kill switch or reshape the load. `npm run baseline:check` reads `K6_MAX_REGRESSION_RATIO` from `.env`. `config/env.ts` drops the unused `maxRegressionRatio` and is now what `k6/scenarios/checkout.ts` reads `PROFILE`/`BASE_URL` through.
+
+### Changed
+- **JS/TS preset `AGENTS.md` (`api-only`, `llm-evals`, `pact`, `perf-k6`, `qa-tooling`, `vitest`, `web-e2e`):** `@clack/prompts` (already a dependency) is the standard for menus and helper CLIs, with a flag for every prompt and no waiting for input without a TTY; `@faker-js/faker` with an explicit, printed seed is the standard for random data. `perf-k6` and the `qa-perf-k6` skill spell out that neither package (nor `dotenv`) can run inside k6.
 
 ## [1.4.0] — 2026-12-13
 

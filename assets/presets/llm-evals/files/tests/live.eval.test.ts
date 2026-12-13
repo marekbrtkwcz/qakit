@@ -4,8 +4,8 @@ import { resolveProvider } from "../src/providers/index.js";
 import { runEvalSuite } from "../src/run.js";
 import { thresholdsFromEnv } from "../src/scoring/thresholds.js";
 
-// Opt-in only: `npm run eval:live` sets EVAL_LIVE=1 and runs this file, so a plain
-// `npm test` stays offline and free. A real run needs EVAL_PROVIDER (+ EVAL_MODEL,
+// Opt-in only: `npm run eval:live` loads .env, sets EVAL_LIVE=1 and runs this file,
+// so a plain `npm test` stays offline and free. A real run needs EVAL_PROVIDER (+ EVAL_MODEL,
 // EVAL_API_KEY) or EVAL_TARGET_URL; misconfiguration fails loudly instead of
 // grading canned answers.
 const live = (process.env.EVAL_LIVE || "") === "1";

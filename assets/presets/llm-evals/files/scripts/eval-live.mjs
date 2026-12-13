@@ -5,6 +5,11 @@
 // to npx (which fails with EINVAL on Windows spawnSync).
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import dotenv from "dotenv";
+
+// Only the opt-in live run reads .env; `npm test` stays offline and key-free.
+// Variables already set in the environment (CI) win over the file.
+dotenv.config({ quiet: true });
 
 const vitestEntry = path.resolve("node_modules", "vitest", "vitest.mjs");
 const result = spawnSync(process.execPath, [vitestEntry, "run", "tests/live.eval.test.ts"], {

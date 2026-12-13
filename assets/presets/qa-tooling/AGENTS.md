@@ -21,6 +21,8 @@
 ## 4. Architecture Conventions
 - Keep `src/core/` free of `process.exit`, `process.stdout`, and implicit global state so all helpers and CLI handlers are unit-testable in-process.
 - Validate all external payloads and CLI config files with Zod schemas.
+- **CLI & menus:** Build project menus and helper CLIs with `@clack/prompts` in `scripts/`. Every prompt needs a flag equivalent; without a TTY (CI, AI agents) never wait for input.
+- **Random data:** Generate it only with `@faker-js/faker` (no `Math.random()` helpers). Set the seed explicitly and print it on failure so a red run can be reproduced.
 
 ## 5. Known Legacy Exceptions
 - *(Document intentional exceptions here.)*

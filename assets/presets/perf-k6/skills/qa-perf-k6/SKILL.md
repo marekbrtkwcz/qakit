@@ -8,6 +8,7 @@ description: Enforce Grafana k6 performance test standards — single scenario w
 ## Architecture
 - **Single Scenario + Switchable Profiles:** Keep business flow logic in `k6/scenarios/*.ts` (native k6 TypeScript) and select load shape (`smoke`, `load`, `stress`, `spike`, `soak`) via `PROFILE` from `k6/profiles.ts`.
 - **SharedArray in `init`:** Load JSON/CSV test data exclusively via `new SharedArray(...)` in the `init` stage so memory is shared across VUs.
+- **k6 Is Not Node:** Never import Node APIs or npm packages (Faker, Clack, dotenv) from `k6/` or `config/`. Pre-generate random data with a seeded Faker script in `scripts/` into `k6/data/*.json`; k6 reads configuration only from `__ENV`, never from `.env`.
 - **Data Budget (`setup` / `teardown`):** Create shared test fixtures in `setup()` and clean them up in `teardown()` — never seed or delete baseline data inside the hot VU loop.
 - **Business Assertions (`check()`):** Never assert only `r.status === 200` (an empty list or HTML login redirect also returns `200`). Always verify `Content-Type` and key business payload fields inside `check()`.
 - **Explicit Thresholds & Baseline (`handleSummary`):** Define objective `thresholds` (`http_req_failed`, `http_req_duration` p95/p99, `checks`), export summary metrics in `handleSummary(...)` to `k6-summary.json`, and compare against `k6-baseline.json` in CI (`npm run baseline:check`).

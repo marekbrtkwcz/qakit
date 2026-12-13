@@ -1,4 +1,9 @@
 import fs from "node:fs";
+import dotenv from "dotenv";
+
+// Node-side only: reads K6_MAX_REGRESSION_RATIO from .env when present.
+// Variables already set in the environment (CI) win over the file.
+dotenv.config({ quiet: true });
 
 // Deterministic CI baseline regression check for k6 handleSummary output.
 // Compares k6-summary.json against k6-baseline.json (if present).

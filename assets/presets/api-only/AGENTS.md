@@ -21,6 +21,8 @@
 ## 4. Architecture Conventions
 - Validate every `2xx` response AND `4xx` error contract (RFC 7807 `ProblemDetailsSchema`) with Zod schemas in `src/schemas/`.
 - Keep tests independent and idempotent (`Idempotency-Key`, `ETag`/`If-Match` -> `409`/`412`); clean up created resources in lifecycle hooks (`afterEach`).
+- **CLI & menus:** Build project menus and helper CLIs with `@clack/prompts` in `scripts/`. Every prompt needs a flag equivalent; without a TTY (CI, AI agents) never wait for input.
+- **Random data:** Generate it only with `@faker-js/faker` (no `Math.random()` helpers). Set the seed explicitly and print it on failure so a red run can be reproduced.
 
 ## 5. Known Legacy Exceptions
 - *(Document intentional exceptions here.)*
