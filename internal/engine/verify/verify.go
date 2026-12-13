@@ -53,6 +53,9 @@ type Options struct {
 	// server sets it so an agent cannot edit the manifest and run arbitrary
 	// commands through qakit_verify; preset default gates are unaffected.
 	RequireCommittedGates bool
+	// Now overrides the current clock when checking .qakit.quarantine.json
+	// expiry dates (zero uses time.Now().UTC()).
+	Now time.Time
 
 	// Test-only dependency injection (defaults to defaultPresetGates and exec.LookPath).
 	presetGatesFn func(string) []GateCommand
@@ -84,8 +87,11 @@ type GateRun struct {
 	TimedOut   bool     `json:"timedOut,omitempty"`
 	// Cancelled reports that the caller's Context was cancelled while this
 	// gate ran, so its exit code is meaningless (the process tree was killed).
-	Cancelled bool   `json:"cancelled,omitempty"`
-	Output    string `json:"output,omitempty"` // tail, capped
+	Cancelled bool `json:"cancelled,omitempty"`
+	// Quarantined reports that this gate failed while covered by an active
+	// (unexpired) entry in .qakit.quarantine.json, so it did not fail the run.
+	Quarantined bool   `json:"quarantined,omitempty"`
+	Output      string `json:"output,omitempty"` // tail, capped
 }
 
 // Result summarizes a verify run.
@@ -109,7 +115,14 @@ type Result struct {
 	// without any edit in between: a nondeterministic test (timing, order,
 	// shared state) to stabilize, not product logic to fix.
 	FlakyGates []string `json:"flakyGates,omitempty"`
-	Note       string   `json:"note,omitempty"`
+	// QuarantinedGates lists gates that failed during this run while covered by
+	// an active entry in .qakit.quarantine.json (non-blocking).
+	QuarantinedGates []string `json:"quarantinedGates,omitempty"`
+	// ExpiredQuarantine lists gates whose .qakit.quarantine.json entry has
+	// expired (today > expires). Expired quarantine entries fail the run until
+	// removed or stabilized.
+	ExpiredQuarantine []string `json:"expiredQuarantine,omitempty"`
+	Note              string   `json:"note,omitempty"`
 }
 
 // Run executes the active preset's quality gates twice in a row ("green twice")
@@ -168,13 +181,19 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	qf, err := LoadQuarantine(opts.Dir)
+	if err != nil {
+		return Result{}, err
+	}
+	activeQuarantine, expiredQuarantine := partitionQuarantine(qf, opts.Now)
 	res := Result{
-		Dir:      opts.Dir,
-		Preset:   prev.Preset,
-		Modules:  prev.Modules,
-		Rounds:   rounds,
-		FailFast: opts.FailFast,
-		Passed:   true,
+		Dir:               opts.Dir,
+		Preset:            prev.Preset,
+		Modules:           prev.Modules,
+		Rounds:            rounds,
+		FailFast:          opts.FailFast,
+		Passed:            len(expiredQuarantine) == 0,
+		ExpiredQuarantine: expiredQuarantine,
 	}
 	if len(gates) == 0 {
 		// No gates means nothing was verified. Passed stays false so JSON
@@ -208,6 +227,7 @@ func Run(opts Options) (Result, error) {
 		ctx = context.Background()
 	}
 
+	quarantinedHit := map[string]bool{}
 	for round := 1; round <= rounds; round++ {
 		for _, g := range gates {
 			// A cancellation that arrives between two gates must stop the run
@@ -219,11 +239,21 @@ func Run(opts Options) (Result, error) {
 			if runErr != nil {
 				return Result{}, runErr
 			}
-			res.Gates = append(res.Gates, run)
 			if run.Cancelled {
+				res.Gates = append(res.Gates, run)
 				return cancelledResult(res, round), nil
 			}
 			if run.ExitCode != 0 {
+				if _, ok := activeQuarantine[g.Name]; ok {
+					run.Quarantined = true
+					if !quarantinedHit[g.Name] {
+						quarantinedHit[g.Name] = true
+						res.QuarantinedGates = append(res.QuarantinedGates, g.Name)
+					}
+					res.Gates = append(res.Gates, run)
+					continue
+				}
+				res.Gates = append(res.Gates, run)
 				res.Passed = false
 				res.Failed++
 				if opts.FailFast {
@@ -233,7 +263,9 @@ func Run(opts Options) (Result, error) {
 					res.Rounds = round
 					return res, nil
 				}
+				continue
 			}
+			res.Gates = append(res.Gates, run)
 		}
 	}
 

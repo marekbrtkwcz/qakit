@@ -97,7 +97,7 @@ func Check(opts CheckOptions) (CheckResult, error) {
 					missing++
 				}
 			}
-			warnings := doctor.RepoWarnings(opts.Dir, m)
+			warnings := doctor.RepoWarningsWithVersion(opts.Dir, m, opts.QakitVersion)
 			res.Doctor = &CheckDoctorResult{
 				MissingRequired: missing,
 				Tools:           tools,

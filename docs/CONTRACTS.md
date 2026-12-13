@@ -10,7 +10,7 @@ Every `qakit` command uses explicit, deterministic exit codes:
 | :--- | :--- | :--- |
 | `0` | — | Success / clean state (no drift, all gates green, overlay up to date). |
 | `1` | — | Runtime, I/O, validation, or usage error. |
-| `2` | `ExitCodeDrift` | Drift detected by `qakit status`, outdated overlay pin detected by `qakit overlay status --check`, or unwaived/invalid/expired skips detected by `qakit audit`. |
+| `2` | `ExitCodeDrift` | Drift detected by `qakit status`, outdated overlay pin detected by `qakit overlay status --check`, version mismatch detected by `qakit upgrade --check`, or unwaived/invalid/expired skips detected by `qakit audit`. |
 | `3` | `ExitCodeConflicts` | `qakit init`, `qakit sync`, `qakit add`, `qakit remove`, `qakit overlay update`, or `qakit uninstall` skipped one or more modified managed files (re-run with `--force` to overwrite/remove). |
 | `4` | `ExitCodeVerifyFailed` | One or more verification gate runs failed or timed out in `qakit verify`. |
 | `130` | `ExitCodeVerifyCancelled` | `qakit verify` was cancelled by `SIGINT` / `SIGTERM` before completion. |

@@ -92,7 +92,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			}
 			// Compute warnings AFTER fixing so a repaired issue is not shown
 			// as both a warning and a fix.
-			warnings := doctor.RepoWarnings(dir, m)
+			warnings := doctor.RepoWarningsWithVersion(dir, m, resolvedVersion())
 
 			if opts.json {
 				payload := struct {

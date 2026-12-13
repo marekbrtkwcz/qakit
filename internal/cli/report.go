@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/marekbrtkwcz/qakit/internal/engine"
+)
+
+func newReportCmd(opts *globalOptions) *cobra.Command {
+	var (
+		dir  string
+		last int
+	)
+
+	cmd := &cobra.Command{
+		Use:   "report",
+		Short: "Summarize local verify/audit/check trends from .qakit/history.jsonl (offline)",
+		Long: "Reads opt-in local run history from <dir>/.qakit/history.jsonl and summarizes pass rate,\n" +
+			"most frequent flaky/failed/quarantined gates, and waiver count trends over recent runs.\n\n" +
+			"No data ever leaves the repository. Start recording with `--record` on verify, audit, or check.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := engine.Report(engine.ReportOptions{
+				Dir:  dir,
+				Last: last,
+			})
+			if err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+			if opts.json {
+				return writeJSON(out, res)
+			}
+
+			plain := isPlainMode(opts.plain, out)
+			fmt.Fprintf(out, "%sqakit report dir=%s\n\n", headerPrefix("📊", plain), res.Dir)
+			if !res.Exists || res.TotalRuns == 0 {
+				fmt.Fprintf(out, "%sNo local history recorded yet at %s.\n", headerPrefix("ℹ️", plain), res.HistoryPath)
+				fmt.Fprintln(out, "Opt in locally (zero network) by running: qakit check --record  (or verify/audit --record)")
+				return nil
+			}
+
+			fmt.Fprintf(out, "  Runs:       %d shown (of %d total) — %d passed, %d failed (%.1f%% pass rate)\n",
+				res.WindowRuns, res.TotalRuns, res.PassedRuns, res.FailedRuns, res.PassRate)
+			if res.Waivers.Samples > 0 {
+				fmt.Fprintf(out, "  Waivers:    %d -> %d (%+d across %d audit/check run(s))\n",
+					res.Waivers.First, res.Waivers.Latest, res.Waivers.Delta, res.Waivers.Samples)
+			}
+			if len(res.TopFlakyGates) > 0 {
+				fmt.Fprintf(out, "  Flaky:      %s\n", formatGateCounts(res.TopFlakyGates))
+			}
+			if len(res.TopFailedGates) > 0 {
+				fmt.Fprintf(out, "  Failed:     %s\n", formatGateCounts(res.TopFailedGates))
+			}
+			if len(res.TopQuarantined) > 0 {
+				fmt.Fprintf(out, "  Quarantine: %s\n", formatGateCounts(res.TopQuarantined))
+			}
+
+			fmt.Fprintln(out, "\nRecent runs:")
+			for _, e := range res.Recent {
+				status := "✅ pass"
+				if plain {
+					status = "PASS"
+				}
+				if !e.Passed {
+					if plain {
+						status = "FAIL"
+					} else {
+						status = "❌ fail"
+					}
+				}
+				extra := ""
+				if len(e.FlakyGates) > 0 {
+					extra += " flaky=" + strings.Join(e.FlakyGates, ",")
+				}
+				if len(e.FailedGates) > 0 {
+					extra += " failed=" + strings.Join(e.FailedGates, ",")
+				}
+				if len(e.QuarantinedGates) > 0 {
+					extra += " quarantined=" + strings.Join(e.QuarantinedGates, ",")
+				}
+				if e.AuditFindings > 0 {
+					extra += fmt.Sprintf(" findings=%d", e.AuditFindings)
+				}
+				if e.Waived > 0 {
+					extra += fmt.Sprintf(" waived=%d", e.Waived)
+				}
+				fmt.Fprintf(out, "  %s  %-7s  %s%s\n", e.Timestamp, e.Command, status, extra)
+			}
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit/history.jsonl")
+	cmd.Flags().IntVar(&last, "last", engine.DefaultReportWindow, "Number of most recent runs to aggregate")
+	return cmd
+}
+
+func formatGateCounts(items []engine.GateCount) string {
+	parts := make([]string, 0, len(items))
+	for _, it := range items {
+		parts = append(parts, fmt.Sprintf("%s (%dx)", it.Gate, it.Count))
+	}
+	return strings.Join(parts, ", ")
+}

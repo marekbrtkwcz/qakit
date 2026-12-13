@@ -98,6 +98,8 @@ qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existi
 qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
 qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
+qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
+qakit upgrade --check --dir ./path/to/repo           # offline binary vs .qakit.json version check (exit 2 if sync/upgrade needed)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 

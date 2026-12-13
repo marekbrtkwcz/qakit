@@ -30,6 +30,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		timeout   time.Duration
 		junitPath string
 		sarifPath string
+		record    bool
 	)
 
 	cmd := &cobra.Command{
@@ -90,6 +91,11 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			// code scanning).
 			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
+			}
+			if !res.Cancelled && len(res.Gates) > 0 && engine.ShouldRecordHistory(dir, record) {
+				if recErr := engine.RecordVerifyHistory(dir, res); recErr != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
+				}
 			}
 
 			if res.Cancelled {
@@ -157,13 +163,27 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				}
 				status := g.ExitCode
 				if status != 0 {
-					if plain {
+					switch {
+					case g.Quarantined && plain:
+						badge = "QUAR"
+					case g.Quarantined:
+						badge = "⚠️ QUAR"
+					case plain:
 						badge = "FAIL"
-					} else {
+					default:
 						badge = "❌ FAIL"
 					}
 				}
 				fmt.Fprintf(out, "  %s round=%d %-12s %-8s (%dms)\n", padRight(badge, gateColumnWidth), g.Round, g.Gate, strings.Join(g.Command, " "), g.DurationMs)
+			}
+
+			if len(res.QuarantinedGates) > 0 {
+				fmt.Fprintf(out, "\n%sQuarantined (non-blocking): %s (active entries in .qakit.quarantine.json).\n",
+					headerPrefix("⚠️", plain), strings.Join(res.QuarantinedGates, ", "))
+			}
+			if len(res.ExpiredQuarantine) > 0 {
+				fmt.Fprintf(out, "\n%sExpired quarantine: %s — stabilize or remove expired entries in .qakit.quarantine.json.\n",
+					headerPrefix("❌", plain), strings.Join(res.ExpiredQuarantine, ", "))
 			}
 
 			if res.Passed {
@@ -187,7 +207,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 					headerPrefix("🎲", plain), strings.Join(res.FlakyGates, ", "))
 			}
 			for _, g := range res.Gates {
-				if g.ExitCode != 0 {
+				if g.ExitCode != 0 && !g.Quarantined {
 					fmt.Fprintf(out, "\n%sgate=%s round=%d exit=%d\n", headerPrefix("❌", plain), g.Gate, g.Round, g.ExitCode)
 					// The output already scrolled past on stderr; repeating a
 					// multi-thousand-line log here would bury the summary.
@@ -195,6 +215,9 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				}
 			}
 			printVerifyReportPaths(out, plain, junitPath, sarifPath)
+			if res.Failed == 0 && len(res.ExpiredQuarantine) > 0 {
+				return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed: %d expired quarantine entry(ies) in .qakit.quarantine.json (exit code %d)", len(res.ExpiredQuarantine), ExitCodeVerifyFailed))
+			}
 			return exitError(ExitCodeVerifyFailed, fmt.Errorf("verify failed: %d gate run(s) did not pass (exit code %d)", res.Failed, ExitCodeVerifyFailed))
 		},
 	}
@@ -206,6 +229,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout (Go duration, e.g. 5m; overrides QAKIT_VERIFY_TIMEOUT)")
 	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report to this path")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report to this path")
+	cmd.Flags().BoolVar(&record, "record", false, "Append run metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 
 	return cmd
 }

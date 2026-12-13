@@ -31,6 +31,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		sarifPath     string
 		summaryPath   string
 		githubSummary bool
+		record        bool
 	)
 
 	cmd := &cobra.Command{
@@ -59,6 +60,11 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+			if engine.ShouldRecordHistory(dir, record) {
+				if recErr := engine.RecordCheckHistory(dir, res); recErr != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
+				}
 			}
 
 			if sarifPath != "" {
@@ -139,6 +145,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a combined SARIF 2.1.0 report (audit + verify) to this path")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
+	cmd.Flags().BoolVar(&record, "record", false, "Append check metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 
 	return cmd
 }

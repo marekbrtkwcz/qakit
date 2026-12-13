@@ -21,6 +21,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		pruneBaseline bool
 		since         string
 		ratchet       bool
+		record        bool
 	)
 
 	cmd := &cobra.Command{
@@ -110,6 +111,11 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 					return fmt.Errorf("write SARIF report: %w", err)
 				}
 			}
+			if engine.ShouldRecordHistory(dir, record) {
+				if recErr := engine.RecordAuditHistory(dir, res); recErr != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
+				}
+			}
 
 			out := cmd.OutOrStdout()
 			if opts.json {
@@ -167,6 +173,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Fail if coverage thresholds (fail_under / coverageThreshold), baseline debt, or active waivers regressed vs HEAD (or --since)")
+	cmd.Flags().BoolVar(&record, "record", false, "Append audit metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
 	return cmd
