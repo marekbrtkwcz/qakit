@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-13
+
 ### Added
 - **`qakit-optin` for configuration-gated skips:** `qakit-optin: env=VAR_A,VAR_B reason="..."` next to a skipped test accepts it without an expiry when the file reads every named variable; opt-ins are listed in `optIns` / `optedIn` (JSON, MCP), counted in the CLI summary, and reported as suppressed notes in SARIF. Invalid opt-ins (no reason, no env, unreferenced variable, or on a lint/type suppression) fail as invalid waivers.
 - **Python environments (`internal/pyenv`):** `qakit verify`, the `hooks` Claude Code gate script, and the `ci-pipeline` workflow run ruff, mypy, and pytest through `uv run --frozen --all-extras` when `uv.lock` exists, `poetry run` with `poetry.lock`, otherwise `.venv`/`venv` (`python -m <tool>`), otherwise PATH — no activated virtualenv needed. `qakit doctor` knows `uv` and `poetry` and requires the one the project is locked with.

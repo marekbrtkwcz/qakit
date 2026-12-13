@@ -19,8 +19,9 @@ flowchart LR
     V100["v1.0.0 ✅<br/>Kontrakty, OVERLAYS.md,<br/>security-reg (py/llm), hardening"]
     V110["v1.1.0 ✅<br/>qakit audit, Copilot hooks,<br/>skill meta-evals"]
     V120["v1.2.0 ✅<br/>audit baseline + SARIF, flaky gates,<br/>podpisane overlaye, hardening"]
+    V130["v1.3.0 ✅<br/>qakit check, ratchet, explain, report,<br/>quarantine, uninstall, nowe moduły"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130
 ```
 
 ---
@@ -71,7 +72,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.2.0",
+  "qakitVersion": "1.3.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -289,27 +290,15 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Backlog (na później — skille, role, presety)
-* [x] **Skille (`assets/`):**
-  * `qa-mcp-server`: dopisano `qakit_doctor_fix`, `qakit_check`, `qakit_explain`, regułę zacommitowanych `verify.gates` w `qakit_verify` oraz brak sieciowych fetchy overlayów z MCP.
-  * `qa-git-hooks` + `.githooks/pre-commit`: opisano `qakit audit --plain` w `pre-push`, zakazano agentom `QAKIT_AUDIT=0` i rozszerzono regex sekretów w `pre-commit` o `sk-proj-`, `sk-ant-`, `glpat-`, `npm_`.
-  * `qa-quality-gates`: dopisano `--prune-baseline`, zakaz ukrywania nowych skipów w `audit.exclude` oraz zakaz zamykania zadań na `qakit verify --rounds 1`.
-  * `qa-python-pytest`: dodano `qakit-optin: env=...` dla testów live/network.
-* [x] **Role agentów (`assets/core/agents/`, `assets/modules/*/agents/`):**
-  * `qa-review`: dodano blokujący check na manipulacje przy `.qakit.audit-baseline.json`, `audit.exclude`, `.qakit.quarantine.json` i `verify.gates` w PR.
-  * `qa-writer` i `qa-refactor`: ujednolicono odwołania do `qakit verify` i `qakit audit`.
-  * Nowa rola `qa-security-auditor` (`disallowedTools: Edit, Write` + Approval Gate) w module `+security-reg`, analogicznie do `qa-ux-auditor` i `qa-triage`.
-* [x] **CI, Homebrew i dogfooding:**
-  * Zaktualizowano `actions/setup-python` z `v5` (Node 20) do `v6` (Node 24) w `.github/workflows/ci.yml` oraz szablonie `ci-pipeline` dla `python-pytest`.
-  * Wpięto autouzupełnianie powłoki (`qakit completion`) w manifest Homebrew (`internal/packaging`).
-  * Zsynchronizowano samo repozytorium `qakit` przez `qakit sync`.
-* [x] **CLI, ergonomia i zespoły (gotowe w `[Unreleased]`):**
-  * `qakit audit --expiring-within <days>` (np. `14d`): wczesne ostrzeganie o waiverach wygasających wkrótce (CLI, JSON, SARIF) bez blokowania buildu.
-  * Ochrona progów pokrycia w `qakit audit --ratchet` (wykrywanie obniżenia `fail_under` / `coverageThreshold` względem `HEAD` lub `--since`) oraz reguły lying tests (`tautology-assert`, `empty-catch`, `empty-test`, `runner-weakening`).
-  * `qakit uninstall --clean-hooks`: opcjonalne automatyczne usuwanie wpisów `qakit` z `.claude/settings.json` i reset `git config --unset core.hooksPath`.
-  * `qakit overlay init <dir>`: generator gotowego szkieletu repozytorium firmowego overlaya (`skills/`, `agents/`, `files/`, `managed/` + szablon walidacji w CI).
-  * Zbiorcza komenda `qakit check` (+ MCP `qakit_check`, SARIF, Markdown / `$GITHUB_STEP_SUMMARY`), `qakit explain`, `qakit report` (`.qakit/history.jsonl`), `qakit upgrade --check`, role `qa-flaky-hunter` / `qa-test-gap`, moduły `test-data`, `flaky-quarantine`, `mutation`, `contract-openapi`.
-* [ ] **Kolejne większe tematy (`v1.4.0+`):**
-  * Wsparcie dla monorepo (`--recursive` lub `workspaces` w `.qakit.json`) w `status`, `audit` i `verify`.
-  * Nowe presety: `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) i `mobile-maestro`.
-* [ ] **Wydanie `v1.3.0`:** zamknąć sekcję `[Unreleased]` w `CHANGELOG.md` i `docs/ROADMAP.md` oraz otagować release.
+### Wydanie `v1.3.0` — `qakit check`, ratchet, lying-test audit, kwarantanna, telemetria lokalna i nowe moduły ✅ *(zrealizowane)*
+* [x] **Skaner `qakit audit` nowej generacji:** reguły *lying tests* (`tautology-assert`, `empty-catch`, `empty-test`, `runner-weakening`), `--ratchet` (ochrona progów pokrycia, baseline'u i waiverów vs `HEAD`/`--since`), `qakit-optin` dla testów konfiguracyjnych, `--since <ref>`, `--prune-baseline`, `--expiring-within <days>` (wczesne ostrzeżenia CLI/JSON/SARIF) oraz pełny lekser JS/Python.
+* [x] **Jedna komenda `qakit check` & MCP `qakit_check`:** `doctor` + `status` + `audit` + `verify` w jednym przebiegu ze wspólnym kodem wyjścia, JSON, połączonym SARIF 2.1.0 oraz podsumowaniem Markdown (`--summary` / `--github-summary` dla `$GITHUB_STEP_SUMMARY`).
+* [x] **Ergonomia i diagnostyka CLI:** `qakit explain [rule]` (+ MCP `qakit_explain`), `qakit report` (lokalna, opt-in telemetria `.qakit/history.jsonl` przez `--record`, zero sieci), `qakit upgrade --check` (offline porównanie wersji binarki vs `.qakit.json` + ostrzeżenie w `doctor`), `qakit doctor --fix` / `[OUTDATED]`, `qakit list --verbose`, `qakit uninstall [--clean-hooks]` oraz `qakit overlay init <dir>`.
+* [x] **Nowe moduły i role:** moduły `+test-data`, `+flaky-quarantine` (`.qakit.quarantine.json` zintegrowane z `qakit verify`), `+mutation` (Stryker/mutmut/gremlins), `+contract-openapi` (Schemathesis/Dredd); role read-only `qa-flaky-hunter`, `qa-test-gap` i `qa-security-auditor` (`+security-reg`); hook `protect-qa-config.sh` i `.agents/hooks.json` dla Antigravity; `Target Acceptance` w `qa-quality-gates`/`qa-review`.
+* [x] **Python, CI i dystrybucja:** wsparcie `uv`/Poetry/`.venv` (`internal/pyenv`), `actions/setup-python@v6` (Node 24), autouzupełnianie powłoki `qakit completion` w formule Homebrew oraz szeroki hardening bezpieczeństwa i stabilności.
+
+---
+
+### Backlog (na później — `v1.4.0+`)
+* [ ] **Wsparcie dla monorepo:** `--recursive` lub `workspaces` w `.qakit.json` dla `status`, `audit` i `verify`.
+* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `mobile-maestro`.
