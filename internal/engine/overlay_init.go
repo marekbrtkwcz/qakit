@@ -117,6 +117,7 @@ func OverlayInit(opts OverlayInitOptions) (OverlayInitResult, error) {
 	if dir == "" {
 		return OverlayInitResult{}, fmt.Errorf("overlay init requires a target directory")
 	}
+	defer lockDir(dir)()
 
 	paths := make([]string, 0, len(overlaySkeletonFiles))
 	for rel := range overlaySkeletonFiles {

@@ -55,6 +55,7 @@ const AuditBaselineFileName = audit.BaselineFileName
 // writes the baseline to path (relative paths resolve against dir). It returns
 // the written path and the number of accepted findings.
 func WriteAuditBaseline(dir, path string, res AuditResult) (string, int, error) {
+	defer lockDir(dir)()
 	target := audit.ResolveBaselinePath(dir, path)
 	b := audit.NewBaseline(res)
 	n := 0
@@ -68,6 +69,7 @@ func WriteAuditBaseline(dir, path string, res AuditResult) (string, int, error) 
 // still match current findings (removing paid-off debt without accepting any
 // new findings). It returns the written path, remaining count, and pruned count.
 func PruneAuditBaseline(dir, path string, res AuditResult) (string, int, int, error) {
+	defer lockDir(dir)()
 	target := res.Baseline
 	if target == "" {
 		target = audit.ResolveBaselinePath(dir, path)
