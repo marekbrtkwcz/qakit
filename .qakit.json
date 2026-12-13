@@ -49,7 +49,7 @@
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "9d1d2e045a72ef8aa5b74c2d0c001a536ba4af5f5418010178b002fe7a797be5",
+      "sha256": "0cc2e608876a9f5979ca4e42a3d8e0535f8679bcee9bdf9dc54adfce2e46269c",
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
@@ -57,7 +57,7 @@
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "2bf82edb5eea587bc727f5839daa97a39f30da47b80a032c090032b4dd1ff81b",
+      "sha256": "73f06235561d4421e6e17cc9aa38fe31039599d300c61058f440ac0282b84f13",
       "managed": true
     },
     ".agents/skills/qa-triage/SKILL.md": {
@@ -81,7 +81,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "008896b55979779e1bc13d9c3b587466d531031b66294a03af2f6cd9f53f471c",
+      "sha256": "750ff6d366a0d9f8eb865517e4f4be059f94eb18e238927c243679db06dc9d48",
       "managed": true
     },
     ".claude/agents/qa-triage.md": {
@@ -97,7 +97,7 @@
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "9d1d2e045a72ef8aa5b74c2d0c001a536ba4af5f5418010178b002fe7a797be5",
+      "sha256": "0cc2e608876a9f5979ca4e42a3d8e0535f8679bcee9bdf9dc54adfce2e46269c",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
@@ -113,7 +113,7 @@
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "d88543ea5b2139c072ad0b4119fbdc6aef06d455100608d957a68184412a38cb",
+      "sha256": "a6b575c7d3c851c55c7a53dba5c4e69447b7d6bb88d0e5feb85858e4567bbe40",
       "managed": true
     },
     ".github/agents/qa-triage.agent.md": {
@@ -157,7 +157,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "5737ef55f70f08efbded46ed74f15f26e7157915fa200eecf9a92b17bd9adcdd",
+      "sha256": "1891b4c964fb6110a7f262f795d229119243fb7411e0e3a959053a24dfa2b7ba",
       "managed": true
     },
     ".vibe/prompts/qa-triage.md": {
@@ -169,7 +169,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "4ccefca6e532b59609248f1fa6b7e13f13e8e2cdaf189b94138d3a4fdf79d901",
+      "sha256": "01c5b00bdbccf027b47f01369af4cac71a786b054751a45b99f5b844f80fd5de",
       "managed": false
     },
     "CLAUDE.md": {

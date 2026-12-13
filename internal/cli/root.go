@@ -77,6 +77,7 @@ func NewRootCmd() *cobra.Command {
 		newRemoveCmd(opts),
 		newStatusCmd(opts),
 		newSyncCmd(opts),
+		newUninstallCmd(opts),
 		newVerifyCmd(opts),
 	)
 

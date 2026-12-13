@@ -6,6 +6,11 @@
         "type": "command",
         "bash": "QAKIT_HOOK_CLIENT=copilot bash .claude/hooks/block-heavy-k6.sh",
         "timeoutSec": 30
+      },
+      {
+        "type": "command",
+        "bash": "QAKIT_HOOK_CLIENT=copilot bash .claude/hooks/protect-qa-config.sh",
+        "timeoutSec": 15
       }
     ],
     "sessionEnd": [

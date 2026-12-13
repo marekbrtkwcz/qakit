@@ -459,11 +459,14 @@ func TestHooksModuleIncludesCopilotHooksConfig(t *testing.T) {
 	if err := json.Unmarshal(copilotHooks.Content, &parsed); err != nil {
 		t.Fatalf("invalid .github/hooks/qakit.json: %v", err)
 	}
-	if parsed.Version != 1 || len(parsed.Hooks.PreToolUse) != 1 || len(parsed.Hooks.SessionEnd) != 1 {
+	if parsed.Version != 1 || len(parsed.Hooks.PreToolUse) != 2 || len(parsed.Hooks.SessionEnd) != 1 {
 		t.Fatalf("unexpected .github/hooks/qakit.json structure: %+v", parsed)
 	}
 	if !strings.Contains(parsed.Hooks.PreToolUse[0].Bash, "block-heavy-k6.sh") {
-		t.Errorf("preToolUse must invoke block-heavy-k6.sh, got %q", parsed.Hooks.PreToolUse[0].Bash)
+		t.Errorf("preToolUse[0] must invoke block-heavy-k6.sh, got %q", parsed.Hooks.PreToolUse[0].Bash)
+	}
+	if !strings.Contains(parsed.Hooks.PreToolUse[1].Bash, "protect-qa-config.sh") {
+		t.Errorf("preToolUse[1] must invoke protect-qa-config.sh, got %q", parsed.Hooks.PreToolUse[1].Bash)
 	}
 	if !strings.Contains(parsed.Hooks.SessionEnd[0].Bash, "qa-gates.sh") {
 		t.Errorf("sessionEnd must invoke qa-gates.sh, got %q", parsed.Hooks.SessionEnd[0].Bash)

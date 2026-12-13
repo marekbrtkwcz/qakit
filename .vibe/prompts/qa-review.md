@@ -12,4 +12,4 @@ Audit new or modified tests for flakiness, weak assertions, architectural drift,
 - Verify assertions check real business outcomes (UI + API/state where applicable), not just HTTP 200 or element existence.
 - Verify no secrets, tokens, or PII are logged.
 - Respect documented legacy exceptions in `AGENTS.md` — do not flag approved exceptions as blockers.
-- End every review with a concise closing summary listing all reviewed files, severity counts, and an explicit verdict (`Needs Work | Conditionally Acceptable | Approved`).
+- End every review with a concise closing summary listing all reviewed files, severity counts, target-environment acceptance (`Target: VERIFIED | FAILED | NOT PERFORMED | NOT APPLICABLE`), and an explicit verdict (`Needs Work | Conditionally Acceptable | Approved`).

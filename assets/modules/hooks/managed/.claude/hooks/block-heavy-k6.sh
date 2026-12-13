@@ -25,10 +25,18 @@
 # Hook protocol: exit 0 allows the call, exit 2 blocks it and feeds stderr back.
 set -uf
 
+# Selective opt-out via comma-separated QAKIT_DISABLED_HOOKS (human/CI only).
+case ",${QAKIT_DISABLED_HOOKS:-}," in
+*,k6-kill-switch,*) exit 0 ;;
+esac
+
 INPUT="$(cat)"
 
 IS_COPILOT=0
-if [ "${QAKIT_HOOK_CLIENT:-}" = "copilot" ] || printf '%s' "$INPUT" | grep -q '"toolName"'; then
+IS_AGY=0
+if [ "${QAKIT_HOOK_CLIENT:-}" = "agy" ] || printf '%s' "$INPUT" | grep -q '"hookEventName"'; then
+  IS_AGY=1
+elif [ "${QAKIT_HOOK_CLIENT:-}" = "copilot" ] || printf '%s' "$INPUT" | grep -q '"toolName"'; then
   IS_COPILOT=1
 fi
 
@@ -36,6 +44,11 @@ deny() {
   MSG="KILL SWITCH: $1"
   echo "$MSG" >&2
   echo "qa-perf-k6 rule: Smoke-Only for Agents. Allowed: 'npm run smoke' or 'k6 run [-e PROFILE=smoke] <script>' with no extra flags. The same limit is enforced inside the k6 script itself (K6_VUS cap in k6/profiles.ts). A human must run heavy profiles or export QAKIT_HEAVY_OK=1 in their own environment (settings/session env, not the command)." >&2
+  if [ "$IS_AGY" = "1" ]; then
+    ESCAPED="$(printf '%s' "$MSG" | perl -0777 -pe 's/\\/\\\\/g; s/"/\\"/g; s/\r/\\r/g; s/\n/\\n/g; s/\t/\\t/g' 2>/dev/null || printf 'KILL SWITCH: heavy k6 run blocked')"
+    printf '{"decision":"deny","reason":"%s"}\n' "$ESCAPED"
+    exit 0
+  fi
   if [ "$IS_COPILOT" = "1" ]; then
     ESCAPED="$(printf '%s' "$MSG" | perl -0777 -pe 's/\\/\\\\/g; s/"/\\"/g; s/\r/\\r/g; s/\n/\\n/g; s/\t/\\t/g' 2>/dev/null || printf 'KILL SWITCH: heavy k6 run blocked')"
     printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$ESCAPED"
@@ -43,11 +56,12 @@ deny() {
   exit 2
 }
 
-# Extract command from Claude Code (tool_input.command) or GitHub Copilot
-# (toolArgs.command — both object and JSON-stringified toolArgs forms).
+# Extract command from Claude Code (tool_input.command), Antigravity
+# (toolCall.args.CommandLine), or GitHub Copilot (toolArgs.command — both
+# object and JSON-stringified toolArgs forms).
 # perl ships with Git Bash and is standard on macOS/Linux.
 CMD=""
-if printf '%s' "$INPUT" | grep -Eq '(\\"command\\"|\"command\")'; then
+if printf '%s' "$INPUT" | grep -Eq '(\\"command\\"|\"command\"|\"CommandLine\")'; then
   CMD="$(printf '%s' "$INPUT" | perl -0777 -ne '
     my $in = $_;
     if ($in =~ /"toolArgs"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
@@ -63,7 +77,7 @@ if printf '%s' "$INPUT" | grep -Eq '(\\"command\\"|\"command\")'; then
         exit 0;
       }
     }
-    if ($in =~ /"command"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
+    if ($in =~ /"(?:command|CommandLine)"\s*:\s*"((?:[^"\\]|\\.)*)"/s) {
       my $c = $1;
       $c =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
       $c =~ s/\\n/\n/g;

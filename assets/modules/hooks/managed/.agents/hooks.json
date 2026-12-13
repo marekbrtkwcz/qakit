@@ -1,0 +1,30 @@
+{
+  "qakit-k6-kill-switch": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "QAKIT_HOOK_CLIENT=agy bash ../.claude/hooks/block-heavy-k6.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "qakit-config-protection": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "QAKIT_HOOK_CLIENT=agy bash ../.claude/hooks/protect-qa-config.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
