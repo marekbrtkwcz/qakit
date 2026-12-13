@@ -7,7 +7,7 @@ presets: ai-overlay, api-only, go-api, llm-evals, python-pytest, web-e2e
 Starter tests are generated per preset: a Playwright `request` spec for `web-e2e`,
 a `node:test` suite for `api-only`, a `net/http` suite for `go-api`, a `pytest` + `httpx`
 suite for `python-pytest`, and a Vitest guardrail/injection baseline for `llm-evals`.
-With `ai-overlay` the module installs the skill only.
+With `ai-overlay` the module installs the `qa-security-reg` skill and read-only `qa-security-auditor` role.
 
 Besides the baseline security-header check, the suites contain configurable
 probes for the three rule categories of the skill. Each probe targets an

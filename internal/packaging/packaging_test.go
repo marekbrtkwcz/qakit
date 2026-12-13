@@ -63,6 +63,7 @@ func TestRenderHomebrewFormula(t *testing.T) {
 		"https://github.com/marekbrtkwcz/qakit/releases/download/v0.8.0/qakit_v0.8.0_linux_amd64.tar.gz",
 		`sha256 "` + strings.Repeat("e", 64) + `"`,
 		`bin.install "qakit"`,
+		`generate_completions_from_executable(bin/"qakit", "completion")`,
 		`shell_output("#{bin}/qakit --version")`,
 	} {
 		if !strings.Contains(rb, want) {

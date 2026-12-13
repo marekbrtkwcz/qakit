@@ -10,9 +10,10 @@ import (
 
 func newUninstallCmd(opts *globalOptions) *cobra.Command {
 	var (
-		dir    string
-		dryRun bool
-		force  bool
+		dir        string
+		dryRun     bool
+		force      bool
+		cleanHooks bool
 	)
 
 	cmd := &cobra.Command{
@@ -21,9 +22,10 @@ func newUninstallCmd(opts *globalOptions) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Uninstall(engine.UninstallOptions{
-				Dir:    dir,
-				DryRun: dryRun,
-				Force:  force,
+				Dir:        dir,
+				DryRun:     dryRun,
+				Force:      force,
+				CleanHooks: cleanHooks,
 			})
 			if err != nil {
 				return err
@@ -51,6 +53,12 @@ func newUninstallCmd(opts *globalOptions) *cobra.Command {
 				headerPrefix(icon, plain), mode, res.Preset, res.Dir)
 
 			printFileResults(out, res.Files, plain)
+			if len(res.HooksCleaned) > 0 {
+				fmt.Fprintln(out)
+				for _, c := range res.HooksCleaned {
+					fmt.Fprintf(out, "%s%s\n", headerPrefix("🪝", plain), c)
+				}
+			}
 			printWarnings(out, res.Warnings, plain, true)
 
 			if res.Conflicts > 0 {
@@ -67,6 +75,7 @@ func newUninstallCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview file removals without modifying disk")
 	cmd.Flags().BoolVar(&force, "force", false, "Remove locally modified managed files (never removes AGENTS.md or managed:false files)")
+	cmd.Flags().BoolVar(&cleanHooks, "clean-hooks", false, "Also strip qakit hook entries from .claude/settings.json and unset git core.hooksPath=.githooks")
 
 	return cmd
 }

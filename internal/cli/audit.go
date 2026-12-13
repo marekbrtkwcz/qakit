@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,16 +13,17 @@ import (
 
 func newAuditCmd(opts *globalOptions) *cobra.Command {
 	var (
-		dir           string
-		excludes      []string
-		sarifPath     string
-		baselinePath  string
-		noBaseline    bool
-		writeBaseline bool
-		pruneBaseline bool
-		since         string
-		ratchet       bool
-		record        bool
+		dir            string
+		excludes       []string
+		sarifPath      string
+		baselinePath   string
+		noBaseline     bool
+		writeBaseline  bool
+		pruneBaseline  bool
+		since          string
+		ratchet        bool
+		expiringWithin string
+		record         bool
 	)
 
 	cmd := &cobra.Command{
@@ -42,13 +44,18 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			"fail only on NEW findings. Fixed entries are reported so the baseline shrinks.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			expiringDays, err := parseExpiringWithinDays(expiringWithin)
+			if err != nil {
+				return err
+			}
 			res, err := engine.Audit(engine.AuditOptions{
-				Dir:            dir,
-				Exclude:        excludes,
-				BaselinePath:   baselinePath,
-				IgnoreBaseline: noBaseline || writeBaseline,
-				Since:          since,
-				Ratchet:        ratchet,
+				Dir:                dir,
+				Exclude:            excludes,
+				BaselinePath:       baselinePath,
+				IgnoreBaseline:     noBaseline || writeBaseline,
+				Since:              since,
+				Ratchet:            ratchet,
+				ExpiringWithinDays: expiringDays,
 			})
 			if err != nil {
 				return err
@@ -149,6 +156,17 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 					fmt.Fprintf(out, "%s%d baseline entr(ies) no longer match (fixed): re-run with --prune-baseline to shrink it.\n", headerPrefix("🧹", plain), res.StaleBaseline)
 				}
 			}
+			if len(res.ExpiringWaivers) > 0 {
+				fmt.Fprintf(out, "\n%sExpiring soon (within %dd, non-blocking): %d waiver(s)\n",
+					headerPrefix("⏳", plain), expiringDays, len(res.ExpiringWaivers))
+				for _, w := range res.ExpiringWaivers {
+					owner, expires := "", ""
+					if w.Waiver != nil {
+						owner, expires = w.Waiver.Owner, w.Waiver.Expires
+					}
+					fmt.Fprintf(out, "  %s:%d  expires=%s  owner=%s  (%s)\n", w.Path, w.Line, expires, owner, w.Rule)
+				}
+			}
 
 			if !res.Passed {
 				hint := "Add an adjacent comment: qakit-waiver: owner=@name expires=YYYY-MM-DD reason=\"why\"\n" +
@@ -173,6 +191,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Fail if coverage thresholds (fail_under / coverageThreshold), baseline debt, or active waivers regressed vs HEAD (or --since)")
+	cmd.Flags().StringVar(&expiringWithin, "expiring-within", "", "Warn (non-blocking) about active waivers expiring within this window, e.g. 14d or 14")
 	cmd.Flags().BoolVar(&record, "record", false, "Append audit metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
@@ -202,4 +221,17 @@ func auditStatusBadge(status engine.AuditStatus, plain bool) string {
 	default:
 		return "❌ unwaived"
 	}
+}
+
+func parseExpiringWithinDays(raw string) (int, error) {
+	s := strings.TrimSpace(strings.ToLower(raw))
+	if s == "" {
+		return 0, nil
+	}
+	s = strings.TrimSuffix(s, "d")
+	days, err := strconv.Atoi(s)
+	if err != nil || days <= 0 {
+		return 0, fmt.Errorf("invalid --expiring-within %q: expected a positive number of days (e.g. 14d or 14)", raw)
+	}
+	return days, nil
 }

@@ -67,6 +67,10 @@ type Options struct {
 	// coverageThreshold), baseline debt, or active waivers regressed relative
 	// to HEAD (or Since when set).
 	Ratchet bool
+	// ExpiringWithinDays reports active waivers expiring within this many days
+	// (inclusive of today) as non-blocking warnings in Result.ExpiringWaivers.
+	// Zero disables early-expiry warnings; negative values are an error.
+	ExpiringWithinDays int
 }
 
 // Waiver holds the parsed metadata from a `qakit-waiver:` comment, or from a
@@ -116,6 +120,10 @@ type Result struct {
 	// StaleBaseline counts baseline entries that no longer match any finding:
 	// debt already paid off. Re-writing the baseline shrinks it.
 	StaleBaseline int `json:"staleBaseline,omitempty"`
+	// ExpiringSoon counts active waivers expiring within Options.ExpiringWithinDays.
+	// Early-expiry warnings never fail the audit (Passed stays true).
+	ExpiringSoon    int       `json:"expiringSoon,omitempty"`
+	ExpiringWaivers []Finding `json:"expiringWaivers,omitempty"`
 }
 
 // defaultSkipDirs are dependency, build, VCS, and AI-instruction directories
@@ -358,6 +366,25 @@ func Run(opts Options) (Result, error) {
 	}
 	res.Waived = len(res.Waivers)
 	res.OptedIn = len(res.OptIns)
+	if opts.ExpiringWithinDays < 0 {
+		return Result{}, fmt.Errorf("expiring-within must be non-negative, got %d", opts.ExpiringWithinDays)
+	}
+	if opts.ExpiringWithinDays > 0 {
+		cutoff := today.AddDate(0, 0, opts.ExpiringWithinDays)
+		for _, w := range res.Waivers {
+			if w.Waiver == nil || w.Waiver.Expires == "" {
+				continue
+			}
+			exp, err := time.Parse("2006-01-02", w.Waiver.Expires)
+			if err != nil {
+				continue
+			}
+			if !exp.After(cutoff) {
+				res.ExpiringWaivers = append(res.ExpiringWaivers, w)
+			}
+		}
+		res.ExpiringSoon = len(res.ExpiringWaivers)
+	}
 	if opts.Ratchet {
 		ratchetFindings, err := runRatchet(dir, opts.Since, excludes, opts.BaselinePath, res.Waived)
 		if err != nil {

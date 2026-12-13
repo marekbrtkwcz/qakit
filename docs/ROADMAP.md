@@ -290,25 +290,26 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ---
 
 ### Backlog (na później — skille, role, presety)
-* [ ] **Skille (`assets/`):**
-  * `qa-mcp-server`: dopisać `qakit_doctor_fix`, regułę zacommitowanych `verify.gates` w `qakit_verify` oraz brak sieciowych fetchy overlayów z MCP.
-  * `qa-git-hooks` + `.githooks/pre-commit`: opisać `qakit audit --plain` w `pre-push`, zakazać agentom `QAKIT_AUDIT=0` i rozszerzyć regex sekretów w `pre-commit` o `sk-proj-`, `sk-ant-`, `glpat-`, `npm_`.
-  * `qa-quality-gates`: dopisać `--prune-baseline`, zakaz ukrywania nowych skipów w `audit.exclude` oraz zakaz zamykania zadań na `qakit verify --rounds 1`.
-  * `qa-python-pytest`: dodać `qakit-optin: env=...` dla testów live/network.
-* [ ] **Role agentów (`assets/core/agents/`, `assets/modules/*/agents/`):**
-  * `qa-review`: dodać blokujący check na manipulacje przy `.qakit.audit-baseline.json`, `audit.exclude` i `verify.gates` w PR.
-  * `qa-writer` i `qa-refactor`: ujednolicić odwołania do `qakit verify` i `qakit audit`.
+* [x] **Skille (`assets/`):**
+  * `qa-mcp-server`: dopisano `qakit_doctor_fix`, `qakit_check`, `qakit_explain`, regułę zacommitowanych `verify.gates` w `qakit_verify` oraz brak sieciowych fetchy overlayów z MCP.
+  * `qa-git-hooks` + `.githooks/pre-commit`: opisano `qakit audit --plain` w `pre-push`, zakazano agentom `QAKIT_AUDIT=0` i rozszerzono regex sekretów w `pre-commit` o `sk-proj-`, `sk-ant-`, `glpat-`, `npm_`.
+  * `qa-quality-gates`: dopisano `--prune-baseline`, zakaz ukrywania nowych skipów w `audit.exclude` oraz zakaz zamykania zadań na `qakit verify --rounds 1`.
+  * `qa-python-pytest`: dodano `qakit-optin: env=...` dla testów live/network.
+* [x] **Role agentów (`assets/core/agents/`, `assets/modules/*/agents/`):**
+  * `qa-review`: dodano blokujący check na manipulacje przy `.qakit.audit-baseline.json`, `audit.exclude`, `.qakit.quarantine.json` i `verify.gates` w PR.
+  * `qa-writer` i `qa-refactor`: ujednolicono odwołania do `qakit verify` i `qakit audit`.
   * Nowa rola `qa-security-auditor` (`disallowedTools: Edit, Write` + Approval Gate) w module `+security-reg`, analogicznie do `qa-ux-auditor` i `qa-triage`.
-* [ ] **Presety i CI:**
-  * Zaktualizować `actions/setup-python` z `v5` (Node 20) do `v6` (Node 24) w `.github/workflows/ci.yml` oraz szablonie `ci-pipeline` dla `python-pytest`.
-  * Rozważyć nowe presety: `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) i `mobile-maestro`.
-  * Po zmianach w `assets/core/` zsynchronizować samo repozytorium `qakit` przez `qakit sync`.
-* [ ] **CLI, ergonomia i zespoły:**
+* [x] **CI, Homebrew i dogfooding:**
+  * Zaktualizowano `actions/setup-python` z `v5` (Node 20) do `v6` (Node 24) w `.github/workflows/ci.yml` oraz szablonie `ci-pipeline` dla `python-pytest`.
+  * Wpięto autouzupełnianie powłoki (`qakit completion`) w manifest Homebrew (`internal/packaging`).
+  * Zsynchronizowano samo repozytorium `qakit` przez `qakit sync`.
+* [x] **CLI, ergonomia i zespoły (gotowe w `[Unreleased]`):**
   * `qakit audit --expiring-within <days>` (np. `14d`): wczesne ostrzeganie o waiverach wygasających wkrótce (CLI, JSON, SARIF) bez blokowania buildu.
-  * Ochrona progów pokrycia w `qakit audit` (wykrywanie obniżenia `fail_under` / `coverageThreshold` względem `HEAD` lub `--since`).
+  * Ochrona progów pokrycia w `qakit audit --ratchet` (wykrywanie obniżenia `fail_under` / `coverageThreshold` względem `HEAD` lub `--since`) oraz reguły lying tests (`tautology-assert`, `empty-catch`, `empty-test`, `runner-weakening`).
   * `qakit uninstall --clean-hooks`: opcjonalne automatyczne usuwanie wpisów `qakit` z `.claude/settings.json` i reset `git config --unset core.hooksPath`.
   * `qakit overlay init <dir>`: generator gotowego szkieletu repozytorium firmowego overlaya (`skills/`, `agents/`, `files/`, `managed/` + szablon walidacji w CI).
-  * Eksport podsumowania Markdown (`$GITHUB_STEP_SUMMARY` / komentarz PR) dla `audit`/`verify` lub zbiorczej komendy `qakit check`.
+  * Zbiorcza komenda `qakit check` (+ MCP `qakit_check`, SARIF, Markdown / `$GITHUB_STEP_SUMMARY`), `qakit explain`, `qakit report` (`.qakit/history.jsonl`), `qakit upgrade --check`, role `qa-flaky-hunter` / `qa-test-gap`, moduły `test-data`, `flaky-quarantine`, `mutation`, `contract-openapi`.
+* [ ] **Kolejne większe tematy (`v1.4.0+`):**
   * Wsparcie dla monorepo (`--recursive` lub `workspaces` w `.qakit.json`) w `status`, `audit` i `verify`.
-  * Wpięcie autouzupełniania powłoki (`qakit completion`, już dostarczanego przez Cobra) w manifest Homebrew (`internal/packaging`).
-* [ ] **Wydanie `v1.3.0`:** zebrać zmiany od `v1.2.0` (`uv`/Poetry/venv, `qakit-optin`, `--since`, `doctor --fix`, `[OUTDATED]`, `list --verbose`, `audit.exclude`, `--prune-baseline`, lekser w `audit`, `--require-signed-overlay`, `#<commit-sha>`, `--rounds`/`--timeout` w `verify`, `protect-qa-config.sh` + `.agents/hooks.json`, `qakit uninstall`, `Target Acceptance`) w `CHANGELOG.md` i `docs/ROADMAP.md`.
+  * Nowe presety: `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) i `mobile-maestro`.
+* [ ] **Wydanie `v1.3.0`:** zamknąć sekcję `[Unreleased]` w `CHANGELOG.md` i `docs/ROADMAP.md` oraz otagować release.

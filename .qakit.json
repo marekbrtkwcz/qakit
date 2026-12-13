@@ -53,15 +53,15 @@
       "managed": true
     },
     ".agents/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "0cc2e608876a9f5979ca4e42a3d8e0535f8679bcee9bdf9dc54adfce2e46269c",
+      "sha256": "42b30ca4a7abfe40d59a16c4f1902383f22b42756a06781f2db99462385185e5",
       "managed": true
     },
     ".agents/skills/qa-refactor/SKILL.md": {
-      "sha256": "41cc2138644766f8f3069492cfa0668a882d1123991c92a11d1b3f53d9a20658",
+      "sha256": "c4a0c4cfd799fb486ece765414326a0cf994c8bd33c0390fdc0a2c2a7676e1aa",
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "73f06235561d4421e6e17cc9aa38fe31039599d300c61058f440ac0282b84f13",
+      "sha256": "a9f0f60efd850f905e9be9391551e6ff30b3c61172269b68bb6ca73d512b389c",
       "managed": true
     },
     ".agents/skills/qa-test-gap/SKILL.md": {
@@ -77,7 +77,7 @@
       "managed": true
     },
     ".agents/skills/qa-writer/SKILL.md": {
-      "sha256": "8f73f921f2ee59eaed4b371902f743a6267a60151be3c6a65c3d4acec163352c",
+      "sha256": "5ae1d8f1255969c9b3c52a818eed693381acb70ae42d70df69939e1b3982e43a",
       "managed": true
     },
     ".claude/agents/qa-flaky-hunter.md": {
@@ -89,11 +89,11 @@
       "managed": true
     },
     ".claude/agents/qa-refactor.md": {
-      "sha256": "b49e5edddd6e2f577946ee106eb9e3d251b5a5c50f4b28b2e342d436f484d6d1",
+      "sha256": "aec736f10765c7a4110a800a3191825ad5a294f5410e226964376fac2ff0c5a6",
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "750ff6d366a0d9f8eb865517e4f4be059f94eb18e238927c243679db06dc9d48",
+      "sha256": "c279aaca5c835e3e7188e319bd7df20a0cd596b763f0eefb528e996d96783bcb",
       "managed": true
     },
     ".claude/agents/qa-test-gap.md": {
@@ -105,7 +105,7 @@
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
-      "sha256": "4a0cd387deba7a6e9a6eb4a967921de6c121c4a08ec7a37128f11cf605d92b9f",
+      "sha256": "3b18c4db4f728256a7db59fa3e7bc692620126606792db1fa60d88566a052093",
       "managed": true
     },
     ".claude/skills/qa-bug-triage/SKILL.md": {
@@ -113,7 +113,7 @@
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
-      "sha256": "0cc2e608876a9f5979ca4e42a3d8e0535f8679bcee9bdf9dc54adfce2e46269c",
+      "sha256": "42b30ca4a7abfe40d59a16c4f1902383f22b42756a06781f2db99462385185e5",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
@@ -129,11 +129,11 @@
       "managed": true
     },
     ".github/agents/qa-refactor.agent.md": {
-      "sha256": "13c9869e65cc7f55f2b31513b3e2f2bdfba2315fa23139390eeba7138143bc34",
+      "sha256": "05f042467cf14eedf68497b087d275a5bcb2249556dc85c829d4486b4b166890",
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "a6b575c7d3c851c55c7a53dba5c4e69447b7d6bb88d0e5feb85858e4567bbe40",
+      "sha256": "5b989e8c49277278c7702e67dae6f995772d3ad0a84f6bb24304da2c85fb0965",
       "managed": true
     },
     ".github/agents/qa-test-gap.agent.md": {
@@ -145,7 +145,7 @@
       "managed": true
     },
     ".github/agents/qa-writer.agent.md": {
-      "sha256": "cdcd5fc61976dadfd58589038b6bc18dba8c348627dd01a787160a6ab6e5af49",
+      "sha256": "33f24d99da5501dcf75e3f1f0ac6ed2532c18bf485b76b4bceaa462012466289",
       "managed": true
     },
     ".github/copilot-instructions.md": {
@@ -189,11 +189,11 @@
       "managed": true
     },
     ".vibe/prompts/qa-refactor.md": {
-      "sha256": "cddae17e22a0ce02bf0d5e86ed4b1700a4f42eef59ba54459590c910c196a9c3",
+      "sha256": "ec9b25e767650be039bd470e2f1ac23c90926f512a3eae2bbafb6cb227d27d66",
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "1891b4c964fb6110a7f262f795d229119243fb7411e0e3a959053a24dfa2b7ba",
+      "sha256": "5a6c570edf5b17f5617176cc1055a89091e85459793e6e5a409be0ea6c52f3eb",
       "managed": true
     },
     ".vibe/prompts/qa-test-gap.md": {
@@ -205,11 +205,11 @@
       "managed": true
     },
     ".vibe/prompts/qa-writer.md": {
-      "sha256": "6b018085e4b29c4691ae410524534f84f894dc3e08256cfaef43fd124bbd1962",
+      "sha256": "3e5e156283787a18fe3da9dd96d61e711644692649a64a21de8e8b628fbab98d",
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "362e95a7c4084fab0fa5d224fbd90500899f42cd00ef95654b79540df2677ec9",
+      "sha256": "a10dd3ad8fe4ba3b13d733dfe744b6bb1347922c1faf428fdea52579d4bc0977",
       "managed": false
     },
     "CLAUDE.md": {

@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,9 +19,10 @@ import (
 
 // UninstallOptions configures removing qakit-managed files from a repository.
 type UninstallOptions struct {
-	Dir    string
-	DryRun bool
-	Force  bool
+	Dir        string
+	DryRun     bool
+	Force      bool
+	CleanHooks bool
 }
 
 // UninstallResult summarizes the planned or applied uninstall actions.
@@ -31,6 +33,7 @@ type UninstallResult struct {
 	Files           []FileResult `json:"files"`
 	Conflicts       int          `json:"conflicts"`
 	ManifestRemoved bool         `json:"manifestRemoved"`
+	HooksCleaned    []string     `json:"hooksCleaned,omitempty"`
 	Warnings        []string     `json:"warnings,omitempty"`
 }
 
@@ -117,6 +120,15 @@ func Uninstall(opts UninstallOptions) (UninstallResult, error) {
 		}
 	}
 
+	var hooksCleaned []string
+	if opts.CleanHooks {
+		cleaned, cleanErr := cleanUninstallHooks(opts.Dir, opts.DryRun)
+		if cleanErr != nil {
+			return UninstallResult{}, cleanErr
+		}
+		hooksCleaned = cleaned
+	}
+
 	return UninstallResult{
 		Dir:             opts.Dir,
 		Preset:          prev.Preset,
@@ -124,8 +136,122 @@ func Uninstall(opts UninstallOptions) (UninstallResult, error) {
 		Files:           results,
 		Conflicts:       conflicts,
 		ManifestRemoved: manifestRemoved,
+		HooksCleaned:    hooksCleaned,
 		Warnings:        uninstallCleanupWarnings(opts.Dir),
 	}, nil
+}
+
+// cleanUninstallHooks strips qakit-managed .claude/hooks/ entries from
+// .claude/settings.json (preserving all user-owned settings and hooks) and
+// unsets git core.hooksPath when it points to .githooks.
+func cleanUninstallHooks(dir string, dryRun bool) ([]string, error) {
+	var cleaned []string
+
+	if settingsPath, err := safeJoin(dir, ".claude/settings.json"); err == nil {
+		if data, readErr := os.ReadFile(settingsPath); readErr == nil && bytes.Contains(data, []byte(".claude/hooks/")) {
+			updated, changed, err := stripQakitClaudeHooks(data)
+			if err != nil {
+				return nil, fmt.Errorf("clean .claude/settings.json hooks: %w", err)
+			}
+			if changed {
+				if dryRun {
+					cleaned = append(cleaned, "would remove qakit hook entries from .claude/settings.json")
+				} else {
+					if err := manifest.WriteFileAtomic(settingsPath, updated, 0o644); err != nil {
+						return nil, fmt.Errorf("write cleaned .claude/settings.json: %w", err)
+					}
+					cleaned = append(cleaned, "removed qakit hook entries from .claude/settings.json")
+				}
+			}
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output(); err == nil && strings.TrimSpace(string(inTree)) == "true" {
+		if rawOut, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output(); err == nil {
+			norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(string(rawOut))), "./"), "/")
+			if norm == ".githooks" {
+				if dryRun {
+					cleaned = append(cleaned, "would unset git core.hooksPath (.githooks)")
+				} else {
+					if out, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "--unset", "core.hooksPath").CombinedOutput(); err != nil {
+						return nil, fmt.Errorf("unset git core.hooksPath: %s (%w)", strings.TrimSpace(string(out)), err)
+					}
+					cleaned = append(cleaned, "unset git core.hooksPath (.githooks)")
+				}
+			}
+		}
+	}
+
+	return cleaned, nil
+}
+
+// stripQakitClaudeHooks removes any hook handler whose command references
+// ".claude/hooks/" while preserving unrelated hooks and top-level settings.
+func stripQakitClaudeHooks(raw []byte) ([]byte, bool, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, false, err
+	}
+	hooksMap, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		return raw, false, nil
+	}
+	changed := false
+	for eventName, rawEntries := range hooksMap {
+		entries, ok := rawEntries.([]any)
+		if !ok {
+			continue
+		}
+		var keptEntries []any
+		for _, rawEntry := range entries {
+			entryMap, ok := rawEntry.(map[string]any)
+			if !ok {
+				keptEntries = append(keptEntries, rawEntry)
+				continue
+			}
+			innerHooks, ok := entryMap["hooks"].([]any)
+			if !ok {
+				keptEntries = append(keptEntries, rawEntry)
+				continue
+			}
+			var keptInner []any
+			for _, rawHook := range innerHooks {
+				hookMap, ok := rawHook.(map[string]any)
+				if ok {
+					if cmd, ok := hookMap["command"].(string); ok && strings.Contains(cmd, ".claude/hooks/") {
+						changed = true
+						continue
+					}
+				}
+				keptInner = append(keptInner, rawHook)
+			}
+			if len(keptInner) == 0 {
+				continue
+			}
+			entryMap["hooks"] = keptInner
+			keptEntries = append(keptEntries, entryMap)
+		}
+		if len(keptEntries) == 0 {
+			delete(hooksMap, eventName)
+		} else {
+			hooksMap[eventName] = keptEntries
+		}
+	}
+	if !changed {
+		return raw, false, nil
+	}
+	if len(hooksMap) == 0 {
+		delete(doc, "hooks")
+	} else {
+		doc["hooks"] = hooksMap
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, false, err
+	}
+	return append(out, '\n'), true, nil
 }
 
 // uninstallCleanupWarnings checks repository-owned config that qakit never

@@ -14,5 +14,5 @@ Transform working tests from `qa-writer` into the repository's target architectu
 - Preserve 100% of existing assertions and coverage; do not silently drop edge cases.
 - Follow the repository's existing patterns documented in `AGENTS.md`.
 - Keep abstractions shallow — extract only what is reused or clarifies intent.
-- Re-run static checks and verify tests pass **twice in a row** after refactoring.
+- Re-run `qakit audit --plain` and `qakit verify --plain` (static checks + tests **twice in a row**) after refactoring.
 - Stop after at most **3 fix attempts** if a regression persists.

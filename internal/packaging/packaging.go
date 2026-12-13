@@ -160,6 +160,7 @@ func RenderHomebrewFormula(cfg Config) (string, error) {
 
 	fmt.Fprintf(&b, "  def install\n")
 	fmt.Fprintf(&b, "    bin.install \"qakit\"\n")
+	fmt.Fprintf(&b, "    generate_completions_from_executable(bin/\"qakit\", \"completion\")\n")
 	fmt.Fprintf(&b, "  end\n\n")
 
 	fmt.Fprintf(&b, "  test do\n")

@@ -13,8 +13,56 @@ func newOverlayCmd(opts *globalOptions) *cobra.Command {
 		Use:   "overlay",
 		Short: "Inspect and update the external team overlay pin (.qakit.overlay.lock)",
 	}
+	cmd.AddCommand(newOverlayInitCmd(opts))
 	cmd.AddCommand(newOverlayStatusCmd(opts))
 	cmd.AddCommand(newOverlayUpdateCmd(opts))
+	return cmd
+}
+
+func newOverlayInitCmd(opts *globalOptions) *cobra.Command {
+	var (
+		dryRun bool
+		force  bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "init <dir>",
+		Short: "Scaffold a ready-to-use team overlay repository (skills/, agents/, files/, managed/, CI)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := engine.OverlayInit(engine.OverlayInitOptions{
+				Dir:    args[0],
+				DryRun: dryRun,
+				Force:  force,
+			})
+			if err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+			if opts.json {
+				return writeJSON(out, res)
+			}
+
+			plain := isPlainMode(opts.plain, out)
+			mode := "created"
+			icon := "🧩"
+			if res.DryRun {
+				mode = "dry-run (no files written)"
+				icon = "🔍"
+			}
+			fmt.Fprintf(out, "%sqakit overlay init [%s] dir=%s\n\n", headerPrefix(icon, plain), mode, res.Dir)
+			printFileResults(out, res.Files, plain)
+			if !res.DryRun {
+				fmt.Fprintf(out, "\n%sNext: customize skills/agents/files/managed and attach via 'qakit init --overlay %s'.\n",
+					headerPrefix("💡", plain), res.Dir)
+			}
+			return nil
+		},
+	}
+
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview overlay skeleton files without writing to disk")
+	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing files in the target overlay directory")
 	return cmd
 }
 

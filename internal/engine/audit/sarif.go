@@ -176,6 +176,19 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 			Properties:   map[string]any{"status": f.Status, "baselined": true},
 		})
 	}
+	for _, f := range res.ExpiringWaivers {
+		owner, expires := "", ""
+		if f.Waiver != nil {
+			owner, expires = f.Waiver.Owner, f.Waiver.Expires
+		}
+		results = append(results, sarifResult{
+			RuleID:     string(f.Rule),
+			Level:      "warning",
+			Message:    sarifText{Text: fmt.Sprintf("Waiver expires soon (%s, owner=%s): %s", expires, owner, strings.TrimSpace(f.Snippet))},
+			Locations:  sarifLocations(f),
+			Properties: map[string]any{"status": "expiring-waiver", "owner": owner, "expires": expires},
+		})
+	}
 
 	log := sarifLog{
 		Schema:  sarifSchema,
