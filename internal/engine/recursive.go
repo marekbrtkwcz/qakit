@@ -147,6 +147,79 @@ func (r RecursiveVerifyResult) Passed() bool {
 	return len(r.Workspaces) > 0
 }
 
+// WorkspaceCheck is the per-workspace outcome of a recursive check run.
+type WorkspaceCheck struct {
+	Dir   string      `json:"dir"`
+	Check CheckResult `json:"check"`
+	Err   string      `json:"error,omitempty"`
+}
+
+// RecursiveCheckResult aggregates `qakit check --recursive` across workspaces.
+type RecursiveCheckResult struct {
+	Root       string           `json:"root"`
+	Workspaces []WorkspaceCheck `json:"workspaces"`
+}
+
+// Passed reports whether every workspace check passed.
+func (r RecursiveCheckResult) Passed() bool {
+	for _, w := range r.Workspaces {
+		if w.Err != "" || !w.Check.Passed {
+			return false
+		}
+	}
+	return len(r.Workspaces) > 0
+}
+
+// ExitCode returns the worst exit code across workspaces (0 when all passed).
+func (r RecursiveCheckResult) ExitCode() int {
+	code := 0
+	for _, w := range r.Workspaces {
+		if w.Err != "" {
+			if code == 0 {
+				code = 1
+			}
+			continue
+		}
+		if w.Check.ExitCode > code {
+			code = w.Check.ExitCode
+		}
+	}
+	return code
+}
+
+// CheckRecursive runs the full check pipeline (doctor + status + audit +
+// verify) in the root and every workspace directory.
+func CheckRecursive(opts CheckOptions) (RecursiveCheckResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return RecursiveCheckResult{}, fmt.Errorf("load root %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+	dirs, err := ResolveWorkspaces(opts.Dir, prev.Workspaces)
+	if err != nil {
+		return RecursiveCheckResult{}, err
+	}
+	if len(dirs) == 0 {
+		return RecursiveCheckResult{}, fmt.Errorf("no workspaces found under %s (add \"workspaces\" globs to %s or initialize a sub-repository)", opts.Dir, manifest.FileName)
+	}
+
+	res := RecursiveCheckResult{Root: opts.Dir, Workspaces: make([]WorkspaceCheck, 0, len(dirs))}
+	for _, ws := range dirs {
+		wsOpts := opts
+		wsOpts.Dir = ws
+		cr, err := Check(wsOpts)
+		wsRes := WorkspaceCheck{Dir: ws, Check: cr}
+		if err != nil {
+			wsRes.Err = err.Error()
+		}
+		res.Workspaces = append(res.Workspaces, wsRes)
+	}
+	return res, nil
+}
+
 // VerifyRecursive runs Verify in the root and every workspace directory.
 func VerifyRecursive(opts VerifyOptions) (RecursiveVerifyResult, error) {
 	if opts.Dir == "" {

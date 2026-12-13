@@ -243,6 +243,47 @@ func setVerifyGate(t *testing.T, dir string) {
 	}
 }
 
+func TestCheckRecursiveAggregatesStages(t *testing.T) {
+	root := t.TempDir()
+	initRepo(t, root)
+	ws := filepath.Join(root, "pkg")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	initRepo(t, ws)
+	setWorkspaces(t, root, []string{"pkg"})
+	setVerifyGate(t, root)
+	setVerifyGate(t, ws)
+
+	// Drift in the workspace must fail the recursive check via the status stage.
+	refactorRel := ".claude/agents/qa-refactor.md"
+	if err := os.WriteFile(filepath.Join(ws, filepath.FromSlash(refactorRel)), []byte("# local edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := engine.CheckRecursive(engine.CheckOptions{
+		Dir:        root,
+		SkipDoctor: true,
+		Rounds:     1,
+	})
+	if err != nil {
+		t.Fatalf("CheckRecursive: %v", err)
+	}
+	if len(res.Workspaces) != 2 {
+		t.Fatalf("expected 2 workspaces, got %d", len(res.Workspaces))
+	}
+	if res.Passed() {
+		t.Fatal("expected recursive check to fail on workspace drift")
+	}
+	if res.ExitCode() != 2 {
+		t.Fatalf("expected exit code 2 (drift), got %d", res.ExitCode())
+	}
+	rootWS := res.Workspaces[0]
+	if !rootWS.Check.Passed {
+		t.Fatalf("root should pass, got stages %+v err=%s", rootWS.Check.Stages, rootWS.Err)
+	}
+}
+
 func mustAbs(t *testing.T, p string) string {
 	t.Helper()
 	abs, err := filepath.Abs(p)

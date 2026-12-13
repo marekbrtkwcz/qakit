@@ -32,6 +32,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		summaryPath   string
 		githubSummary bool
 		record        bool
+		recursive     bool
 	)
 
 	cmd := &cobra.Command{
@@ -42,6 +43,9 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 			ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
+			if recursive {
+				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, excludes, rounds, timeout, ctx)
+			}
 			res, err := engine.Check(engine.CheckOptions{
 				Dir:             dir,
 				QakitVersion:    resolvedVersion(),
@@ -146,6 +150,11 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().BoolVar(&record, "record", false, "Append check metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
+	cmd.Flags().BoolVar(&recursive, "recursive", false, "Run the full check pipeline in the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "sarif")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
 
 	return cmd
 }
@@ -162,4 +171,53 @@ func checkStageBadge(status string, plain bool) string {
 	default:
 		return "⏩ SKIP"
 	}
+}
+
+func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, excludes []string, rounds int, timeout time.Duration, ctx context.Context) error {
+	res, err := engine.CheckRecursive(engine.CheckOptions{
+		Dir:             dir,
+		QakitVersion:    resolvedVersion(),
+		SkipDoctor:      skipDoctor,
+		SkipStatus:      skipStatus,
+		SkipAudit:       skipAudit,
+		SkipVerify:      skipVerify,
+		FailFast:        failFast,
+		Ratchet:         ratchet,
+		Since:           since,
+		Exclude:         excludes,
+		Rounds:          rounds,
+		Timeout:         timeout,
+		OverlayApprover: overlayApprover(cmd, opts, false),
+		Context:         ctx,
+	})
+	if err != nil {
+		return err
+	}
+
+	out := cmd.OutOrStdout()
+	if opts.json {
+		if err := writeJSON(out, res); err != nil {
+			return err
+		}
+	} else {
+		plain := isPlainMode(opts.plain, out)
+		fmt.Fprintf(out, "%sqakit check --recursive root=%s workspaces=%d\n", headerPrefix("🧪", plain), res.Root, len(res.Workspaces))
+		for _, w := range res.Workspaces {
+			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
+			if w.Err != "" {
+				fmt.Fprintf(out, "  error: %s\n", w.Err)
+				continue
+			}
+			for _, st := range w.Check.Stages {
+				badge := checkStageBadge(st.Status, plain)
+				fmt.Fprintf(out, "  %s %-8s %s\n", padRight(badge, 8), st.Name, st.Detail)
+			}
+		}
+	}
+
+	if !res.Passed() {
+		code := res.ExitCode()
+		return exitError(code, fmt.Errorf("qakit check --recursive failed (exit code %d)", code))
+	}
+	return nil
 }
