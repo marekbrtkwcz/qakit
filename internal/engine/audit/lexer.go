@@ -58,6 +58,36 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 		}
 	}
 
+	// scanJSTemplate masks the body of a JS template literal starting right
+	// after the opening '`' or resuming right after a closing '}' of `${...}`.
+	// Returns the new index and true if it paused at `${` to lex an expression.
+	scanJSTemplate := func(pos int) (int, bool) {
+		for pos < n {
+			if src[pos] == '\\' && pos+1 < n {
+				maskCode(pos)
+				if src[pos+1] == '\r' && pos+2 < n && src[pos+2] == '\n' {
+					pos += 3
+				} else {
+					maskCode(pos + 1)
+					pos += 2
+				}
+				continue
+			}
+			if src[pos] == '$' && pos+1 < n && src[pos+1] == '{' {
+				return pos + 2, true
+			}
+			if src[pos] == '`' {
+				return pos + 1, false
+			}
+			maskCode(pos)
+			pos++
+		}
+		return pos, false
+	}
+
+	canStartRegex := true
+	var templateBraces []int
+
 	i := 0
 	for i < n {
 		c := src[i]
@@ -88,6 +118,31 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 				}
 				continue
 			}
+			// JS regex literal: /pattern/flags (only in expression-start position).
+			if lang == langJS && c == '/' && canStartRegex {
+				i++
+				inClass := false
+				for i < n && src[i] != '\n' {
+					if src[i] == '\\' && i+1 < n && src[i+1] != '\n' {
+						maskCode(i)
+						maskCode(i + 1)
+						i += 2
+						continue
+					}
+					if src[i] == '[' {
+						inClass = true
+					} else if src[i] == ']' {
+						inClass = false
+					} else if src[i] == '/' && !inClass {
+						i++
+						break
+					}
+					maskCode(i)
+					i++
+				}
+				canStartRegex = false
+				continue
+			}
 			// Quoted string / rune literal: "..." or '...'
 			if c == '"' || c == '\'' {
 				quote := c
@@ -95,8 +150,12 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 				for i < n {
 					if src[i] == '\\' && i+1 < n {
 						maskCode(i)
-						maskCode(i + 1)
-						i += 2
+						if src[i+1] == '\r' && i+2 < n && src[i+2] == '\n' {
+							i += 3
+						} else {
+							maskCode(i + 1)
+							i += 2
+						}
 						continue
 					}
 					if src[i] == quote {
@@ -109,18 +168,24 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 					maskCode(i)
 					i++
 				}
+				canStartRegex = false
 				continue
 			}
 			// Backtick raw/template literal: `...`
 			if c == '`' {
 				i++
-				for i < n {
-					if lang == langJS && src[i] == '\\' && i+1 < n {
-						maskCode(i)
-						maskCode(i + 1)
-						i += 2
-						continue
+				if lang == langJS {
+					var enteredExpr bool
+					i, enteredExpr = scanJSTemplate(i)
+					if enteredExpr {
+						templateBraces = append(templateBraces, 0)
+						canStartRegex = true
+					} else {
+						canStartRegex = false
 					}
+					continue
+				}
+				for i < n {
 					if src[i] == '`' {
 						i++
 						break
@@ -129,6 +194,52 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 					i++
 				}
 				continue
+			}
+			// Track braces inside JS `${...}` template interpolations and update regex context.
+			if lang == langJS {
+				if c == '{' && len(templateBraces) > 0 {
+					templateBraces[len(templateBraces)-1]++
+					canStartRegex = true
+					i++
+					continue
+				}
+				if c == '}' && len(templateBraces) > 0 {
+					top := len(templateBraces) - 1
+					if templateBraces[top] > 0 {
+						templateBraces[top]--
+						canStartRegex = false
+						i++
+						continue
+					}
+					templateBraces = templateBraces[:top]
+					var enteredExpr bool
+					i, enteredExpr = scanJSTemplate(i + 1)
+					if enteredExpr {
+						templateBraces = append(templateBraces, 0)
+						canStartRegex = true
+					} else {
+						canStartRegex = false
+					}
+					continue
+				}
+				if isIdentStart(c) {
+					start := i
+					for i < n && isIdentPart(src[i]) {
+						i++
+					}
+					canStartRegex = isRegexPrefixKeyword(src[start:i])
+					continue
+				}
+				if c >= '0' && c <= '9' {
+					for i < n && (isIdentPart(src[i]) || src[i] == '.') {
+						i++
+					}
+					canStartRegex = false
+					continue
+				}
+				if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					canStartRegex = isRegexPrefixPunct(c)
+				}
 			}
 			i++
 
@@ -148,8 +259,12 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 				for i < n {
 					if src[i] == '\\' && i+1 < n {
 						maskCode(i)
-						maskCode(i + 1)
-						i += 2
+						if src[i+1] == '\r' && i+2 < n && src[i+2] == '\n' {
+							i += 3
+						} else {
+							maskCode(i + 1)
+							i += 2
+						}
 						continue
 					}
 					if src[i] == quote && i+2 < n && src[i+1] == quote && src[i+2] == quote {
@@ -168,8 +283,12 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 				for i < n {
 					if src[i] == '\\' && i+1 < n {
 						maskCode(i)
-						maskCode(i + 1)
-						i += 2
+						if src[i+1] == '\r' && i+2 < n && src[i+2] == '\n' {
+							i += 3
+						} else {
+							maskCode(i + 1)
+							i += 2
+						}
 						continue
 					}
 					if src[i] == quote {
@@ -189,6 +308,30 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 	}
 
 	return splitLines(codeBuf), splitLines(noCommBuf)
+}
+
+func isIdentStart(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$'
+}
+
+func isIdentPart(c byte) bool {
+	return isIdentStart(c) || (c >= '0' && c <= '9')
+}
+
+func isRegexPrefixKeyword(word string) bool {
+	switch word {
+	case "return", "throw", "case", "in", "of", "typeof", "void", "delete", "new", "yield", "await", "else", "do":
+		return true
+	}
+	return false
+}
+
+func isRegexPrefixPunct(c byte) bool {
+	switch c {
+	case '(', '[', '{', ',', ';', ':', '=', '!', '?', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>':
+		return true
+	}
+	return false
 }
 
 // decodeText converts UTF-16 (LE/BE) and UTF-32 (LE/BE) BOM-prefixed files

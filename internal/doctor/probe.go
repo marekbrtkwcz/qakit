@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -19,7 +18,7 @@ func defaultProbeVersion(binary, flag string) string {
 func probeVersionWithTimeout(binary, flag string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, binary, flag).Output()
+	out, err := exec.CommandContext(ctx, binary, flag).CombinedOutput()
 	if err != nil {
 		return ""
 	}
@@ -54,8 +53,10 @@ func looksDottedNumber(s string) bool {
 		if part == "" {
 			return false
 		}
-		if _, err := strconv.Atoi(part); err != nil {
-			return false
+		for i := 0; i < len(part); i++ {
+			if part[i] < '0' || part[i] > '9' {
+				return false
+			}
 		}
 	}
 	return true

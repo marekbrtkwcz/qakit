@@ -2,6 +2,8 @@ package dirlock
 
 import (
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -27,7 +29,13 @@ func Lock(dir string) func() {
 	if err != nil {
 		abs = filepath.Clean(dir)
 	}
+	if resolved, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+		abs = resolved
+	}
 	key := filepath.Clean(abs)
+	if runtime.GOOS == "windows" {
+		key = strings.ToLower(key)
+	}
 
 	for {
 		l, _ := dirLocks.LoadOrStore(key, &sync.Mutex{})

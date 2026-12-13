@@ -78,7 +78,7 @@ func OverlayStatus(opts OverlayStatusOptions) (OverlayStatusResult, error) {
 		return res, nil
 	}
 
-	if lf, lerr := lockfile.Load(opts.Dir); lerr == nil && lf.Overlay != nil {
+	if lf, lerr := lockfile.Load(opts.Dir); lerr == nil && lf.Overlay != nil && lf.Overlay.Source == source {
 		res.LockfilePresent = true
 		res.ResolvedAt = lf.Overlay.ResolvedAt
 	}

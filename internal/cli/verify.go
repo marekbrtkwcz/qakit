@@ -49,17 +49,18 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			streamed := !opts.json
 			if streamed {
 				progress := cmd.ErrOrStderr()
+				errPlain := isPlainMode(opts.plain, progress)
 				hooks = engine.VerifyHooks{
 					OnStart: func(gate engine.GateCommand, round int) {
 						fmt.Fprintf(progress, "  %s round=%d %-12s %s\n",
-							padRight(progressBadge(gateBadgeRunning, plain), gateColumnWidth), round, gate.Name, strings.Join(gate.Command, " "))
+							padRight(progressBadge(gateBadgeRunning, errPlain), gateColumnWidth), round, gate.Name, strings.Join(gate.Command, " "))
 					},
 					OnOutput: func(gate string, round int, line string) {
-						fmt.Fprintf(progress, "  %s %s\n", progressGutter(plain), line)
+						fmt.Fprintf(progress, "  %s %s\n", progressGutter(errPlain), line)
 					},
 					OnFinish: func(run engine.GateRun) {
 						fmt.Fprintf(progress, "  %s round=%d %-12s %-8s (%dms)\n",
-							padRight(progressBadge(gateBadgeOf(run), plain), gateColumnWidth), run.Round, run.Gate,
+							padRight(progressBadge(gateBadgeOf(run), errPlain), gateColumnWidth), run.Round, run.Gate,
 							strings.Join(run.Command, " "), run.DurationMs)
 					},
 				}

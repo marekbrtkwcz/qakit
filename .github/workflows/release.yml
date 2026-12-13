@@ -15,6 +15,7 @@ jobs:
   release:
     name: Build & Publish Cross-Platform Binaries
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -26,13 +27,22 @@ jobs:
         run: |
           SHA="${{ github.sha }}"
           REPO="${{ github.repository }}"
+          NONE_COUNT=0
           for i in $(seq 1 60); do
             SUMMARY="$(gh api "repos/${REPO}/actions/runs?head_sha=${SHA}" \
-              --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | if . == null then "none:none" else (.status + ":" + (.conclusion // "null")) end' 2>/dev/null || echo "error:none")"
+              --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | if . == null then "none:none" else (.status + ":" + (.conclusion // "null")) end' || echo "error:none")"
             echo "CI workflow run for ${SHA}: ${SUMMARY} (attempt ${i}/60)"
             case "$SUMMARY" in
               completed:success) exit 0 ;;
               completed:*) echo "CI did not pass for ${SHA}: ${SUMMARY}"; exit 1 ;;
+              none:none)
+                NONE_COUNT=$((NONE_COUNT + 1))
+                if [ "$NONE_COUNT" -ge 10 ]; then
+                  echo "No CI workflow run appeared for ${SHA} after 5m (was the tag pushed on a commit outside main?)"
+                  exit 1
+                fi
+                ;;
+              *) NONE_COUNT=0 ;;
             esac
             sleep 30
           done

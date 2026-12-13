@@ -10,10 +10,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Vet, Test (2x) & Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +63,7 @@ jobs:
   verify-scaffolds:
     name: Typecheck Generated Scaffolds
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -377,11 +383,14 @@ jobs:
           EOF
           node "$TMPDIR/fake-provider.mjs" &
           FAKE_PID=$!
-          sleep 1
+          trap 'kill "$FAKE_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:39878 >/dev/null 2>&1 || [ "$?" -eq 22 ] && break
+            sleep 0.2
+          done
           (cd "$TMPDIR" && EVAL_PROVIDER=openai EVAL_API_KEY=ci-test EVAL_MODEL=fake-provider \
             EVAL_API_BASE_URL=http://127.0.0.1:39878/v1 EVAL_MIN_PASS_RATE=1 npm run eval:live)
           (cd "$TMPDIR" && node -e "const r=require('./eval-report.json'); if (!r.verdict.passed || r.summary.passed !== 3) { console.error('live eval report is not green', r.summary); process.exit(1) }" && test -f eval-report.md)
-          kill "$FAKE_PID"
 
       - name: Verify qa-tooling + ci-pipeline
         run: |
@@ -441,6 +450,7 @@ jobs:
   preset-matrix:
     name: Preset ${{ matrix.preset }} (init -> npm install -> verify)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -587,6 +597,7 @@ jobs:
   lint:
     name: golangci-lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -603,6 +614,7 @@ jobs:
   govulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -619,6 +631,7 @@ jobs:
   actionlint:
     name: actionlint (repo + ci-pipeline templates)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -641,6 +654,7 @@ jobs:
   e2e-runtime:
     name: Playwright runtime (web-e2e scaffold)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -701,7 +715,11 @@ jobs:
           EOF
           node fixture-server.js &
           SRV_PID=$!
-          trap 'kill $SRV_PID' EXIT
+          trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:39887 >/dev/null 2>&1 && break
+            sleep 0.2
+          done
           npx playwright test --repeat-each=2 --fail-on-flaky-tests
 
       - name: Security spec skips cleanly on empty-string vars
@@ -730,12 +748,17 @@ jobs:
         run: |
           node fixture-server.js &
           SRV_PID=$!
-          trap 'kill $SRV_PID' EXIT
+          trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:39887 >/dev/null 2>&1 && break
+            sleep 0.2
+          done
           npx playwright test --grep "Redirect"
 
   k6-runtime:
     name: k6 runtime (perf-k6 scaffold)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -770,7 +793,11 @@ jobs:
           # The scaffold package.json sets "type": "module", so the fixture must be .cjs.
           node "$TMPDIR/fixture-server.cjs" &
           SRV_PID=$!
-          sleep 1
+          trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:39886 >/dev/null 2>&1 && break
+            sleep 0.2
+          done
           (cd "$TMPDIR" && k6 run -e PROFILE=smoke -e BASE_URL=http://127.0.0.1:39886 k6/scenarios/checkout.ts)
           set +e
           OUT="$(cd "$TMPDIR" && k6 run -e PROFILE=load -e BASE_URL=http://127.0.0.1:39886 k6/scenarios/checkout.ts 2>&1)"

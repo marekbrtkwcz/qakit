@@ -63,9 +63,13 @@ func Add(opts AddOptions) (AddResult, error) {
 
 	combined := append(append([]string{}, prev.Modules...), requested...)
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
-	if perr != nil {
-		return AddResult{}, perr
+	var pinned string
+	if strings.TrimSpace(prev.Overlay) != "" {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, &prev)
+		if perr != nil {
+			return AddResult{}, perr
+		}
 	}
 
 	out, err := reconcile(reconcileInput{

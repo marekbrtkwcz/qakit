@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -47,10 +46,11 @@ func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
 		if err != nil {
+			subcmd := gitSubcommand(args)
 			if msg := strings.TrimSpace(stderr.String()); msg != "" {
-				return nil, fmt.Errorf("git %s: %w: %s", args[0], err, msg)
+				return nil, fmt.Errorf("git %s: %w: %s", subcmd, err, msg)
 			}
-			return nil, fmt.Errorf("git %s: %w", args[0], err)
+			return nil, fmt.Errorf("git %s: %w", subcmd, err)
 		}
 		return out, nil
 	}
@@ -89,16 +89,9 @@ func changedLinesSince(dir, since string) (map[string]map[int]bool, error) {
 		if rel == "" {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
-		if err != nil {
-			continue // vanished or unreadable: the walk reports read errors itself
-		}
-		lines := map[int]bool{}
-		lineCount := bytes.Count(data, []byte("\n")) + 1
-		for i := 1; i <= lineCount; i++ {
-			lines[i] = true
-		}
-		res[rel] = lines
+		// Sentinel line 0 means "every line in this untracked file is changed",
+		// avoiding reading arbitrary/large/binary untracked files into memory.
+		res[rel] = map[int]bool{0: true}
 	}
 
 	return res, nil
@@ -164,6 +157,9 @@ func filterChanged(findings []Finding, changed map[int]bool) []Finding {
 	if changed == nil {
 		return nil
 	}
+	if changed[0] {
+		return findings
+	}
 	var out []Finding
 	for _, f := range findings {
 		if changed[f.Line] {
@@ -171,4 +167,20 @@ func filterChanged(findings []Finding, changed map[int]bool) []Finding {
 		}
 	}
 	return out
+}
+
+func gitSubcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c" || args[i] == "-C" {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(args[i], "-") {
+			return args[i]
+		}
+	}
+	if len(args) > 0 {
+		return args[0]
+	}
+	return ""
 }

@@ -37,7 +37,16 @@ var (
 )
 
 func shouldUseInitTUI(cmd *cobra.Command, jsonMode bool) bool {
-	if jsonMode || cmd.Flags().NFlag() > 0 {
+	if jsonMode {
+		return false
+	}
+	nonGlobalFlags := cmd.Flags().NFlag()
+	for _, name := range []string{"plain", "yes"} {
+		if cmd.Flags().Changed(name) {
+			nonGlobalFlags--
+		}
+	}
+	if nonGlobalFlags > 0 {
 		return false
 	}
 	return isInteractiveTTY(cmd.InOrStdin(), cmd.OutOrStdout())
@@ -122,8 +131,18 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 	}
 	targetDir = strings.TrimSpace(targetDir)
 
-	// Reload manifest defaults from the chosen target directory.
-	loaded := loadInitWizardDefaults(targetDir, defaults.Preset, defaults.DryRun)
+	// Reload manifest defaults from the chosen target directory. If the user
+	// pointed Step 1 at a different directory than the initial default, do not
+	// leak the initial directory's preset or dry-run default into it.
+	baseDir := strings.TrimSpace(defaults.Dir)
+	if baseDir == "" {
+		baseDir = "."
+	}
+	presetFallback, dryRunFallback := defaults.Preset, defaults.DryRun
+	if targetDir != baseDir {
+		presetFallback, dryRunFallback = "", false
+	}
+	loaded := loadInitWizardDefaults(targetDir, presetFallback, dryRunFallback)
 	selectedPreset := loaded.Preset
 	if selectedPreset == "" {
 		presets := assets.AvailablePresets()

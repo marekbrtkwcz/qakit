@@ -21,6 +21,15 @@ func countMissingRequired(results []doctor.CheckResult) int {
 	return missingRequired
 }
 
+func requiredToolsError(results []doctor.CheckResult, missingRequired int) error {
+	for _, r := range results {
+		if r.Found && !r.VersionOK && !r.Tool.Optional {
+			return fmt.Errorf("%d required tool(s) missing or outdated", missingRequired)
+		}
+	}
+	return fmt.Errorf("%d required tool(s) missing", missingRequired)
+}
+
 // doctorHintIndent aligns install/upgrade hints under the tool-name column.
 var doctorHintIndent = strings.Repeat(" ", 2+doctorColumnWidth+1)
 
@@ -29,7 +38,7 @@ var doctorHintIndent = strings.Repeat(" ", 2+doctorColumnWidth+1)
 // ok), and an upgrade hint is printed instead.
 func writeDoctorReport(out io.Writer, results []doctor.CheckResult, plain bool) {
 	for _, r := range results {
-		badge := doctorBadge(r.Satisfied(), r.Tool.Optional, plain)
+		badge := doctorResultBadge(r.Found, r.VersionOK, r.Tool.Optional, plain)
 		if r.Found {
 			versionPart := ""
 			if r.Version != "" {
@@ -72,8 +81,14 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			missingRequired := countMissingRequired(results)
 
 			var fixes []doctor.FixResult
+			failedFixes := 0
 			if fix {
 				fixes = doctor.FixRepoIssues(dir, m)
+				for _, f := range fixes {
+					if !f.Applied {
+						failedFixes++
+					}
+				}
 			}
 			// Compute warnings AFTER fixing so a repaired issue is not shown
 			// as both a warning and a fix.
@@ -107,7 +122,10 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					return err
 				}
 				if missingRequired > 0 {
-					return fmt.Errorf("%d required tool(s) missing", missingRequired)
+					return requiredToolsError(results, missingRequired)
+				}
+				if failedFixes > 0 {
+					return fmt.Errorf("%d automatic fix(es) failed", failedFixes)
 				}
 				return nil
 			}
@@ -141,7 +159,10 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if missingRequired > 0 {
-				return fmt.Errorf("%d required tool(s) missing", missingRequired)
+				return requiredToolsError(results, missingRequired)
+			}
+			if failedFixes > 0 {
+				return fmt.Errorf("%d automatic fix(es) failed", failedFixes)
 			}
 			return nil
 		},

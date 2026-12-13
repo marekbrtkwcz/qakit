@@ -209,13 +209,13 @@ func PinnedCommit(dir string, prev *manifest.Manifest) (string, error) {
 		return "", fmt.Errorf("load %s: %w (broken lockfile blocks every overlay operation; remove %s to reset the pin, then re-run 'qakit overlay update')", lockfile.FileName, err, lockfile.FileName)
 	}
 	if lf.Overlay != nil {
-		pinned := lf.Commit()
-		if pinned != "" && (prev == nil || prev.Overlay == "" || lf.Overlay.Source == prev.Overlay) {
+		pinned := strings.ToLower(lf.Commit())
+		if pinned != "" && (prev == nil || strings.TrimSpace(prev.Overlay) == "" || strings.TrimSpace(lf.Overlay.Source) == strings.TrimSpace(prev.Overlay)) {
 			return pinned, nil
 		}
 	}
-	if prev != nil && lockfile.ValidCommit(prev.OverlayCommit) {
-		return prev.OverlayCommit, nil
+	if prev != nil && lockfile.ValidCommit(strings.TrimSpace(prev.OverlayCommit)) {
+		return strings.ToLower(strings.TrimSpace(prev.OverlayCommit)), nil
 	}
 	return "", nil
 }
@@ -302,6 +302,13 @@ func ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit string, refresh,
 		refIsCommit := ref != "" && lockfile.ValidCommit(ref)
 		// When the URL itself pins a 40-char commit SHA (#<sha>), treat it as
 		// the target commit so cache lookup and checkout both target that SHA.
+		if timeout <= 0 {
+			timeout = DefaultGitTimeout
+		}
+		pinnedCommit = strings.ToLower(strings.TrimSpace(pinnedCommit))
+		if refIsCommit {
+			ref = strings.ToLower(ref)
+		}
 		if pinnedCommit == "" && refIsCommit {
 			pinnedCommit = ref
 		}
@@ -324,7 +331,7 @@ func ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit string, refresh,
 			}
 		}
 
-		if !refresh && approver != nil && !approver(source) {
+		if approver != nil && !approver(source) {
 			return "", "", noop, fmt.Errorf("overlay source %q was not approved; refusing to fetch it (cache miss at the pinned commit)", source)
 		}
 
@@ -365,6 +372,10 @@ func ResolveDirPinnedWithPolicy(targetDir, source, pinnedCommit string, refresh,
 			return "", "", noop, fmt.Errorf("clone overlay %q: %w", source, err)
 		}
 		commit := gitHead(tmpDir)
+		if commit == "" {
+			_ = os.RemoveAll(tmpDir)
+			return "", "", noop, fmt.Errorf("clone overlay %q: could not resolve HEAD commit SHA", source)
+		}
 
 		// The pin is authoritative: on a cache miss the clone holds the branch
 		// HEAD, which may have moved since the lockfile was written. Fetch and
@@ -493,7 +504,7 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 			}
 			return "", fmt.Errorf("query upstream overlay %q: %w", source, err)
 		}
-		return ref, nil
+		return strings.ToLower(ref), nil
 	}
 
 	target := "HEAD"
@@ -505,11 +516,16 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 	defer cancel()
 
 	// "--" ends option parsing so repo/ref can never be parsed as git flags.
-	// Request both target and target^{} when ref is set so annotated tags
-	// return their peeled commit SHA alongside the tag object SHA.
-	lsArgs := []string{"ls-remote", "--", repo, target}
-	if ref != "" {
-		lsArgs = append(lsArgs, target+"^{}")
+	// Query exact branch/tag refs when a short ref name is given so a branch
+	// like "main" cannot match an unrelated "refs/heads/feature/main".
+	lsArgs := []string{"ls-remote", "--", repo}
+	if ref == "" || strings.HasPrefix(ref, "refs/") {
+		lsArgs = append(lsArgs, target)
+		if ref != "" {
+			lsArgs = append(lsArgs, target+"^{}")
+		}
+	} else {
+		lsArgs = append(lsArgs, "refs/heads/"+ref, "refs/tags/"+ref, "refs/tags/"+ref+"^{}")
 	}
 	cmd := gitCmd(ctx, lsArgs...)
 	out, err := cmd.CombinedOutput()
@@ -522,22 +538,35 @@ func RemoteHead(source string, timeout time.Duration) (string, error) {
 	}
 
 	// Annotated tags emit both `<tag-sha> refs/tags/<ref>` and
-	// `<commit-sha> refs/tags/<ref>^{}`. Prefer the peeled commit SHA so it
-	// matches `git rev-parse HEAD` after `git clone --branch <ref>`.
-	var firstSHA string
+	// `<commit-sha> refs/tags/<ref>^{}`. Prefer an exact branch match when
+	// present (matching `git clone --branch`), otherwise the peeled tag SHA,
+	// otherwise the first matching ref.
+	var branchSHA, peeledTagSHA, firstSHA string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 1 || !lockfile.ValidCommit(fields[0]) {
 			continue
 		}
+		sha := strings.ToLower(fields[0])
 		if firstSHA == "" {
-			firstSHA = fields[0]
+			firstSHA = sha
 		}
-		if len(fields) >= 2 && strings.HasSuffix(fields[1], "^{}") {
-			return fields[0], nil
+		if len(fields) >= 2 {
+			refName := fields[1]
+			switch {
+			case ref != "" && refName == "refs/heads/"+ref:
+				branchSHA = sha
+			case strings.HasSuffix(refName, "^{}"):
+				peeledTagSHA = sha
+			}
 		}
 	}
-	if firstSHA != "" {
+	switch {
+	case branchSHA != "":
+		return branchSHA, nil
+	case peeledTagSHA != "":
+		return peeledTagSHA, nil
+	case firstSHA != "":
 		return firstSHA, nil
 	}
 	return "", fmt.Errorf("overlay %q: could not resolve upstream commit for %q", source, target)

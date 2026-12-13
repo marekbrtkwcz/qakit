@@ -190,6 +190,15 @@ func Run(opts Options) (Result, error) {
 	for _, g := range gates {
 		res.ConfiguredGates = append(res.ConfiguredGates, g.Name)
 	}
+	timeout := opts.Timeout
+	if timeout == 0 {
+		var err error
+		timeout, err = gateTimeout()
+		if err != nil {
+			return Result{}, err
+		}
+	}
+
 	if opts.Hooks.OnPlan != nil {
 		opts.Hooks.OnPlan(gates, rounds)
 	}
@@ -206,7 +215,7 @@ func Run(opts Options) (Result, error) {
 			if ctx.Err() != nil {
 				return cancelledResult(res, round), nil
 			}
-			run, runErr := runGate(ctx, opts.Dir, g, round, opts.Timeout, opts.Hooks)
+			run, runErr := runGate(ctx, opts.Dir, g, round, timeout, opts.Hooks)
 			if runErr != nil {
 				return Result{}, runErr
 			}
@@ -235,8 +244,8 @@ func Run(opts Options) (Result, error) {
 // cancelledResult marks a run stopped by the caller's Context: the gate list is
 // incomplete, so Passed stays false and Rounds counts only the rounds that
 // actually started a gate.
-func cancelledResult(res Result, round int) Result {
-	executed := round
+func cancelledResult(res Result, _ int) Result {
+	executed := 0
 	if n := len(res.Gates); n > 0 {
 		executed = res.Gates[n-1].Round
 	}
@@ -324,6 +333,8 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ov
 	}()
 
 	err = cmd.Wait()
+	timedOut := ctx.Err() == context.DeadlineExceeded && parent.Err() == nil
+	cancel()
 	close(watchStop)
 	<-watchDone
 	stream.flush()
@@ -357,7 +368,7 @@ func runGate(parent context.Context, dir string, gate GateCommand, round int, ov
 		appendOutput("gate cancelled by the caller and killed; its result is not a test verdict")
 		return finish(run)
 	}
-	if ctx.Err() == context.DeadlineExceeded {
+	if timedOut {
 		run.TimedOut = true
 		run.ExitCode = -1
 		appendOutput(fmt.Sprintf("gate timed out after %s and was killed (raise QAKIT_VERIFY_TIMEOUT if this gate legitimately needs longer)", timeout))

@@ -2,9 +2,11 @@ package audit
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -153,10 +155,10 @@ var (
 			unless: regexp.MustCompile(`[{,]\s*skip\s*:\s*false\b`),
 		},
 		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*(?:eslint-disable(?:-next-line|-line)?|biome-ignore)\b`)},
-		{rule: RuleSuppressType, re: regexp.MustCompile(`//\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
+		{rule: RuleSuppressType, re: regexp.MustCompile(`(?://|/\*)\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
 	}
 	goTestSkipRule = rulePattern{
-		rule: RuleSkipTest, re: regexp.MustCompile(`\b[tb]\.Skip(?:f|Now)?\s*\(`),
+		rule: RuleSkipTest, re: regexp.MustCompile(`\b(?:[tbf]|tb)\.Skip(?:f|Now)?\s*\(`),
 	}
 	goLintRule = rulePattern{
 		rule: RuleSuppressLint, re: regexp.MustCompile(`//\s*nolint(?::|$|\s)`),
@@ -178,7 +180,7 @@ var (
 			`|#\s*mypy\s*:\s*(?:ignore-errors|disable-error-code)\b`)},
 	}
 	ciWorkflowRules = []rulePattern{
-		{rule: RuleCIContinueOnError, re: regexp.MustCompile(`^\s*continue-on-error\s*:\s*true\b`)},
+		{rule: RuleCIContinueOnError, re: regexp.MustCompile(`^\s*(?:-\s+)?continue-on-error\s*:\s*true\b`)},
 	}
 
 	waiverMarkerRe = regexp.MustCompile(`(?i)qakit-waiver\s*:\s*(.+)$`)
@@ -211,7 +213,11 @@ func Run(opts Options) (Result, error) {
 	excludes := make([]string, 0, len(opts.Exclude))
 	// Merge repository-level audit.exclude from .qakit.json when present so
 	// CLI, CI, and MCP runs share the same exclusions automatically.
-	if m, loadErr := manifest.Load(dir); loadErr == nil && m.Audit != nil {
+	m, loadErr := manifest.Load(dir)
+	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
+		return Result{}, fmt.Errorf("load %s: %w", manifest.FileName, loadErr)
+	}
+	if loadErr == nil && m.Audit != nil {
 		for _, ex := range m.Audit.Exclude {
 			ex = strings.Trim(filepath.ToSlash(strings.TrimSpace(ex)), "/")
 			if ex != "" {
@@ -338,10 +344,10 @@ func isExcluded(relSlash, baseName string, excludes []string) bool {
 		if relSlash == ex || baseName == ex || strings.HasPrefix(relSlash, ex+"/") {
 			return true
 		}
-		if ok, _ := filepath.Match(ex, relSlash); ok {
+		if ok, _ := path.Match(ex, relSlash); ok {
 			return true
 		}
-		if ok, _ := filepath.Match(ex, baseName); ok {
+		if ok, _ := path.Match(ex, baseName); ok {
 			return true
 		}
 	}
@@ -397,7 +403,8 @@ func isBinary(data []byte) bool {
 func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time) (findings, waivers, optIns []Finding) {
 	decoded := decodeText(data)
 	lines := splitLines(decoded)
-	codeLines, noCommentLines := maskSource(string(decoded), langForFile(relSlash))
+	lang := langForFile(relSlash)
+	codeLines, noCommentLines := maskSource(string(decoded), lang)
 
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -408,28 +415,36 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 		if i < len(codeLines) {
 			codeLine = codeLines[i]
 		}
+		noCommentLine := line
+		if i < len(noCommentLines) {
+			noCommentLine = noCommentLines[i]
+		}
+		commentLine := commentOnlyLine(line, noCommentLine, lang)
 		matchedRules := map[Rule]bool{}
 		for _, rp := range rules {
 			if matchedRules[rp.rule] {
 				continue
 			}
 			// Executable skip rules match against codeLines (strings and
-			// comments masked out) so string literals and trailing/block
-			// comments never produce false positives. Lint/type/CI rules match
-			// against the raw line because directives live in comments/YAML.
+			// comments masked out); lint/type rules match against commentLine
+			// (only comment text preserved) so string literals never trigger
+			// false positives; CI YAML rules match against the raw line.
 			target := line
-			if rp.rule == RuleSkipTest {
+			switch rp.rule {
+			case RuleSkipTest:
 				target = codeLine
+			case RuleSuppressLint, RuleSuppressType:
+				target = commentLine
 			}
 			if !rp.re.MatchString(target) || (rp.unless != nil && rp.unless.MatchString(target)) {
 				continue
 			}
-			if rp.rule == RuleSkipTest && isCommentOnlyLine(trimmed) {
+			if rp.rule == RuleSkipTest && isCommentOnlyLineAt(lines, noCommentLines, i, lang) {
 				continue
 			}
 			matchedRules[rp.rule] = true
 
-			w, found := findAdjacentWaiver(lines, i)
+			w, found := findAdjacentWaiver(lines, noCommentLines, i, lang)
 			f := Finding{
 				Path:    relSlash,
 				Line:    i + 1,
@@ -463,17 +478,43 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 	return findings, waivers, optIns
 }
 
-func isCommentOnlyLine(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "//") ||
-		strings.HasPrefix(trimmed, "#") ||
-		strings.HasPrefix(trimmed, "/*") ||
-		strings.HasPrefix(trimmed, "*")
+// commentOnlyLine extracts only the comment portions of line using the
+// line-aligned noComment view from maskSource (where comments are replaced
+// with spaces). For non-lexed languages (YAML), the raw line is returned.
+func commentOnlyLine(line, noComment string, lang sourceLang) string {
+	if lang == langNone || len(line) != len(noComment) {
+		return line
+	}
+	buf := make([]byte, len(line))
+	for i := 0; i < len(line); i++ {
+		if noComment[i] == ' ' && line[i] != ' ' {
+			buf[i] = line[i]
+		} else {
+			buf[i] = ' '
+		}
+	}
+	return string(buf)
+}
+
+func isCommentOnlyLineAt(lines, noCommentLines []string, idx int, lang sourceLang) bool {
+	trimmed := strings.TrimSpace(lines[idx])
+	if trimmed == "" {
+		return false
+	}
+	if lang != langNone && idx < len(noCommentLines) {
+		return strings.TrimSpace(noCommentLines[idx]) == ""
+	}
+	return strings.HasPrefix(trimmed, "#")
 }
 
 // findAdjacentWaiver looks for a `qakit-waiver:` comment on the finding line
 // itself or within the 2 immediately preceding comment lines.
-func findAdjacentWaiver(lines []string, idx int) (*Waiver, bool) {
-	if w, ok := parseWaiverLine(lines[idx]); ok {
+func findAdjacentWaiver(lines, noCommentLines []string, idx int, lang sourceLang) (*Waiver, bool) {
+	noComm := lines[idx]
+	if idx < len(noCommentLines) {
+		noComm = noCommentLines[idx]
+	}
+	if w, ok := parseWaiverLine(commentOnlyLine(lines[idx], noComm, lang)); ok {
 		return w, true
 	}
 	for back := 1; back <= 2 && idx-back >= 0; back++ {
@@ -481,10 +522,14 @@ func findAdjacentWaiver(lines []string, idx int) (*Waiver, bool) {
 		if prev == "" {
 			break
 		}
-		if !isCommentOnlyLine(prev) {
+		if !isCommentOnlyLineAt(lines, noCommentLines, idx-back, lang) {
 			break
 		}
-		if w, ok := parseWaiverLine(prev); ok {
+		prevNoComm := lines[idx-back]
+		if idx-back < len(noCommentLines) {
+			prevNoComm = noCommentLines[idx-back]
+		}
+		if w, ok := parseWaiverLine(commentOnlyLine(lines[idx-back], prevNoComm, lang)); ok {
 			return w, true
 		}
 	}

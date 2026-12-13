@@ -51,6 +51,16 @@ func padRight(s string, width int) string {
 	return s
 }
 
+func doctorResultBadge(found, versionOK, optional, plain bool) string {
+	if found && !versionOK {
+		if plain {
+			return "[OUTDATED]"
+		}
+		return "🔄 OUTDATED"
+	}
+	return doctorBadge(found && versionOK, optional, plain)
+}
+
 func doctorBadge(found, optional, plain bool) string {
 	if plain {
 		switch {
@@ -167,5 +177,6 @@ func printWarnings(out io.Writer, warnings []string, plain bool, blankFirst bool
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(out, "%s%s%s\n", prefix, headerPrefix("⚠️", plain), w)
+		prefix = ""
 	}
 }

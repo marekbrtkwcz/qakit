@@ -69,6 +69,12 @@ func Load(dir string) (File, error) {
 	if err := f.Validate(); err != nil {
 		return File{}, err
 	}
+	if f.Overlay != nil {
+		ov := *f.Overlay
+		ov.Source = strings.TrimSpace(ov.Source)
+		ov.Commit = strings.TrimSpace(ov.Commit)
+		f.Overlay = &ov
+	}
 	return f, nil
 }
 
@@ -103,8 +109,10 @@ func Save(dir string, f File) error {
 		f.SchemaVersion = SchemaVersion
 	}
 	if f.Overlay != nil {
-		f.Overlay.Source = strings.TrimSpace(f.Overlay.Source)
-		f.Overlay.Commit = strings.TrimSpace(f.Overlay.Commit)
+		ov := *f.Overlay
+		ov.Source = strings.TrimSpace(ov.Source)
+		ov.Commit = strings.TrimSpace(ov.Commit)
+		f.Overlay = &ov
 	}
 	if err := f.Validate(); err != nil {
 		return err

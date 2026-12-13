@@ -72,7 +72,9 @@ func (vibeAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 		toml := fmt.Sprintf("agent_type = %q\ndescription = %q\nsystem_prompt_id = %q\n",
 			"agent", agent.Description, agent.Name)
 		// Translate Claude-style tool restrictions so read-only roles stay read-only in Vibe.
-		if enabled := vibeToolList(agent.Tools); len(enabled) > 0 {
+		// Fail closed when an explicit tools allowlist maps to no Vibe tools (enabled_tools = []).
+		if len(agent.Tools) > 0 {
+			enabled := vibeToolList(agent.Tools)
 			toml += fmt.Sprintf("enabled_tools = %s\n", tomlStringArray(enabled))
 		}
 		if disabled := vibeToolList(agent.DisallowedTools); len(disabled) > 0 {

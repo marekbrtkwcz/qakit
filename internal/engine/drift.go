@@ -56,7 +56,7 @@ func computeDrift(dir string, paths []string, byPath map[string]adapter.PlannedF
 			state = StatusOK
 		case sameContent(disk, pf.Content):
 			state = StatusOK
-		case tracked && contentHash(disk) == prevEntry.SHA256:
+		case tracked && prevEntry.Managed && contentHash(disk) == prevEntry.SHA256:
 			// Disk file matches what qakit last wrote, but embedded assets changed.
 			state = StatusOutdated
 		default:

@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -180,7 +181,7 @@ func (s *Server) readResource(rawParams json.RawMessage) ([]ResourceContent, *RP
 			Text:     item.content,
 		}}, nil
 	}
-	return nil, &RPCError{Code: ErrCodeInvalidParams, Message: fmt.Sprintf("resource not found: %s", params.URI)}
+	return nil, &RPCError{Code: ErrCodeResourceNotFound, Message: fmt.Sprintf("resource not found: %s", params.URI)}
 }
 
 func (s *Server) listPrompts() ([]Prompt, error) {
@@ -231,8 +232,8 @@ func (s *Server) getPrompt(rawParams json.RawMessage) (GetPromptResult, *RPCErro
 	sb.WriteString(matched.Body)
 
 	if dir := strings.TrimSpace(params.Arguments["dir"]); dir != "" {
-		if agentsRaw, readErr := os.ReadFile(filepath.Join(dir, "AGENTS.md")); readErr == nil && len(agentsRaw) > 0 {
-			const maxPromptAgentsBytes = 64 * 1024
+		const maxPromptAgentsBytes = 64 * 1024
+		if agentsRaw, readErr := readFileLimited(filepath.Join(dir, "AGENTS.md"), maxPromptAgentsBytes+1); readErr == nil && len(agentsRaw) > 0 {
 			sb.WriteString("\n\n---\n## Local Project Overlay (AGENTS.md)\n\n")
 			if len(agentsRaw) > maxPromptAgentsBytes {
 				truncated := string(agentsRaw[:maxPromptAgentsBytes])
@@ -264,4 +265,13 @@ func (s *Server) getPrompt(rawParams json.RawMessage) (GetPromptResult, *RPCErro
 			},
 		},
 	}, nil
+}
+
+func readFileLimited(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxBytes))
 }

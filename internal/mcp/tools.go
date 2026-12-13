@@ -182,7 +182,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if errors.Is(err, engine.ErrNoOverlayConfigured) {
 			// A repository without a team overlay is a normal state, not a
 			// failure: report it as data so agents do not treat it as broken.
-			dir := args.Dir
+			dir := strings.TrimSpace(args.Dir)
 			if dir == "" {
 				dir = "."
 			}

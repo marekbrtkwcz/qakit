@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -33,7 +35,7 @@ func overlayApprover(cmd *cobra.Command, opts *globalOptions, explicit bool) eng
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Fetch team overlay from %q? [y/N] ", source)
 		line, err := bufio.NewReader(in).ReadString('\n')
-		if err != nil {
+		if err != nil && !errors.Is(err, io.EOF) {
 			return false
 		}
 		answer := strings.ToLower(strings.TrimSpace(line))

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
@@ -48,9 +49,13 @@ func syncLocked(opts SyncOptions) (SyncResult, error) {
 
 	// The downgrade guard runs inside reconcile, which every command shares.
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
-	if perr != nil {
-		return SyncResult{}, perr
+	var pinned string
+	if strings.TrimSpace(prev.Overlay) != "" {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, &prev)
+		if perr != nil {
+			return SyncResult{}, perr
+		}
 	}
 
 	out, err := reconcile(reconcileInput{

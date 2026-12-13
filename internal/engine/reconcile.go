@@ -34,6 +34,10 @@ type reconcileInput struct {
 	// field as fallback); the overlay cache is reused offline only when it
 	// matches.
 	OverlayCommit string
+	// ResolvedOverlayDir optionally supplies an already-resolved overlay
+	// checkout directory (used by OverlayUpdate so cache fallback never
+	// triggers a second clone or a second approval prompt).
+	ResolvedOverlayDir string
 	// OverlayRequireSigned enforces `git verify-commit` on the remote overlay
 	// commit (even on the first init before .qakit.json exists) and records
 	// overlayRequireSigned: true in the manifest.
@@ -78,7 +82,7 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		return reconcileOutput{}, err
 	}
 
-	adapterNames, modules, paths, byPath, overlayCommit, err := renderPlannedFilesForDirWithPolicy(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay, in.OverlayApprover, in.OverlayCommit, in.OverlayRequireSigned)
+	adapterNames, modules, paths, byPath, overlayCommit, err := renderPlannedFilesForDirWithResolved(in.Dir, in.Preset, in.Modules, in.Adapters, in.GoModule, in.Overlay, in.OverlayApprover, in.OverlayCommit, in.OverlayRequireSigned, in.ResolvedOverlayDir)
 	if err != nil {
 		return reconcileOutput{}, err
 	}
@@ -233,10 +237,10 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 			}
 			pruneEmptyDirs(in.Dir, filepath.Dir(fullPath))
 		}
-		if err := WriteOverlayLock(in.Dir, next.Overlay, next.OverlayCommit); err != nil {
+		if err := manifest.Save(in.Dir, next); err != nil {
 			return reconcileOutput{}, err
 		}
-		if err := manifest.Save(in.Dir, next); err != nil {
+		if err := WriteOverlayLock(in.Dir, next.Overlay, next.OverlayCommit); err != nil {
 			return reconcileOutput{}, err
 		}
 	}
@@ -409,6 +413,10 @@ func readIfExists(fullPath string) ([]byte, bool, error) {
 func safeJoin(dir, relPath string) (string, error) {
 	native := filepath.FromSlash(relPath)
 	if !filepath.IsLocal(native) {
+		return "", fmt.Errorf("refusing unsafe path %q in %s", relPath, manifest.FileName)
+	}
+	native = filepath.Clean(native)
+	if native == "." || !filepath.IsLocal(native) {
 		return "", fmt.Errorf("refusing unsafe path %q in %s", relPath, manifest.FileName)
 	}
 	cur := dir

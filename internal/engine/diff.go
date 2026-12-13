@@ -44,9 +44,13 @@ func Diff(opts DiffOptions) (DiffResult, error) {
 		return DiffResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
-	if perr != nil {
-		return DiffResult{}, perr
+	var pinned string
+	if strings.TrimSpace(prev.Overlay) != "" {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, &prev)
+		if perr != nil {
+			return DiffResult{}, perr
+		}
 	}
 
 	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinned)
@@ -167,7 +171,26 @@ func unifiedDiff(relPath, diskText, targetText string) string {
 		}
 	}
 	if len(hunks) == 0 {
-		return ""
+		if diskText == targetText {
+			return ""
+		}
+		// Only trailing-newline presence differs; emit a minimal hunk on the last line
+		// so Diff never returns an empty patch for a modified/outdated file.
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "--- a/%s\n+++ b/%s\n", relPath, relPath)
+		if len(a) > 0 {
+			lastLine := len(a)
+			fmt.Fprintf(&sb, "@@ -%d,1 +%d,1 @@\n", lastLine, lastLine)
+			fmt.Fprintf(&sb, "-%s\n", a[lastLine-1])
+			if !strings.HasSuffix(diskText, "\n") {
+				sb.WriteString("\\ No newline at end of file\n")
+			}
+			fmt.Fprintf(&sb, "+%s\n", b[lastLine-1])
+			if !strings.HasSuffix(targetText, "\n") {
+				sb.WriteString("\\ No newline at end of file\n")
+			}
+		}
+		return sb.String()
 	}
 
 	var sb strings.Builder

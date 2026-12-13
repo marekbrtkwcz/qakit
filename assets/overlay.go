@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -22,7 +23,13 @@ func ApplyOverlayDir(bundle *CoreBundle, overlayDir string) error {
 		return fmt.Errorf("overlay %q is not a directory", overlayDir)
 	}
 
-	fsys := newOverlayFS(overlayDir)
+	root, err := os.OpenRoot(overlayDir)
+	if err != nil {
+		return fmt.Errorf("open overlay %q: %w", overlayDir, err)
+	}
+	defer root.Close()
+
+	fsys := overlayFS{root: root}
 	skillMap := make(map[string]Skill, len(bundle.Skills))
 	for _, s := range bundle.Skills {
 		skillMap[s.Name] = s
@@ -55,34 +62,30 @@ func ApplyOverlayDir(bundle *CoreBundle, overlayDir string) error {
 	return nil
 }
 
-// overlayFS is an fs.FS rooted at an overlay directory that never follows a
-// symbolic link and never reads anything but regular files and directories.
-// os.DirFS resolves symlinks, so an overlay cloned from a Git repository could
-// ship `files/leak.txt -> ~/.ssh/id_rsa` and have qakit copy the key into the
-// target repo, one `git add -A` away from being published.
+// overlayFS is an fs.FS backed by os.Root that never follows a symbolic link
+// and never reads anything but regular files and directories. os.Root enforces
+// kernel-level root confinement (eliminating TOCTOU symlink escapes), while
+// checkPath rejects internal symlinks, FIFOs, sockets, and devices with clear
+// diagnostics.
 type overlayFS struct {
-	root string
+	root *os.Root
 }
 
-func newOverlayFS(root string) overlayFS { return overlayFS{root: root} }
-
-// resolve maps an fs-relative name to an OS path, lstat-ing every component so
-// a symlink or special file anywhere along the way fails before any read.
-func (f overlayFS) resolve(name string) (string, error) {
+// checkPath validates name and lstats every component inside the root so a
+// symlink or special file anywhere along the way fails before any read.
+func (f overlayFS) checkPath(name string) (string, error) {
 	// A backslash is a path separator on Windows, so it must never appear in a
 	// name that is resolved component by component.
 	if !fs.ValidPath(name) || strings.Contains(name, `\`) {
 		return "", fmt.Errorf("unsafe overlay path %q", name)
 	}
-	cur := f.root
 	if name == "." {
-		return cur, nil
+		return ".", nil
 	}
 	rel := ""
 	for _, part := range strings.Split(name, "/") {
 		rel = path.Join(rel, part)
-		cur = filepath.Join(cur, part)
-		info, err := os.Lstat(cur)
+		info, err := f.root.Lstat(filepath.FromSlash(rel))
 		if err != nil {
 			return "", err
 		}
@@ -90,7 +93,7 @@ func (f overlayFS) resolve(name string) (string, error) {
 			return "", err
 		}
 	}
-	return cur, nil
+	return filepath.FromSlash(name), nil
 }
 
 // assertOverlayMode rejects anything that is not a regular file or directory:
@@ -108,40 +111,46 @@ func assertOverlayMode(name string, mode fs.FileMode) error {
 }
 
 func (f overlayFS) Open(name string) (fs.File, error) {
-	p, err := f.resolve(name)
+	p, err := f.checkPath(name)
 	if err != nil {
 		return nil, err
 	}
-	return os.Open(p)
+	return f.root.Open(p)
 }
 
 func (f overlayFS) ReadFile(name string) ([]byte, error) {
-	p, err := f.resolve(name)
+	p, err := f.checkPath(name)
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(p)
+	return f.root.ReadFile(p)
 }
 
 func (f overlayFS) Stat(name string) (fs.FileInfo, error) {
-	p, err := f.resolve(name)
+	p, err := f.checkPath(name)
 	if err != nil {
 		return nil, err
 	}
-	return os.Stat(p)
+	return f.root.Stat(p)
 }
 
 func (f overlayFS) ReadDir(name string) ([]fs.DirEntry, error) {
-	p, err := f.resolve(name)
+	p, err := f.checkPath(name)
 	if err != nil {
 		return nil, err
 	}
-	// os.ReadDir reports entry types from lstat, so a symlinked file or
+	dir, err := f.root.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	// ReadDir reports entry types from lstat, so a symlinked file or
 	// directory is visible here before fs.WalkDir would follow it.
-	entries, err := os.ReadDir(p)
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return nil, err
 	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
 		if entry.IsDir() || entry.Type().IsRegular() {
 			continue
@@ -259,7 +268,7 @@ func mergeFilesFromFS(fsys fs.FS, dir string, managed bool, dst map[string]Templ
 		}
 		rel := strings.TrimPrefix(p, dir+"/")
 		rel = strings.TrimSuffix(rel, ".tmpl")
-		if rel == "" || strings.HasSuffix(rel, "/") {
+		if rel == "" || rel == "." || strings.HasSuffix(rel, "/") || !fs.ValidPath(rel) {
 			return fmt.Errorf("overlay %s: invalid template path %q", p, rel)
 		}
 		dst[rel] = TemplateFile{

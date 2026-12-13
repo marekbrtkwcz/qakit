@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -65,14 +66,18 @@ func newListCmd(opts *globalOptions) *cobra.Command {
 	return cmd
 }
 
-func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVerboseResult, plain bool) {
+func printVerbose(out io.Writer, res engine.ListVerboseResult, plain bool) {
 	w := func(format string, a ...any) {
 		fmt.Fprintf(out, format, a...)
+	}
+	sep := " — "
+	if plain {
+		sep = " - "
 	}
 
 	w("%sPresets (verbose):\n", headerPrefix("📦", plain))
 	for _, p := range res.Presets {
-		w("  %s — %s\n", p.Name, p.Description)
+		w("  %s%s%s\n", p.Name, sep, p.Description)
 		if len(p.Requires) > 0 {
 			reqs := make([]string, 0, len(p.Requires))
 			for _, r := range p.Requires {
@@ -107,7 +112,7 @@ func printVerbose(out interface{ Write([]byte) (int, error) }, res engine.ListVe
 		if len(m.Presets) > 0 {
 			compat = strings.Join(m.Presets, ", ")
 		}
-		w("  %s — %s [%s]\n", m.Name, m.Description, compat)
+		w("  %s%s%s [%s]\n", m.Name, sep, m.Description, compat)
 		if len(m.Skills) > 0 {
 			w("    skills:               %s\n", strings.Join(m.Skills, ", "))
 		}

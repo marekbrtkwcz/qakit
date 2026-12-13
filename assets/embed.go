@@ -363,19 +363,35 @@ func sortedFiles(m map[string]TemplateFile) []TemplateFile {
 	return out
 }
 
-// splitCSVFrontmatter splits a comma-separated frontmatter value into clean entries.
+// splitCSVFrontmatter splits a comma-separated (or YAML flow list `[a, b]`)
+// frontmatter value into clean entries.
 func splitCSVFrontmatter(v string) []string {
-	if strings.TrimSpace(v) == "" {
+	v = strings.TrimSpace(v)
+	if v == "" {
 		return nil
+	}
+	if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+		v = strings.TrimSpace(v[1 : len(v)-1])
+		if v == "" {
+			return nil
+		}
 	}
 	parts := strings.Split(v, ",")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
+		p = unquoteFrontmatterScalar(strings.TrimSpace(p))
+		if p != "" {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+func unquoteFrontmatterScalar(v string) string {
+	if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+		return v[1 : len(v)-1]
+	}
+	return v
 }
 
 // parseFrontmatter extracts simple key: value pairs from leading YAML frontmatter.
@@ -387,13 +403,23 @@ func parseFrontmatter(content string) (map[string]string, string) {
 	}
 
 	rest := normalized[4:]
-	endIdx := strings.Index(rest, "\n---\n")
-	if endIdx == -1 {
-		return meta, strings.TrimSpace(normalized)
+	var header, body string
+	switch {
+	case rest == "---":
+		return meta, ""
+	case strings.HasPrefix(rest, "---\n"):
+		return meta, strings.TrimSpace(rest[4:])
+	default:
+		if endIdx := strings.Index(rest, "\n---\n"); endIdx != -1 {
+			header = rest[:endIdx]
+			body = strings.TrimSpace(rest[endIdx+5:])
+		} else if strings.HasSuffix(rest, "\n---") {
+			header = rest[:len(rest)-4]
+			body = ""
+		} else {
+			return meta, strings.TrimSpace(normalized)
+		}
 	}
-
-	header := rest[:endIdx]
-	body := strings.TrimSpace(rest[endIdx+5:])
 
 	for _, line := range strings.Split(header, "\n") {
 		line = strings.TrimSpace(line)
@@ -405,8 +431,7 @@ func parseFrontmatter(content string) (map[string]string, string) {
 			continue
 		}
 		k = strings.TrimSpace(k)
-		v = strings.TrimSpace(v)
-		v = strings.Trim(v, `"'`)
+		v = unquoteFrontmatterScalar(strings.TrimSpace(v))
 		meta[k] = v
 	}
 	return meta, body

@@ -308,9 +308,13 @@ func dirExists(path string) bool {
 // globMatches returns the paths matching pattern relative to dir. filepath.Glob
 // does not support "**", so callers pass explicit depths.
 func globMatches(dir, pattern string) []string {
-	matches, err := filepath.Glob(filepath.Join(dir, pattern))
+	matches, err := fs.Glob(os.DirFS(dir), filepath.ToSlash(pattern))
 	if err != nil {
 		return nil
 	}
-	return matches
+	out := make([]string, len(matches))
+	for i, m := range matches {
+		out[i] = filepath.Join(dir, filepath.FromSlash(m))
+	}
+	return out
 }

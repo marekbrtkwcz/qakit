@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // Presented reports: `qakit verify --junit report.xml --sarif report.sarif`
@@ -18,9 +20,9 @@ import (
 // sarifSchema pins the SARIF 2.1.0 schema URL that GitHub code scanning expects.
 const sarifSchema = "https://json.schemastore.org/sarif-2.1.0.json"
 
-// ansiEscape matches CSI/SGR sequences (color codes) that would otherwise land
-// in reports as unreadable noise and, in XML, as invalid characters.
-var ansiEscape = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+// ansiEscape matches CSI/SGR color codes and OSC sequences (e.g. terminal
+// hyperlinks `\x1b]8;;...\x07`) that would otherwise land in reports as noise.
+var ansiEscape = regexp.MustCompile("\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\))")
 
 // stripANSI removes terminal color sequences from captured gate output.
 func stripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
@@ -204,10 +206,23 @@ type sarifRule struct {
 }
 
 type sarifResult struct {
-	RuleID     string         `json:"ruleId"`
-	Level      string         `json:"level"`
-	Message    sarifText      `json:"message"`
-	Properties map[string]any `json:"properties,omitempty"`
+	RuleID     string          `json:"ruleId"`
+	Level      string          `json:"level"`
+	Message    sarifText       `json:"message"`
+	Locations  []sarifLocation `json:"locations"`
+	Properties map[string]any  `json:"properties,omitempty"`
+}
+
+type sarifLocation struct {
+	PhysicalLocation sarifPhysicalLocation `json:"physicalLocation"`
+}
+
+type sarifPhysicalLocation struct {
+	ArtifactLocation sarifArtifactLocation `json:"artifactLocation"`
+}
+
+type sarifArtifactLocation struct {
+	URI string `json:"uri"`
 }
 
 type sarifText struct {
@@ -250,6 +265,11 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 			RuleID:  run.Gate,
 			Level:   "error",
 			Message: sarifText{Text: failureMessage(run)},
+			Locations: []sarifLocation{{
+				PhysicalLocation: sarifPhysicalLocation{
+					ArtifactLocation: sarifArtifactLocation{URI: manifest.FileName},
+				},
+			}},
 			Properties: map[string]any{
 				"round":      run.Round,
 				"command":    run.Command,

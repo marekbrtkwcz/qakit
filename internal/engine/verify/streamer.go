@@ -31,9 +31,11 @@ func newLineStreamer(gate string, round int, hooks Hooks) *lineStreamer {
 
 func (s *lineStreamer) appendTail(p []byte) {
 	if len(p) >= streamerBufLimit {
+		if len(p) > streamerBufLimit || s.buf.Len() > 0 {
+			s.truncated = true
+		}
 		s.buf.Reset()
 		s.buf.Write(p[len(p)-streamerBufLimit:])
-		s.truncated = true
 		return
 	}
 	if s.buf.Len()+len(p) > streamerBufLimit {
@@ -64,7 +66,8 @@ func (s *lineStreamer) Write(p []byte) (int, error) {
 	// Bound the pending buffer AFTER line splitting: a single Write larger
 	// than the limit with multiple complete lines must not drop them.
 	if len(s.pending) > pendingLimit {
-		s.pending = append([]byte(nil), s.pending[len(s.pending)-pendingLimit:]...)
+		trimmed := trimLeftUTF8(string(s.pending[len(s.pending)-pendingLimit:]))
+		s.pending = []byte(trimmed)
 	}
 	return len(p), nil
 }

@@ -48,12 +48,18 @@ func parseErrorResponse() Response {
 }
 
 func (sess *session) handleRequest(ctx context.Context, req Request) Response {
+	if req.JSONRPC != "" && req.JSONRPC != JSONRPCVersion {
+		return errResponse(req.ID, ErrCodeInvalidRequest, fmt.Sprintf("invalid request: unsupported jsonrpc version %q", req.JSONRPC))
+	}
 	if strings.TrimSpace(req.Method) == "" {
 		return errResponse(req.ID, ErrCodeInvalidRequest, "invalid request: missing method")
 	}
 	srv := sess.srv
 	if req.Method == "server/discover" {
 		return okResponse(req.ID, srv.discoverResult())
+	}
+	if req.Method == "initialize" {
+		return sess.initialize(req)
 	}
 
 	proto, rpcErr := sess.resolveProto(req.Params)
@@ -62,8 +68,6 @@ func (sess *session) handleRequest(ctx context.Context, req Request) Response {
 	}
 
 	switch req.Method {
-	case "initialize":
-		return sess.initialize(req)
 
 	case "ping":
 		if proto.stateless {

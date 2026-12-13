@@ -17,31 +17,48 @@ import (
 // do not prevent binary lookups from succeeding (e.g. git-hooks attached while
 // git core.hooksPath is not pointed at .githooks). It never modifies the repo.
 func RepoWarnings(dir string, m *manifest.Manifest) []string {
-	if m == nil || !hasManifestModule(m.Modules, "git-hooks") {
+	if m == nil {
 		return nil
 	}
 	if strings.TrimSpace(dir) == "" {
 		dir = "."
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), defaultProbeTimeout)
-	defer cancel()
+	var warnings []string
+	if hasManifestModule(m.Modules, "git-hooks") {
+		ctx, cancel := context.WithTimeout(context.Background(), defaultProbeTimeout)
+		defer cancel()
 
-	// Only warn when dir is actually inside a Git work tree.
-	inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
-	if err != nil || strings.TrimSpace(string(inTree)) != "true" {
-		return nil
+		// Only warn when dir is actually inside a Git work tree.
+		inTree, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
+		if err == nil && strings.TrimSpace(string(inTree)) == "true" {
+			rawOut, _ := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output()
+			raw := strings.TrimSpace(string(rawOut))
+			norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(raw), "./"), "/")
+			if norm != ".githooks" {
+				if raw == "" {
+					warnings = append(warnings, "git-hooks module is attached, but git core.hooksPath is not set to .githooks (hooks are inactive); run 'git config core.hooksPath .githooks' or 'qakit doctor --fix'")
+				} else {
+					warnings = append(warnings, fmt.Sprintf("git-hooks module is attached, but git core.hooksPath is %q instead of .githooks (qakit hooks are inactive); run 'git config core.hooksPath .githooks' or 'qakit doctor --fix'", raw))
+				}
+			}
+		}
 	}
 
-	rawOut, _ := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.hooksPath").Output()
-	raw := strings.TrimSpace(string(rawOut))
-	norm := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(raw), "./"), "/")
-	if norm == ".githooks" {
-		return nil
+	for _, relPath := range []string{"CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"} {
+		fullPath, exists, err := safeRegularFile(dir, relPath)
+		if err != nil || !exists {
+			continue
+		}
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			continue
+		}
+		if !bytes.Contains(data, []byte("AGENTS.md")) {
+			warnings = append(warnings, fmt.Sprintf("%s exists without referencing AGENTS.md; run 'qakit doctor --fix' to append the reference", relPath))
+		}
 	}
-	if raw == "" {
-		return []string{"git-hooks module is attached, but git core.hooksPath is not set to .githooks (hooks are inactive); run 'git config core.hooksPath .githooks'"}
-	}
-	return []string{fmt.Sprintf("git-hooks module is attached, but git core.hooksPath is %q instead of .githooks (qakit hooks are inactive); run 'git config core.hooksPath .githooks'", raw)}
+
+	return warnings
 }
 
 func hasManifestModule(modules []string, name string) bool {
@@ -85,9 +102,13 @@ func FixRepoIssues(dir string, m *manifest.Manifest) []FixResult {
 			if norm != ".githooks" {
 				cmd := exec.CommandContext(ctx, "git", "-C", dir, "config", "core.hooksPath", ".githooks")
 				if out, err := cmd.CombinedOutput(); err != nil {
+					detail := strings.TrimSpace(string(out))
+					if detail == "" {
+						detail = err.Error()
+					}
 					fixes = append(fixes, FixResult{
 						Action:  "git-hooks",
-						Detail:  fmt.Sprintf("failed to set core.hooksPath: %s", strings.TrimSpace(string(out))),
+						Detail:  fmt.Sprintf("failed to set core.hooksPath: %s", detail),
 						Applied: false,
 					})
 				} else {

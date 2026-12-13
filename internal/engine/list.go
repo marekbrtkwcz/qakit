@@ -136,24 +136,34 @@ func ListVerbose() (ListVerboseResult, error) {
 }
 
 // presetFiles lists the starter file paths a preset installs (best-effort:
-// reads the embedded preset directory tree).
+// reads the embedded preset directory tree, normalizing files/ and .tmpl).
 func presetFiles(preset string) []string {
-	return embeddedFileList("presets/" + preset)
+	raw := embeddedFileList("presets/" + preset)
+	out := make([]string, 0, len(raw))
+	for _, rel := range raw {
+		if strings.HasPrefix(rel, "skills/") {
+			continue
+		}
+		rel = strings.TrimPrefix(rel, "files/")
+		rel = strings.TrimSuffix(rel, ".tmpl")
+		out = append(out, rel)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // presetSkills lists the skill names a preset bundles.
 func presetSkills(preset string) []string {
 	skills := embeddedFileList("presets/" + preset + "/skills")
-	out := make([]string, 0, len(skills))
+	seen := make(map[string]bool, len(skills))
 	for _, s := range skills {
 		// skills/<name>/SKILL.md -> <name>
 		parts := strings.Split(s, "/")
 		if len(parts) >= 2 {
-			out = append(out, parts[0])
+			seen[parts[0]] = true
 		}
 	}
-	sort.Strings(out)
-	return out
+	return sortedKeys(seen)
 }
 
 // classifyModuleContent fills a module's skills, agents, and managed and

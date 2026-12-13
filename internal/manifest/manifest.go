@@ -113,6 +113,9 @@ func Save(dir string, m Manifest) error {
 	if m.SchemaVersion == 0 {
 		m.SchemaVersion = SchemaVersion
 	}
+	if m.SchemaVersion < 1 || m.SchemaVersion > SchemaVersion {
+		return fmt.Errorf("unsupported %s schemaVersion %d (supported: 1..%d)", FileName, m.SchemaVersion, SchemaVersion)
+	}
 	if m.Files == nil {
 		m.Files = map[string]FileEntry{}
 	}
@@ -135,6 +138,11 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	cleanup := func() { _ = os.Remove(tmpName) }
 
 	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
 		cleanup()
 		return err

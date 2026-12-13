@@ -105,9 +105,24 @@ func sharedAgentsFiles(bundle assets.CoreBundle) []PlannedFile {
 // roleSkillContent renders a pipeline role as a user-invocable skill for clients
 // without a native agent mechanism, so roles referenced by skills always resolve.
 func roleSkillContent(agent assets.Agent) []byte {
-	skill := fmt.Sprintf("---\nname: %s\ndescription: Invoke the %s pipeline role. %s\nuser-invocable: true\n---\n\n%s\n",
-		agent.Name, agent.Name, agent.Description, agent.Body)
+	desc := fmt.Sprintf("Invoke the %s pipeline role. %s", agent.Name, agent.Description)
+	if needsYAMLQuoting(desc) {
+		desc = fmt.Sprintf("%q", desc)
+	}
+	skill := fmt.Sprintf("---\nname: %s\ndescription: %s\nuser-invocable: true\n---\n\n%s\n",
+		agent.Name, desc, agent.Body)
 	return []byte(skill)
+}
+
+func needsYAMLQuoting(s string) bool {
+	if s == "" || strings.TrimSpace(s) != s {
+		return true
+	}
+	if strings.ContainsAny(s[:1], "\"'[]{}&*!|>%@`-?:,") {
+		return true
+	}
+	return strings.Contains(s, ": ") || strings.HasSuffix(s, ":") ||
+		strings.Contains(s, " #") || strings.ContainsAny(s, "\n\r")
 }
 
 // agentsWithRoleFiles appends the bundle roles as invocable skills for adapters

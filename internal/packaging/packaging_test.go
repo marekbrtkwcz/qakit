@@ -58,6 +58,7 @@ func TestRenderHomebrewFormula(t *testing.T) {
 		"class Qakit < Formula",
 		`version "0.8.0"`,
 		`license "MIT"`,
+		"elsif Hardware::CPU.intel? && Hardware::CPU.is_64_bit?",
 		"https://github.com/marekbrtkwcz/qakit/releases/download/v0.8.0/qakit_v0.8.0_darwin_arm64.tar.gz",
 		"https://github.com/marekbrtkwcz/qakit/releases/download/v0.8.0/qakit_v0.8.0_linux_amd64.tar.gz",
 		`sha256 "` + strings.Repeat("e", 64) + `"`,
@@ -67,6 +68,9 @@ func TestRenderHomebrewFormula(t *testing.T) {
 		if !strings.Contains(rb, want) {
 			t.Errorf("Homebrew formula missing %q:\n%s", want, rb)
 		}
+	}
+	if len(packaging.DefaultDescription) > 80 {
+		t.Errorf("DefaultDescription length = %d, want <= 80 for brew audit --strict", len(packaging.DefaultDescription))
 	}
 
 	delete(cfg.Checksums, "qakit_v0.8.0_linux_arm64.tar.gz")

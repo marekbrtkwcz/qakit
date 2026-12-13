@@ -96,8 +96,6 @@ func verifyHooks(reporter *progressReporter) engine.VerifyHooks {
 			completed++
 			verdict := "passed"
 			switch {
-			case run.Cancelled:
-				verdict = "cancelled"
 			case run.TimedOut:
 				verdict = "timed out"
 			case run.ExitCode != 0:

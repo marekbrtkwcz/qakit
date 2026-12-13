@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,17 @@ func TestWrapDoesNotAliasInput(t *testing.T) {
 	b := r.Wrap([]string{"mypy"})
 	if a[4] != "ruff" || b[4] != "mypy" {
 		t.Fatalf("Wrap results alias each other: %q %q", a, b)
+	}
+}
+
+func TestVenvPython3FallbackOnUnix(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	dir := t.TempDir()
+	touch(t, dir, filepath.Join(".venv", "bin", "python3"))
+	r := Detect(dir, lookPath())
+	if r.Kind != KindVenv || len(r.Prefix) < 1 || !strings.HasSuffix(r.Prefix[0], filepath.Join(".venv", "bin", "python3")) {
+		t.Fatalf("expected .venv/bin/python3 fallback, got %+v", r)
 	}
 }

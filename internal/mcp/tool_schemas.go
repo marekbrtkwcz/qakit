@@ -58,7 +58,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_doctor_fix",
-			Description: "Repair common repository configuration issues: set git core.hooksPath=.githooks when the git-hooks module is attached, and add missing @AGENTS.md references to CLAUDE.md/GEMINI.md. Modifies repository-local files and git config.",
+			Description: "Repair common repository configuration issues: set git core.hooksPath=.githooks when the git-hooks module is attached, and add missing AGENTS.md references to CLAUDE.md, GEMINI.md, and .github/copilot-instructions.md. Modifies repository-local files and git config.",
 			Annotations: mutatingAnnotations(true),
 			InputSchema: map[string]any{
 				"additionalProperties": false,

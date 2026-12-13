@@ -18,6 +18,8 @@ const (
 	ErrCodeMethodNotFound = -32601
 	ErrCodeInvalidParams  = -32602
 	ErrCodeInternalError  = -32603
+	// ErrCodeResourceNotFound is the MCP error code for unknown resource URIs.
+	ErrCodeResourceNotFound = -32002
 	// ErrCodeMissingClientCapability is the MCP error code reserved for
 	// requests requiring a specific client capability (e.g. sampling) that the
 	// client did not advertise. Missing _meta.clientCapabilities itself returns

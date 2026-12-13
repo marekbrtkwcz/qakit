@@ -90,7 +90,14 @@ func venvPython(dir, venv string) string {
 	if runtime.GOOS == "windows" {
 		return filepath.Join(dir, venv, "Scripts", "python.exe")
 	}
-	return filepath.Join(dir, venv, "bin", "python")
+	py := filepath.Join(dir, venv, "bin", "python")
+	if isFile(py) {
+		return py
+	}
+	if py3 := filepath.Join(dir, venv, "bin", "python3"); isFile(py3) {
+		return py3
+	}
+	return py
 }
 
 func isFile(path string) bool {

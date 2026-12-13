@@ -11,7 +11,9 @@ import (
 
 // OverlayUpdateOptions configures the explicit overlay pin update.
 type OverlayUpdateOptions struct {
-	Dir string
+	Dir    string
+	DryRun bool
+	Force  bool
 	// QakitVersion is recorded in .qakit.json when it changes.
 	QakitVersion string
 	// OverlayApprover approves fetching the overlay source before cloning.
@@ -23,6 +25,7 @@ type OverlayUpdateOptions struct {
 // OverlayUpdateResult summarizes the pin move and the applied file changes.
 type OverlayUpdateResult struct {
 	Dir            string       `json:"dir"`
+	DryRun         bool         `json:"dry_run,omitempty"`
 	Source         string       `json:"source,omitempty"`
 	PreviousCommit string       `json:"previousCommit,omitempty"`
 	Commit         string       `json:"commit,omitempty"`
@@ -30,6 +33,7 @@ type OverlayUpdateResult struct {
 	Local          bool         `json:"local,omitempty"`
 	Conflicts      int          `json:"conflicts"`
 	Files          []FileResult `json:"files,omitempty"`
+	Warnings       []string     `json:"warnings,omitempty"`
 }
 
 // OverlayUpdate fetches the current upstream commit of the overlay recorded in
@@ -43,7 +47,7 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	}
 	defer lockDir(opts.Dir)()
 	timeout := opts.Timeout
-	if timeout == 0 {
+	if timeout <= 0 {
 		timeout = defaultOverlayGitTimeout
 	}
 
@@ -53,7 +57,10 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	}
 	overlay := strings.TrimSpace(prev.Overlay)
 	if overlay == "" {
-		return OverlayUpdateResult{}, fmt.Errorf("no overlay configured in %s; init one with 'qakit init --overlay <path-or-git>'", manifest.FileName)
+		return OverlayUpdateResult{}, fmt.Errorf("%w in %s; init one with 'qakit init --overlay <path-or-git>'", ErrNoOverlayConfigured, manifest.FileName)
+	}
+	if err := assertNotDowngrade(&prev, opts.QakitVersion, opts.Force); err != nil {
+		return OverlayUpdateResult{}, err
 	}
 	if opts.OverlayApprover != nil && !opts.OverlayApprover(overlay) {
 		return OverlayUpdateResult{}, fmt.Errorf("overlay source %q was not approved; refusing to fetch it", overlay)
@@ -66,6 +73,7 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 
 	res := OverlayUpdateResult{
 		Dir:            opts.Dir,
+		DryRun:         opts.DryRun,
 		Source:         overlay,
 		PreviousCommit: pinned,
 	}
@@ -75,6 +83,8 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 		res.Local = true
 		syncRes, err := syncLocked(SyncOptions{
 			Dir:             opts.Dir,
+			DryRun:          opts.DryRun,
+			Force:           opts.Force,
 			QakitVersion:    opts.QakitVersion,
 			OverlayApprover: opts.OverlayApprover,
 		})
@@ -83,12 +93,13 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 		}
 		res.Conflicts = syncRes.Conflicts
 		res.Files = syncRes.Files
+		res.Warnings = syncRes.Warnings
 		return res, nil
 	}
 
 	// refresh=true bypasses the cache: this is the explicit "check upstream" op
-	// (nil approver = consent, the user asked for the update themselves).
-	_, commit, cleanup, err := resolveOverlayDirPinned(opts.Dir, overlay, "", true, timeout, nil)
+	// (nil approver = consent, already checked above).
+	overlayDir, commit, cleanup, err := resolveOverlayDirPinned(opts.Dir, overlay, "", true, timeout, nil)
 	if err != nil {
 		return OverlayUpdateResult{}, err
 	}
@@ -99,30 +110,35 @@ func OverlayUpdate(opts OverlayUpdateOptions) (OverlayUpdateResult, error) {
 	res.Commit = commit
 	res.Changed = commit != res.PreviousCommit
 
-	// Reconcile against the freshly cached commit before pruning old cache
+	// Reconcile against the freshly resolved checkout before pruning old cache
 	// entries. reconcile enforces the downgrade guard, validates the new
 	// overlay bundle, writes managed files, and only then updates
-	// .qakit.overlay.lock and .qakit.json — so a bad upstream commit or
+	// .qakit.json and .qakit.overlay.lock — so a bad upstream commit or
 	// downgrade attempt never mutates the repo's pin.
 	out, err := reconcile(reconcileInput{
-		Dir:               opts.Dir,
-		Preset:            prev.Preset,
-		Overlay:           overlay,
-		OverlayCommit:     commit,
-		Modules:           prev.Modules,
-		Adapters:          prev.Adapters,
-		QakitVersion:      opts.QakitVersion,
-		Prev:              &prev,
-		OverlayApprover:   opts.OverlayApprover,
-		QuietStarterDrift: true,
+		Dir:                opts.Dir,
+		Preset:             prev.Preset,
+		Overlay:            overlay,
+		OverlayCommit:      commit,
+		ResolvedOverlayDir: overlayDir,
+		Modules:            prev.Modules,
+		Adapters:           prev.Adapters,
+		DryRun:             opts.DryRun,
+		Force:              opts.Force,
+		QakitVersion:       opts.QakitVersion,
+		Prev:               &prev,
+		QuietStarterDrift:  true,
 	})
 	if err != nil {
 		return OverlayUpdateResult{}, err
 	}
-	pruneOverlayCache(overlay, commit)
+	if !opts.DryRun {
+		pruneOverlayCache(overlay, commit)
+	}
 
 	res.Conflicts = out.Conflicts
 	res.Files = out.Files
+	res.Warnings = out.Warnings
 	return res, nil
 }
 

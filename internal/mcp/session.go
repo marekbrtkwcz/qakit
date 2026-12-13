@@ -107,6 +107,19 @@ func (sess *session) dispatchLine(line string) {
 		return
 	}
 
+	if !strings.HasPrefix(line, "{") {
+		// Valid JSON primitives (null, numbers, booleans, strings) are not
+		// JSON-RPC request objects -> Invalid Request (-32600); invalid JSON
+		// is Parse Error (-32700).
+		var anyVal any
+		if err := json.Unmarshal([]byte(line), &anyVal); err != nil {
+			_ = sess.write(parseErrorResponse())
+			return
+		}
+		_ = sess.write(errResponse(json.RawMessage("null"), ErrCodeInvalidRequest, "invalid request: expected JSON object"))
+		return
+	}
+
 	var req Request
 	if err := json.Unmarshal([]byte(line), &req); err != nil {
 		_ = sess.write(parseErrorResponse())
@@ -116,18 +129,36 @@ func (sess *session) dispatchLine(line string) {
 }
 
 func (sess *session) dispatchBatch(line string) {
-	var batch []Request
-	if err := json.Unmarshal([]byte(line), &batch); err != nil {
+	var rawBatch []json.RawMessage
+	if err := json.Unmarshal([]byte(line), &rawBatch); err != nil {
 		_ = sess.write(parseErrorResponse())
 		return
 	}
 	// JSON-RPC 2.0: an empty batch array is an Invalid Request.
-	if len(batch) == 0 {
+	if len(rawBatch) == 0 {
 		_ = sess.write(errResponse(json.RawMessage("null"), ErrCodeInvalidRequest, "invalid request: empty JSON-RPC batch"))
 		return
 	}
 	var responses []Response
-	for _, req := range batch {
+	for _, raw := range rawBatch {
+		trimmed := strings.TrimSpace(string(raw))
+		if !strings.HasPrefix(trimmed, "{") {
+			responses = append(responses, errResponse(json.RawMessage("null"), ErrCodeInvalidRequest, "invalid request: expected JSON object"))
+			continue
+		}
+		var req Request
+		if err := json.Unmarshal(raw, &req); err != nil {
+			responses = append(responses, errResponse(json.RawMessage("null"), ErrCodeInvalidRequest, "invalid request: malformed JSON-RPC object"))
+			continue
+		}
+		if strings.TrimSpace(req.Method) == "" {
+			id := req.ID
+			if len(id) == 0 {
+				id = json.RawMessage("null")
+			}
+			responses = append(responses, errResponse(id, ErrCodeInvalidRequest, "invalid request: missing method"))
+			continue
+		}
 		if isNotification(req) {
 			sess.handleNotification(req)
 			continue
@@ -146,6 +177,14 @@ func (sess *session) dispatchBatch(line string) {
 // stored before the next line is read) and runs every other request in its own
 // goroutine.
 func (sess *session) dispatch(req Request) {
+	if strings.TrimSpace(req.Method) == "" {
+		id := req.ID
+		if len(id) == 0 {
+			id = json.RawMessage("null")
+		}
+		_ = sess.write(errResponse(id, ErrCodeInvalidRequest, "invalid request: missing method"))
+		return
+	}
 	if isNotification(req) {
 		sess.handleNotification(req)
 		return

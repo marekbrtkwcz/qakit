@@ -363,16 +363,21 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 	if len(names) == 0 {
 		specs = defaults
 	} else {
+		seen := make(map[string]bool, len(names))
 		for _, raw := range names {
 			name := strings.ToLower(strings.TrimSpace(raw))
-			if name == "" {
+			if name == "" || seen[name] {
 				continue
 			}
 			spec, ok := catalog[name]
 			if !ok {
 				return nil, fmt.Errorf("unknown tool %q (known: %s)", name, strings.Join(knownNames, ", "))
 			}
+			seen[name] = true
 			specs = append(specs, spec)
+		}
+		if len(specs) == 0 {
+			return nil, fmt.Errorf("no valid tool names provided (known: %s)", strings.Join(knownNames, ", "))
 		}
 	}
 

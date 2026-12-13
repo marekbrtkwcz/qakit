@@ -145,13 +145,17 @@ func WriteSARIF(w io.Writer, res Result, toolVersion string) error {
 		})
 	}
 
+	baselineName := BaselineFileName
+	if res.Baseline != "" {
+		baselineName = filepath.Base(res.Baseline)
+	}
 	for _, f := range res.BaselinedFindings {
 		results = append(results, sarifResult{
 			RuleID:       string(f.Rule),
 			Level:        "note",
 			Message:      sarifText{Text: fmt.Sprintf("%s (accepted in audit baseline): %s", ruleDescriptions[f.Rule], strings.TrimSpace(f.Snippet))},
 			Locations:    sarifLocations(f),
-			Suppressions: []sarifSuppression{{Kind: "external", Justification: "accepted as existing debt in " + BaselineFileName}},
+			Suppressions: []sarifSuppression{{Kind: "external", Justification: "accepted as existing debt in " + baselineName}},
 			Properties:   map[string]any{"status": f.Status, "baselined": true},
 		})
 	}

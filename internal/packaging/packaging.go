@@ -15,7 +15,8 @@ import (
 
 const (
 	// DefaultDescription is used in generated package manifests when Config.Description is empty.
-	DefaultDescription = "Portable QA engineering process, skills, domain presets, and AI client adapters packaged as a single Go binary"
+	// Kept <= 80 characters to satisfy `brew audit --strict`.
+	DefaultDescription = "Portable QA skills, domain presets, and AI client adapters in one Go binary"
 	// DefaultLicense is used in generated package manifests when Config.License is empty.
 	DefaultLicense = "MIT"
 	// WingetSchemaVersion is the Winget manifest schema version emitted by RenderWingetManifests.
@@ -151,7 +152,7 @@ func RenderHomebrewFormula(cfg Config) (string, error) {
 	fmt.Fprintf(&b, "    if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?\n")
 	fmt.Fprintf(&b, "      url %q\n", baseURL+"/"+archives["linux_arm64"])
 	fmt.Fprintf(&b, "      sha256 %q\n", sums["linux_arm64"])
-	fmt.Fprintf(&b, "    else\n")
+	fmt.Fprintf(&b, "    elsif Hardware::CPU.intel? && Hardware::CPU.is_64_bit?\n")
 	fmt.Fprintf(&b, "      url %q\n", baseURL+"/"+archives["linux_amd64"])
 	fmt.Fprintf(&b, "      sha256 %q\n", sums["linux_amd64"])
 	fmt.Fprintf(&b, "    end\n")
@@ -187,6 +188,11 @@ type scoopArch struct {
 
 type scoopAutoupdate struct {
 	Architecture map[string]scoopURLOnly `json:"architecture"`
+	Hash         *scoopAutoupdateHash    `json:"hash,omitempty"`
+}
+
+type scoopAutoupdateHash struct {
+	URL string `json:"url"`
 }
 
 type scoopURLOnly struct {
@@ -225,6 +231,9 @@ func RenderScoopManifest(cfg Config) ([]byte, error) {
 				"64bit": {
 					URL: fmt.Sprintf("%s/releases/download/v$version/qakit_v$version_windows_amd64.zip", homepage),
 				},
+			},
+			Hash: &scoopAutoupdateHash{
+				URL: "$baseurl/checksums.txt",
 			},
 		},
 	}
@@ -279,10 +288,10 @@ ManifestVersion: %s
 	localeYAML := fmt.Sprintf(`PackageIdentifier: %s
 PackageVersion: %s
 PackageLocale: en-US
-Publisher: %s
+Publisher: %q
 PackageName: qakit
-License: %s
-ShortDescription: %s
+License: %q
+ShortDescription: %q
 PackageUrl: %s
 ReleaseNotesUrl: %s
 ManifestType: defaultLocale

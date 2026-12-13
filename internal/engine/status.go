@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
@@ -74,9 +75,13 @@ func Status(opts StatusOptions) (StatusResult, error) {
 		return StatusResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
-	if perr != nil {
-		return StatusResult{}, perr
+	var pinned string
+	if strings.TrimSpace(prev.Overlay) != "" {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, &prev)
+		if perr != nil {
+			return StatusResult{}, perr
+		}
 	}
 
 	adapterNames, modules, paths, byPath, _, err := renderPlannedFilesForDir(opts.Dir, prev.Preset, prev.Modules, prev.Adapters, "", prev.Overlay, opts.OverlayApprover, pinned)
@@ -142,23 +147,34 @@ func renderPlannedFilesForDir(dir, preset string, requestedModules []string, req
 }
 
 func renderPlannedFilesForDirWithPolicy(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string, approver OverlayApprover, pinnedCommit string, forceRequireSigned bool) ([]string, []string, []string, map[string]adapter.PlannedFile, string, error) {
+	return renderPlannedFilesForDirWithResolved(dir, preset, requestedModules, requestedAdapters, explicitGoModule, overlay, approver, pinnedCommit, forceRequireSigned, "")
+}
+
+func renderPlannedFilesForDirWithResolved(dir, preset string, requestedModules []string, requestedAdapters []string, explicitGoModule, overlay string, approver OverlayApprover, pinnedCommit string, forceRequireSigned bool, resolvedOverlayDir string) ([]string, []string, []string, map[string]adapter.PlannedFile, string, error) {
 	bundle, err := assets.LoadBundle(preset, requestedModules...)
 	if err != nil {
 		return nil, nil, nil, nil, "", err
 	}
 	overlayCommit := ""
 	if overlay != "" {
-		// Approval is enforced inside resolveOverlayDirPinnedWithPolicy, and only when a
-		// network fetch is actually needed: a warm cache at the pinned commit
-		// resolves offline without any consent (CI, git hooks).
-		overlayDir, commit, cleanup, err := resolveOverlayDirPinnedWithPolicy(dir, overlay, pinnedCommit, false, forceRequireSigned, defaultOverlayGitTimeout, approver)
-		if err != nil {
-			return nil, nil, nil, nil, "", err
-		}
-		defer cleanup()
-		overlayCommit = commit
-		if err := assets.ApplyOverlayDir(&bundle, overlayDir); err != nil {
-			return nil, nil, nil, nil, "", err
+		if resolvedOverlayDir != "" {
+			overlayCommit = pinnedCommit
+			if err := assets.ApplyOverlayDir(&bundle, resolvedOverlayDir); err != nil {
+				return nil, nil, nil, nil, "", err
+			}
+		} else {
+			// Approval is enforced inside resolveOverlayDirPinnedWithPolicy, and only when a
+			// network fetch is actually needed: a warm cache at the pinned commit
+			// resolves offline without any consent (CI, git hooks).
+			overlayDir, commit, cleanup, err := resolveOverlayDirPinnedWithPolicy(dir, overlay, pinnedCommit, false, forceRequireSigned, defaultOverlayGitTimeout, approver)
+			if err != nil {
+				return nil, nil, nil, nil, "", err
+			}
+			defer cleanup()
+			overlayCommit = commit
+			if err := assets.ApplyOverlayDir(&bundle, overlayDir); err != nil {
+				return nil, nil, nil, nil, "", err
+			}
 		}
 	}
 

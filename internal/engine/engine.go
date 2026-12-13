@@ -131,7 +131,7 @@ func Init(opts InitOptions) (InitResult, error) {
 	if strings.EqualFold(overlay, "none") {
 		overlay = ""
 	} else if overlay == "" && prev != nil {
-		overlay = prev.Overlay
+		overlay = strings.TrimSpace(prev.Overlay)
 	}
 
 	var pinned string

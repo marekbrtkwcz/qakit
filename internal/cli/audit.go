@@ -87,8 +87,9 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 					fmt.Fprintf(out, "%sPruned audit baseline %s: removed %d stale entr(ies), %d remaining.\n",
 						headerPrefix("🧹", plain), path, pruned, remaining)
 					if !res.Passed {
-						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline.\n",
+						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline:\n\n",
 							headerPrefix("❌", plain), len(res.Findings))
+						printAuditFindings(out, res.Findings, plain)
 					}
 				}
 				if !res.Passed {
@@ -120,38 +121,6 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				return nil
 			}
 
-			if pruneBaseline {
-				path, remaining, pruned, err := engine.PruneAuditBaseline(dir, baselinePath, res)
-				if err != nil {
-					return fmt.Errorf("prune audit baseline: %w", err)
-				}
-				out := cmd.OutOrStdout()
-				if opts.json {
-					if err := writeJSON(out, map[string]any{
-						"baseline":  path,
-						"pruned":    pruned,
-						"remaining": remaining,
-						"passed":    res.Passed,
-						"findings":  res.Findings,
-					}); err != nil {
-						return err
-					}
-				} else {
-					plain := isPlainMode(opts.plain, out)
-					fmt.Fprintf(out, "%sPruned audit baseline %s: removed %d stale entr(ies), %d remaining.\n",
-						headerPrefix("🧹", plain), path, pruned, remaining)
-					if !res.Passed {
-						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline.\n",
-							headerPrefix("❌", plain), len(res.Findings))
-					}
-				}
-				if !res.Passed {
-					return exitError(ExitCodeDrift, fmt.Errorf("audit failed: %d finding(s) (%d unwaived, %d invalid, %d expired; exit code %d)",
-						len(res.Findings), res.Unwaived, res.Invalid, res.Expired, ExitCodeDrift))
-				}
-				return nil
-			}
-
 			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 			sinceNote := ""
 			if since != "" {
@@ -159,14 +128,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "%sqakit audit dir=%s scanned=%d%s\n\n", headerPrefix("🔎", plain), res.Dir, res.ScannedFiles, sinceNote)
 
-			for _, f := range res.Findings {
-				badge := auditStatusBadge(f.Status, plain)
-				fmt.Fprintf(out, "  %s %-22s %s:%d\n", padRight(badge, auditColumnWidth), string(f.Rule), f.Path, f.Line)
-				fmt.Fprintf(out, "      %s\n", f.Snippet)
-				if f.Waiver != nil && f.Waiver.Error != "" {
-					fmt.Fprintf(out, "      waiver: %s\n", f.Waiver.Error)
-				}
-			}
+			printAuditFindings(out, res.Findings, plain)
 
 			if len(res.Findings) > 0 {
 				fmt.Fprintln(out)
@@ -203,7 +165,19 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report (findings + active waivers) to this path for code scanning")
 	cmd.Flags().StringVar(&since, "since", "", "Only report findings on lines changed since this git ref (e.g. HEAD~3, branch, or commit SHA)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
+	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
 	return cmd
+}
+
+func printAuditFindings(out io.Writer, findings []engine.AuditFinding, plain bool) {
+	for _, f := range findings {
+		badge := auditStatusBadge(f.Status, plain)
+		fmt.Fprintf(out, "  %s %-22s %s:%d\n", padRight(badge, auditColumnWidth), string(f.Rule), f.Path, f.Line)
+		fmt.Fprintf(out, "      %s\n", f.Snippet)
+		if f.Waiver != nil && f.Waiver.Error != "" {
+			fmt.Fprintf(out, "      waiver: %s\n", f.Waiver.Error)
+		}
+	}
 }
 
 func auditStatusBadge(status engine.AuditStatus, plain bool) string {

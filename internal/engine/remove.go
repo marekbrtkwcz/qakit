@@ -61,14 +61,19 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 		attached[assets.NormalizeModuleName(m)] = true
 	}
 
-	removed := make([]string, 0, len(toRemove))
+	requested := make([]string, 0, len(toRemove))
 	for m := range toRemove {
+		requested = append(requested, m)
+	}
+	sort.Strings(requested)
+
+	removed := make([]string, 0, len(requested))
+	for _, m := range requested {
 		if !attached[m] {
 			return RemoveResult{}, fmt.Errorf("module %q is not attached (attached: %s)", m, formatAttached(prev.Modules))
 		}
 		removed = append(removed, m)
 	}
-	sort.Strings(removed)
 
 	remaining := make([]string, 0, len(prev.Modules))
 	for _, m := range prev.Modules {
@@ -78,9 +83,13 @@ func Remove(opts RemoveOptions) (RemoveResult, error) {
 		}
 	}
 
-	pinned, perr := pinnedOverlayCommit(opts.Dir, &prev)
-	if perr != nil {
-		return RemoveResult{}, perr
+	var pinned string
+	if strings.TrimSpace(prev.Overlay) != "" {
+		var perr error
+		pinned, perr = pinnedOverlayCommit(opts.Dir, &prev)
+		if perr != nil {
+			return RemoveResult{}, perr
+		}
 	}
 
 	out, err := reconcile(reconcileInput{

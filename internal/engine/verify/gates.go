@@ -167,9 +167,10 @@ func filterGates(gates []GateCommand, names []string) ([]GateCommand, error) {
 	byName := make(map[string]GateCommand, len(gates))
 	available := make([]string, 0, len(gates))
 	for _, g := range gates {
-		if _, ok := byName[g.Name]; !ok {
-			byName[g.Name] = g
-			available = append(available, g.Name)
+		key := strings.TrimSpace(g.Name)
+		if _, ok := byName[key]; !ok {
+			byName[key] = g
+			available = append(available, key)
 		}
 	}
 
