@@ -1,0 +1,20 @@
+# Starter gremlins configuration for Go mutation testing (managed: false).
+# Install: go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
+# Run:     gremlins unleash ./...
+unleash:
+  dry-run: false
+  threshold-efficacy: 60
+  threshold-mutant-coverage: 70
+  timeout-coefficient: 5
+  workers: 0
+mutants:
+  arithmetic-base:
+    enabled: true
+  conditionals-boundary:
+    enabled: true
+  conditionals-negation:
+    enabled: true
+  invert-assignments:
+    enabled: true
+  invert-negatives:
+    enabled: true
