@@ -28,6 +28,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
 | `hooks` | All presets | Claude Code (`.claude/settings.json`), GitHub Copilot (`.github/hooks/qakit.json`), and Antigravity (`.agents/hooks.json`) hooks enforcing QA gates deterministically: PreToolUse/`preToolUse` guards blocking heavy k6 profiles (`block-heavy-k6.sh`) and edits to existing QA/linter/hook configs (`protect-qa-config.sh`), plus a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates`). Both PreToolUse guards are guardrails against accidental agent actions, not a security boundary against shell redirection or wrapper scripts; individual hooks can be opted out by humans via `QAKIT_DISABLED_HOOKS`. |
 | `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `gemini`, `vibe`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them). |
+| `test-data` | All presets | `qa-test-data` skill (stateless builders, deterministic uniqueness, container/DB cleanup) plus zero-shared-state factory starters for `go-api`, `python-pytest`, `vitest`, and `web-e2e`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
@@ -96,6 +97,7 @@ qakit audit --dir ./path/to/repo --ratchet          # fail if coverage threshold
 qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existing findings once, fail only on NEW ones
 qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
 qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
+qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
@@ -145,9 +147,9 @@ Precedence: Playwright config → `go.mod` → Python project files → `package
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_check`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_explain`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_check`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
-- **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
+- **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-flaky-hunter`, `qa-test-gap`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 
 Attach the starter `.mcp.json` and `qa-mcp-server` skill to any initialized repo:
 

@@ -140,6 +140,21 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_explain",
+			Description: "Explain a qakit audit rule (why it exists, how to fix it with before/after examples, and valid qakit-waiver / qakit-optin syntax). Omit rule to list all rules.",
+			Annotations: readOnlyAnnotations(),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"rule": map[string]any{
+						"type":        "string",
+						"description": "Audit rule name (e.g. 'skip-test', 'tautology-assert', 'empty-catch', 'ratchet-regression'). Omit to list every rule.",
+					},
+				},
+			},
+		},
+		{
 			Name:        "qakit_overlay_status",
 			Description: "Inspect the pinned external team overlay commit in .qakit.overlay.lock and local cache state (100% offline and read-only; never contacts remote Git servers). A repository without an overlay returns {\"configured\": false} instead of an error.",
 			Annotations: readOnlyAnnotations(),

@@ -189,7 +189,7 @@ func TestSkillMetaEvalSafety(t *testing.T) {
 		t.Fatalf("LoadBundle(web-e2e, ...): %v", err)
 	}
 
-	readOnlyRoles := []string{"qa-planner", "qa-review", "qa-triage", "qa-ux-auditor"}
+	readOnlyRoles := []string{"qa-planner", "qa-review", "qa-triage", "qa-ux-auditor", "qa-flaky-hunter", "qa-test-gap"}
 	for _, name := range readOnlyRoles {
 		a := mustFindAgent(t, full, name)
 		if len(a.Tools) > 0 {

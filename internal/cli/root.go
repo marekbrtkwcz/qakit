@@ -71,6 +71,7 @@ func NewRootCmd() *cobra.Command {
 		newCheckCmd(opts),
 		newDiffCmd(opts),
 		newDoctorCmd(opts),
+		newExplainCmd(opts),
 		newInitCmd(opts),
 		newListCmd(opts),
 		newMCPCmd(),

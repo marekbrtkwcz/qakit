@@ -18,7 +18,7 @@ func TestAvailablePresetsAndModules(t *testing.T) {
 		}
 	}
 
-	wantModules := []string{"bug-triage", "ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "ux-wcag"}
+	wantModules := []string{"bug-triage", "ci-pipeline", "git-hooks", "hooks", "mcp-config", "security-reg", "test-data", "ux-wcag"}
 	modules := AvailableModules()
 	if len(modules) != len(wantModules) {
 		t.Errorf("module count = %d (%v), want %d (%v)", len(modules), modules, len(wantModules), wantModules)

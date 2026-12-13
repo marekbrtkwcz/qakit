@@ -10,12 +10,13 @@ import (
 // Re-export the silent-skip & expiring-waiver audit API through the thin
 // engine facade so internal/cli and internal/mcp import only internal/engine.
 type (
-	AuditStatus  = audit.Status
-	AuditRule    = audit.Rule
-	AuditOptions = audit.Options
-	AuditWaiver  = audit.Waiver
-	AuditFinding = audit.Finding
-	AuditResult  = audit.Result
+	AuditStatus          = audit.Status
+	AuditRule            = audit.Rule
+	AuditOptions         = audit.Options
+	AuditWaiver          = audit.Waiver
+	AuditFinding         = audit.Finding
+	AuditResult          = audit.Result
+	AuditRuleExplanation = audit.RuleExplanation
 )
 
 const (
@@ -35,6 +36,16 @@ const (
 // continue-on-error overrides, validating any adjacent `qakit-waiver:` comment.
 func Audit(opts AuditOptions) (AuditResult, error) {
 	return audit.Run(opts)
+}
+
+// ExplainAuditRule returns remediation guidance and examples for a single audit rule.
+func ExplainAuditRule(rule string) (AuditRuleExplanation, error) {
+	return audit.ExplainRule(rule)
+}
+
+// ExplainAllAuditRules returns explanations for every audit rule in canonical order.
+func ExplainAllAuditRules() []AuditRuleExplanation {
+	return audit.ExplainAllRules()
 }
 
 // AuditBaselineFileName is the default audit baseline file in the scanned dir.

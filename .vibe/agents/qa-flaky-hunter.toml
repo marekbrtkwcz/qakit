@@ -1,0 +1,4 @@
+agent_type = "agent"
+description = "Read-only flakiness investigator that reproduces nondeterministic tests via repeated runs, seed/order shuffling, and race checks, then classifies the root cause before handing off to qa-writer."
+system_prompt_id = "qa-flaky-hunter"
+disabled_tools = ["edit", "write_file"]

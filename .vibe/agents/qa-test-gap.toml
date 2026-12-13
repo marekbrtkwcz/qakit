@@ -1,0 +1,4 @@
+agent_type = "agent"
+description = "Read-only coverage and diff analyst that inspects production code changes against existing tests and coverage reports to identify untested branches, error paths, and edge cases."
+system_prompt_id = "qa-test-gap"
+disabled_tools = ["edit", "write_file"]

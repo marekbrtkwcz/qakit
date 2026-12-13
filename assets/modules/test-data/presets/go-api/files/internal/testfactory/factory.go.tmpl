@@ -1,0 +1,52 @@
+package testfactory
+
+import (
+	"fmt"
+	"sync/atomic"
+	"time"
+)
+
+var seq atomic.Uint64
+
+// NextID returns a process-unique, parallel-safe identifier with the given prefix.
+func NextID(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, seq.Add(1))
+}
+
+// User is an example domain entity built with functional options so each test
+// overrides only the fields relevant to its assertion.
+type User struct {
+	ID        string
+	Email     string
+	Role      string
+	CreatedAt time.Time
+}
+
+// UserOption overrides one or more fields on a User built by NewUser.
+type UserOption func(*User)
+
+// WithEmail sets an explicit email address on the built User.
+func WithEmail(email string) UserOption {
+	return func(u *User) { u.Email = email }
+}
+
+// WithRole sets an explicit role on the built User.
+func WithRole(role string) UserOption {
+	return func(u *User) { u.Role = role }
+}
+
+// NewUser returns a fresh, isolated User with deterministic UTC timestamps and
+// unique defaults safe for parallel tests (`t.Parallel()`).
+func NewUser(opts ...UserOption) User {
+	id := NextID("user")
+	u := User{
+		ID:        id,
+		Email:     id + "@example.test",
+		Role:      "member",
+		CreatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+	}
+	for _, opt := range opts {
+		opt(&u)
+	}
+	return u
+}
