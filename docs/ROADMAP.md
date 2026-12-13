@@ -286,3 +286,20 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Hardening bezpieczeństwa:** zarządzane ścieżki nie podążają za symlinkami (zapis/usuwanie/odczyt poza repo), a `qakit_verify` przez MCP uruchamia tylko własne bramki zgodne z `HEAD`.
 * [x] **Ergonomia CLI:** wyrównanie kolumn według szerokości wyświetlania (emoji bez selektora wariantu) i automatyczny tryb ASCII, gdy stdout nie jest terminalem.
 * [x] **Dogfooding:** repozytorium `qakit` przechodzi własny `qakit audit` w CI, a workflow (repo + szablony) są sprawdzane przez `actionlint`.
+
+---
+
+### Backlog (na później — skille, role, presety)
+* [ ] **Skille (`assets/`):**
+  * `qa-mcp-server`: dopisać `qakit_doctor_fix`, regułę zacommitowanych `verify.gates` w `qakit_verify` oraz brak sieciowych fetchy overlayów z MCP.
+  * `qa-git-hooks` + `.githooks/pre-commit`: opisać `qakit audit --plain` w `pre-push`, zakazać agentom `QAKIT_AUDIT=0` i rozszerzyć regex sekretów w `pre-commit` o `sk-proj-`, `sk-ant-`, `glpat-`, `npm_`.
+  * `qa-quality-gates`: dopisać `--prune-baseline`, zakaz ukrywania nowych skipów w `audit.exclude` oraz zakaz zamykania zadań na `qakit verify --rounds 1`.
+  * `qa-python-pytest`: dodać `qakit-optin: env=...` dla testów live/network.
+* [ ] **Role agentów (`assets/core/agents/`, `assets/modules/*/agents/`):**
+  * `qa-review`: dodać blokujący check na manipulacje przy `.qakit.audit-baseline.json`, `audit.exclude` i `verify.gates` w PR.
+  * `qa-writer` i `qa-refactor`: ujednolicić odwołania do `qakit verify` i `qakit audit`.
+  * Nowa rola `qa-security-auditor` (`disallowedTools: Edit, Write` + Approval Gate) w module `+security-reg`, analogicznie do `qa-ux-auditor` i `qa-triage`.
+* [ ] **Presety i CI:**
+  * Zaktualizować `actions/setup-python` z `v5` (Node 20) do `v6` (Node 24) w `.github/workflows/ci.yml` oraz szablonie `ci-pipeline` dla `python-pytest`.
+  * Rozważyć nowe presety: `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) i `mobile-maestro`.
+  * Po zmianach w `assets/core/` zsynchronizować samo repozytorium `qakit` przez `qakit sync`.
