@@ -303,3 +303,10 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
   * Zaktualizować `actions/setup-python` z `v5` (Node 20) do `v6` (Node 24) w `.github/workflows/ci.yml` oraz szablonie `ci-pipeline` dla `python-pytest`.
   * Rozważyć nowe presety: `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) i `mobile-maestro`.
   * Po zmianach w `assets/core/` zsynchronizować samo repozytorium `qakit` przez `qakit sync`.
+* [ ] **CLI, ergonomia i zespoły:**
+  * `qakit audit --expiring-within <days>` (np. `14d`): wczesne ostrzeganie o waiverach wygasających wkrótce (CLI, JSON, SARIF) bez blokowania buildu.
+  * `qakit overlay init <dir>`: generator gotowego szkieletu repozytorium firmowego overlaya (`skills/`, `agents/`, `files/`, `managed/` + szablon walidacji w CI).
+  * Eksport podsumowania Markdown (`$GITHUB_STEP_SUMMARY` / komentarz PR) dla `audit`/`verify` lub zbiorczej komendy `qakit check`.
+  * Wsparcie dla monorepo (`--recursive` lub `workspaces` w `.qakit.json`) w `status`, `audit` i `verify`.
+  * Autouzupełnianie powłoki (`qakit completion bash|zsh|fish|powershell`) oraz wpięcie go w manifest Homebrew (`internal/packaging`).
+* [ ] **Wydanie `v1.3.0`:** zebrać zmiany od `v1.2.0` (`uv`/Poetry/venv, `qakit-optin`, `--since`, `doctor --fix`, `list --verbose`, `audit.exclude`, `--prune-baseline`, lekser w `audit`, `--require-signed-overlay`, `#<commit-sha>`, `--rounds`/`--timeout` w `verify`) w `CHANGELOG.md` i `docs/ROADMAP.md`.
