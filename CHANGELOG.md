@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-13
+
 ### Added
 - **`qakit doctor` checks the `qakit` binary itself (`internal/doctor/`):** a new `qakit` runtime entry, promoted to required when the `git-hooks` or `hooks` module is attached (those hooks call `qakit` from `PATH`) and reported as `[MISSING]` with install instructions instead of `[OPTIONAL]`. It stays optional otherwise, so `qakit doctor` / `qakit check` keep passing in repositories and CI jobs that run a local build not on `PATH`.
 
@@ -17,6 +19,10 @@ to semantic versioning.
 
 ### Changed
 - **JS/TS preset `AGENTS.md` (`api-only`, `llm-evals`, `pact`, `perf-k6`, `qa-tooling`, `vitest`, `web-e2e`):** `@clack/prompts` (already a dependency) is the standard for menus and helper CLIs, with a flag for every prompt and no waiting for input without a TTY; `@faker-js/faker` with an explicit, printed seed is the standard for random data. `perf-k6` and the `qa-perf-k6` skill spell out that neither package (nor `dotenv`) can run inside k6.
+
+### Upgrade notes
+- After `qakit sync`, repositories with the `git-hooks` or `hooks` module block commits, pushes, and the `ai-overlay` Stop hook when `qakit` is not on `PATH` (previously they passed silently). Install `qakit` on every machine and CI job that runs these hooks, or bypass deliberately with `QAKIT_GIT_HOOKS=0` / `QAKIT_HOOK_GATES=0`.
+- Starter files are repository-owned, so `qakit sync` does not rewrite existing `perf-k6` / `llm-evals` scaffolds; copy `scripts/smoke.ts`, `scripts/dotenv.ts`, the `smoke` script in `package.json`, and the `.env` loading in `scripts/eval-live.mjs` / `scripts/check-baseline.mjs` from a fresh `qakit init` if you want the new `.env` behavior.
 
 ## [1.4.0] — 2026-12-13
 

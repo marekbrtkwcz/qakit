@@ -308,6 +308,11 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Hardening przed wydaniem:** symlink na dowolnym komponencie ścieżki workspace'u jest pomijany (glob `link/*` nie wychodzi poza repo); kwarantanna `.qakit.quarantine.json` ograniczona do 30 dni, przez MCP tylko wpisy z `HEAD`, objęta `--ratchet` i hookiem `protect-qa-config.sh`; ratchet waiverów liczy bazę tym samym skanerem; poprawne kody wyjścia `init/sync --recursive` (także z `--json`).
 * [x] **Testy:** globy, auto-discovery, odrzucenie ucieczki poza root, pomijanie symlinków, agregacja driftu/findings/gates/stages per workspace, sync z własnym presetem per workspace, konflikty + `--force`, init tylko dla missing workspace'ów.
 
+### Patch `v1.4.1` — Hooki fail-closed i `.env` w presetach ✅ *(zrealizowane)*
+* [x] **Hooki nie przepuszczają bez `qakit`:** `.githooks/pre-commit`, `.githooks/pre-push` i hook Stop `qa-gates.sh` blokują z instrukcją instalacji, gdy `qakit` nie ma w `PATH`; `qakit doctor` wymaga binarki przy modułach `git-hooks`/`hooks`.
+* [x] **`.env` w presetach:** `llm-evals` (`npm run eval:live` ładuje `.env`, `npm test` offline) i `perf-k6` (`npm run smoke` przekazuje do k6 tylko `BASE_URL`, `baseline:check` czyta `K6_MAX_REGRESSION_RATIO`).
+* [x] **Standardy JS/TS:** `@clack/prompts` dla CLI i menu, `@faker-js/faker` z jawnym seedem dla danych losowych (z ograniczeniami k6 w `perf-k6`).
+
 ---
 
 ### Backlog (na później — `v1.4.0+`)
