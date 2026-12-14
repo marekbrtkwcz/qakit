@@ -187,6 +187,7 @@ func TestAnalyzePyramidUnreadableTestFileFails(t *testing.T) {
 	writePyramidFile(t, dir, "src/ok.test.ts", `test("ok", () => {});`)
 	link := filepath.Join(dir, "src", "broken.test.ts")
 	if err := os.Symlink(filepath.Join(dir, "src", "does-not-exist.ts"), link); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="Windows without symlink privilege; covered on Linux and macOS CI"
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	if _, err := AnalyzePyramid(dir); err == nil || !strings.Contains(err.Error(), "read test file") {
