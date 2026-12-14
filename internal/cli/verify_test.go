@@ -421,3 +421,25 @@ func TestCLIVerifyShardAndChangedSelection(t *testing.T) {
 		t.Fatalf("a non-git directory must fail loudly, got %v", cerr)
 	}
 }
+
+// `--since` is the canonical flag name (audit and check use it for the same
+// base-revision concept); `--changed` stays as an accepted alias, and
+// passing both is rejected instead of silently picking one.
+func TestCLIVerifySinceIsCanonicalWithChangedAlias(t *testing.T) {
+	dir := verifyPrintTestRepo(t)
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	// Outside a git repository both spellings fail identically and loudly.
+	for _, flag := range []string{"--since", "--changed"} {
+		if _, _, err := runCLI("verify", "--dir", dir, flag, "HEAD"); err == nil || !strings.Contains(err.Error(), "git ") {
+			t.Errorf("verify %s HEAD outside a git repo must fail loudly, got %v", flag, err)
+		}
+	}
+
+	// The two names are aliases: passing both is a conflict, never a silent
+	// preference for whichever was parsed last.
+	if _, _, err := runCLI("verify", "--dir", dir, "--since", "HEAD", "--changed", "HEAD"); err == nil || !strings.Contains(err.Error(), "aliases") {
+		t.Fatalf("passing both --since and --changed must be rejected, got %v", err)
+	}
+}

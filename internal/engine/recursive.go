@@ -431,7 +431,7 @@ func VerifyRecursive(opts VerifyOptions) (RecursiveVerifyResult, error) {
 			res.Workspaces = append(res.Workspaces, WorkspaceVerify{Dir: ws, Verify: verify.Result{
 				Dir:     ws,
 				Skipped: true,
-				Note: fmt.Sprintf("skipped by --changed %s: no changed file in this workspace or its inheritance chain",
+				Note: fmt.Sprintf("skipped by --since %s: no changed file in this workspace or its inheritance chain",
 					opts.ChangedBase),
 			}})
 			continue

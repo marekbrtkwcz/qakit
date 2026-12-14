@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,9 +14,11 @@ import (
 
 func newReportCmd(opts *globalOptions) *cobra.Command {
 	var (
-		dir       string
-		last      int
-		recursive bool
+		dir           string
+		last          int
+		recursive     bool
+		summaryPath   string
+		githubSummary bool
 	)
 
 	cmd := &cobra.Command{
@@ -40,6 +44,34 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 			if opts.json {
 				return writeJSON(out, res)
 			}
+			if summaryPath != "" {
+				if err := writeReportFile(summaryPath, func(w io.Writer) error {
+					return engine.WriteReportMarkdown(w, res)
+				}); err != nil {
+					return fmt.Errorf("write Markdown summary: %w", err)
+				}
+			}
+			if githubSummary {
+				if ghPath := strings.TrimSpace(os.Getenv("GITHUB_STEP_SUMMARY")); ghPath != "" {
+					var buf bytes.Buffer
+					if err := engine.WriteReportMarkdown(&buf, res); err != nil {
+						return fmt.Errorf("render GitHub step summary: %w", err)
+					}
+					buf.WriteByte('\n')
+					f, openErr := os.OpenFile(ghPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+					if openErr != nil {
+						return fmt.Errorf("open GITHUB_STEP_SUMMARY: %w", openErr)
+					}
+					_, writeErr := f.Write(buf.Bytes())
+					closeErr := f.Close()
+					if writeErr != nil {
+						return fmt.Errorf("write GITHUB_STEP_SUMMARY: %w", writeErr)
+					}
+					if closeErr != nil {
+						return fmt.Errorf("close GITHUB_STEP_SUMMARY: %w", closeErr)
+					}
+				}
+			}
 			printReport(out, res, isPlainMode(opts.plain, out))
 			return nil
 		},
@@ -47,7 +79,11 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit/history.jsonl")
 	cmd.Flags().IntVar(&last, "last", engine.DefaultReportWindow, "Number of most recent runs to aggregate")
+	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
+	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Report the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories); a workspace without recorded history reports as empty")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	return cmd
 }
 

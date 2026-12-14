@@ -16,15 +16,23 @@ import (
 // CheckOptions configures the combined `qakit check` workflow (doctor + status +
 // audit + verify in one pass).
 type CheckOptions struct {
-	Dir                   string
-	QakitVersion          string
-	SkipDoctor            bool
-	SkipStatus            bool
-	SkipAudit             bool
-	SkipVerify            bool
-	FailFast              bool
-	Ratchet               bool
-	Since                 string
+	Dir          string
+	QakitVersion string
+	SkipDoctor   bool
+	SkipStatus   bool
+	SkipAudit    bool
+	SkipVerify   bool
+	FailFast     bool
+	Ratchet      bool
+	// Since is one git ref scoping two stages: the audit (and its ratchet
+	// base) only looks at changes since it, and the verify stage runs only
+	// gates whose "paths" globs match those changes.
+	Since string
+	// Gates, ShardIndex, and ShardCount narrow the verify stage exactly like
+	// the equivalent `qakit verify` flags.
+	Gates                 []string
+	ShardIndex            int
+	ShardCount            int
 	Exclude               []string
 	Rounds                int
 	Timeout               time.Duration
@@ -201,6 +209,10 @@ func Check(opts CheckOptions) (CheckResult, error) {
 	} else {
 		vr, err := Verify(VerifyOptions{
 			Dir:                   opts.Dir,
+			Gates:                 opts.Gates,
+			ShardIndex:            opts.ShardIndex,
+			ShardCount:            opts.ShardCount,
+			ChangedBase:           opts.Since, // one ref, two stages: audit scope + gate selection
 			Rounds:                opts.Rounds,
 			Timeout:               opts.Timeout,
 			FailFast:              opts.FailFast,

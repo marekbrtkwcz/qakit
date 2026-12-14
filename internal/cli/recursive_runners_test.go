@@ -495,7 +495,7 @@ func TestCLIVerifyRecursiveChangedSkipsUntouchedWorkspaces(t *testing.T) {
 	for _, want := range []string{
 		"qakit verify --recursive root=" + root,
 		"== " + api + " ==",
-		"-> skipped: skipped by --changed HEAD",
+		"-> skipped: skipped by --since HEAD",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("plain recursive verify output is missing %q:\n%s", want, plain)

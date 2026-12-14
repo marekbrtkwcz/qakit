@@ -25,6 +25,9 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		failFast      bool
 		ratchet       bool
 		since         string
+		gates         []string
+		shard         string
+		junitPath     string
 		excludes      []string
 		rounds        int
 		timeout       time.Duration
@@ -43,8 +46,22 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 			ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
+			shardIndex, shardCount, err := parseShard(shard)
+			if err != nil {
+				return err
+			}
+			// The same selection rules `qakit verify` enforces: an explicit
+			// gate list already narrows the run, and a partial run must not
+			// enter the trend history.
+			if len(gates) > 0 && (shard != "" || since != "") {
+				return fmt.Errorf("--gate cannot be combined with --shard or --since (both already narrow the verify stage)")
+			}
+			if record && since != "" {
+				return fmt.Errorf("--record cannot be combined with --since (a partial verify run must not enter the trend history)")
+			}
+
 			if recursive {
-				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, excludes, rounds, timeout, ctx)
+				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, ctx)
 			}
 			res, err := engine.Check(engine.CheckOptions{
 				Dir:             dir,
@@ -56,6 +73,9 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 				FailFast:        failFast,
 				Ratchet:         ratchet,
 				Since:           since,
+				Gates:           gates,
+				ShardIndex:      shardIndex,
+				ShardCount:      shardCount,
 				Exclude:         excludes,
 				Rounds:          rounds,
 				Timeout:         timeout,
@@ -76,6 +96,16 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 					return engine.WriteCheckSARIF(w, res, resolvedVersion())
 				}); err != nil {
 					return fmt.Errorf("write SARIF report: %w", err)
+				}
+			}
+
+			if junitPath != "" {
+				if res.Verify == nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: verify stage did not run, no JUnit report written\n")
+				} else if err := writeReportFile(junitPath, func(w io.Writer) error {
+					return engine.WriteJUnit(w, *res.Verify)
+				}); err != nil {
+					return fmt.Errorf("write JUnit report: %w", err)
 				}
 			}
 
@@ -142,7 +172,10 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&skipVerify, "skip-verify", false, "Skip running verification gates")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop at the first failing stage or verification gate")
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Enable --ratchet in the audit stage (block coverage/baseline/waiver regressions)")
-	cmd.Flags().StringVar(&since, "since", "", "Limit audit stage (and ratchet base) to changes since this git ref")
+	cmd.Flags().StringVar(&since, "since", "", "Git ref scoping two stages: the audit (and ratchet base) only looks at changes since it, and the verify stage runs only gates whose \"paths\" globs match those changes")
+	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named verify gate; repeatable (rejects unknown names)")
+	cmd.Flags().StringVar(&shard, "shard", "", "Run only the i-th of n shards of the verify gate list (e.g. --shard 2/3); run all n shards as parallel CI jobs to cover the list")
+	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report for the verify stage to this path")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "Additional paths/globs to exclude in the audit stage (repeatable)")
 	cmd.Flags().IntVar(&rounds, "rounds", 0, "Verification rounds for the verify stage (default: 2)")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout for the verify stage (e.g. 2m)")
@@ -155,6 +188,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
 
 	return cmd
 }
@@ -173,7 +207,7 @@ func checkStageBadge(status string, plain bool) string {
 	}
 }
 
-func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, excludes []string, rounds int, timeout time.Duration, ctx context.Context) error {
+func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, ctx context.Context) error {
 	res, err := engine.CheckRecursive(engine.CheckOptions{
 		Dir:             dir,
 		QakitVersion:    resolvedVersion(),
@@ -184,6 +218,9 @@ func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skip
 		FailFast:        failFast,
 		Ratchet:         ratchet,
 		Since:           since,
+		Gates:           gates,
+		ShardIndex:      shardIndex,
+		ShardCount:      shardCount,
 		Exclude:         excludes,
 		Rounds:          rounds,
 		Timeout:         timeout,

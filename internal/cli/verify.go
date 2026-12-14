@@ -34,6 +34,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		record    bool
 		recursive bool
 		shard     string
+		since     string
 		changed   string
 	)
 
@@ -48,21 +49,31 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 
+			// `--since` is the canonical name (audit and check use it for the
+			// same base-revision concept); `--changed` is the accepted alias.
+			changedBase := since
+			if changed != "" {
+				if changedBase != "" {
+					return fmt.Errorf("--since and --changed are aliases: pass only one")
+				}
+				changedBase = changed
+			}
+
 			shardIndex, shardCount, err := parseShard(shard)
 			if err != nil {
 				return err
 			}
 			// Selection shrinks what a run proves, so the flags that narrow a
 			// run explicitly or record trends refuse to combine with it.
-			if len(gates) > 0 && (shard != "" || changed != "") {
-				return fmt.Errorf("--gate cannot be combined with --shard or --changed (both already narrow the run)")
+			if len(gates) > 0 && (shard != "" || changedBase != "") {
+				return fmt.Errorf("--gate cannot be combined with --shard or --since/--changed (both already narrow the run)")
 			}
-			if record && (shard != "" || changed != "") {
-				return fmt.Errorf("--record cannot be combined with --shard or --changed (a partial run must not enter the trend history)")
+			if record && (shard != "" || changedBase != "") {
+				return fmt.Errorf("--record cannot be combined with --shard or --since/--changed (a partial run must not enter the trend history)")
 			}
 
 			if recursive {
-				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast, shardIndex, shardCount, changed)
+				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast, shardIndex, shardCount, changedBase)
 			}
 
 			// Live progress is stderr-only: stdout stays a clean result table (or
@@ -99,7 +110,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 				Gates:       gates,
 				ShardIndex:  shardIndex,
 				ShardCount:  shardCount,
-				ChangedBase: changed,
+				ChangedBase: changedBase,
 				FailFast:    failFast,
 				Rounds:      rounds,
 				Timeout:     timeout,
@@ -116,7 +127,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
 			}
-			if !res.Cancelled && len(res.Gates) > 0 && shard == "" && changed == "" && engine.ShouldRecordHistory(dir, record) {
+			if !res.Cancelled && len(res.Gates) > 0 && shard == "" && changedBase == "" && engine.ShouldRecordHistory(dir, record) {
 				if recErr := engine.RecordVerifyHistory(dir, res); recErr != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
 				}
@@ -252,7 +263,8 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 	cmd.Flags().StringVar(&shard, "shard", "", "Run only the i-th of n shards of the gate list (e.g. --shard 2/3): every gate runs on exactly one shard, so CI runs all n shards as parallel jobs")
-	cmd.Flags().StringVar(&changed, "changed", "", "Run only gates whose \"paths\" globs match files changed relative to the given git revision (e.g. origin/main or HEAD~1); gates without \"paths\" always run; with --recursive, a workspace runs only when it (or a manifest it extends) owns a changed file")
+	cmd.Flags().StringVar(&since, "since", "", "Run only gates whose \"paths\" globs match files changed relative to the given git revision (e.g. origin/main or HEAD~1); gates without \"paths\" always run; with --recursive, a workspace runs only when it (or a manifest it extends) owns a changed file")
+	cmd.Flags().StringVar(&changed, "changed", "", "Alias for --since")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
 	cmd.Flags().IntVar(&rounds, "rounds", 0, "Number of consecutive rounds to run (default 2 for 'green twice')")

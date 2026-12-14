@@ -10,6 +10,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/internal/cli"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 func TestCheckCLIUnifiedJSONSARIFAndGitHubSummary(t *testing.T) {
@@ -54,5 +55,106 @@ func TestCheckCLIUnifiedJSONSARIFAndGitHubSummary(t *testing.T) {
 	}
 	if !strings.Contains(string(summaryData), "## qakit check — PASS") {
 		t.Fatalf("unexpected GITHUB_STEP_SUMMARY:\n%s", string(summaryData))
+	}
+}
+
+// `check --since` now scopes two stages: the audit and the verify selection.
+// A clean tree with only scoped gates must skip the verify stage explicitly
+// (never claim a green run), while --junit and --shard flow to the verify
+// stage like their `qakit verify` counterparts.
+func TestCheckCLISinceScopesVerifyAndNewFlagsFlow(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"agy"}}); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Verify = &manifest.VerifyConfig{Gates: []manifest.VerifyGate{
+		{Name: "web", Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"}, Paths: []string{"src/"}},
+		{Name: "lib", Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"}, Paths: []string{"internal/"}},
+	}}
+	if err := manifest.Save(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	runGitCLI(t, dir, "init", "-q", "-b", "main")
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("app\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitCLI(t, dir, "add", ".")
+	runGitCLI(t, dir, "commit", "-q", "-m", "initial")
+
+	// Clean tree, every gate scoped: the verify stage is skipped with the
+	// selection note and the whole check still passes.
+	out, _, err := runCLI("check", "--dir", dir, "--since", "HEAD", "--skip-doctor", "--skip-audit", "--json")
+	if err != nil {
+		t.Fatalf("check --since with a clean tree must pass, got %v\n%s", err, out)
+	}
+	var res engine.CheckResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a CheckResult: %v\n%s", jerr, out)
+	}
+	if !res.Passed || res.Verify == nil || len(res.Verify.Gates) != 0 {
+		t.Fatalf("a clean tree must run no scoped gate, got %+v", res)
+	}
+	for _, st := range res.Stages {
+		if st.Name == "verify" && st.Status != "skip" {
+			t.Fatalf("the verify stage must be reported as skip, got %+v", st)
+		}
+	}
+
+	// A change under src/ wakes only the web gate; the JUnit report reflects
+	// exactly what ran.
+	if err := os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	junitPath := filepath.Join(t.TempDir(), "check-junit.xml")
+	out, _, err = runCLI("check", "--dir", dir, "--since", "HEAD", "--skip-doctor", "--skip-audit", "--junit", junitPath, "--json")
+	if err != nil {
+		t.Fatalf("check --since --junit: %v\n%s", err, out)
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Verify == nil || len(res.Verify.ConfiguredGates) != 1 || res.Verify.ConfiguredGates[0] != "web" {
+		t.Fatalf("only the web gate may run after an src/ change, got %+v", res.Verify)
+	}
+	junit, rerr := os.ReadFile(junitPath)
+	if rerr != nil {
+		t.Fatalf("the JUnit report must be written: %v", rerr)
+	}
+	if !strings.Contains(string(junit), "testsuite") || !strings.Contains(string(junit), "web") || strings.Contains(string(junit), "internal") {
+		t.Fatalf("the JUnit report must cover exactly the web gate:\n%s", junit)
+	}
+
+	// --shard narrows the verify stage exactly like `qakit verify`.
+	out, _, err = runCLI("check", "--dir", dir, "--skip-doctor", "--skip-audit", "--skip-status", "--shard", "1/2", "--json")
+	if err != nil {
+		t.Fatalf("check --shard 1/2: %v\n%s", err, out)
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Verify == nil || len(res.Verify.ConfiguredGates) != 1 || res.Verify.ConfiguredGates[0] != "web" || res.Verify.Shard != "1/2" {
+		t.Fatalf("shard 1/2 of two gates must run the first one, got %+v", res.Verify)
+	}
+
+	// The selection rules match `qakit verify`: an explicit gate list already
+	// narrows the run, and a partial run must not enter the trends.
+	for name, args := range map[string][]string{
+		"gate with since":   {"check", "--dir", dir, "--gate", "web", "--since", "HEAD"},
+		"gate with shard":   {"check", "--dir", dir, "--gate", "web", "--shard", "1/2"},
+		"record with since": {"check", "--dir", dir, "--since", "HEAD", "--record"},
+	} {
+		if _, _, cerr := runCLI(args...); cerr == nil {
+			t.Errorf("%s: expected an error, got none", name)
+		}
 	}
 }
