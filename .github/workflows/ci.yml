@@ -506,6 +506,7 @@ jobs:
           - api-only
           - go-api
           - llm-evals
+          - mobile-e2e
           - pact
           - perf-k6
           - python-pytest
@@ -527,6 +528,12 @@ jobs:
       - name: Install k6 (perf-k6 verify gate runs 'npm run smoke')
         if: matrix.preset == 'perf-k6'
         uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
+
+      - name: Install Maestro (mobile-e2e smoke gate runs 'maestro test --dry-run')
+        if: matrix.preset == 'mobile-e2e'
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Setup Python (python-pytest verify gate runs ruff, mypy, pytest)
         if: matrix.preset == 'python-pytest'

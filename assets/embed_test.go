@@ -7,7 +7,7 @@ import (
 )
 
 func TestAvailablePresetsAndModules(t *testing.T) {
-	wantPresets := []string{"ai-overlay", "api-only", "go-api", "llm-evals", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"}
+	wantPresets := []string{"ai-overlay", "api-only", "go-api", "llm-evals", "mobile-e2e", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"}
 	presets := AvailablePresets()
 	if len(presets) != len(wantPresets) {
 		t.Errorf("preset count = %d (%v), want %d (%v)", len(presets), presets, len(wantPresets), wantPresets)
@@ -409,13 +409,13 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 			t.Errorf("%s: tsconfig.json must include scripts/**/*.ts", preset)
 		}
 	}
-	if checked != 7 {
-		t.Fatalf("expected 7 JS/TS presets with package.json, got %d", checked)
+	if checked != 8 {
+		t.Fatalf("expected 8 JS/TS presets with package.json, got %d", checked)
 	}
 }
 
 func TestEnvDrivenPresetsShipEnvExample(t *testing.T) {
-	for _, preset := range []string{"web-e2e", "api-only", "perf-k6", "llm-evals", "pact"} {
+	for _, preset := range []string{"web-e2e", "api-only", "perf-k6", "llm-evals", "pact", "mobile-e2e"} {
 		bundle, err := LoadBundle(preset)
 		if err != nil {
 			t.Fatalf("LoadBundle(%s): %v", preset, err)
@@ -551,6 +551,7 @@ func TestPresetGitignoresCoverArtifactsAndEnv(t *testing.T) {
 		"api-only":      {"coverage/"},
 		"llm-evals":     {"coverage/", "eval-report.json", "eval-report.md"},
 		"pact":          {"pacts/", "logs/", "coverage/"},
+		"mobile-e2e":    {"wdio-report/", "wdio-logs/", "maestro-report/", "screenshots/", "coverage/"},
 		"perf-k6":       {"k6-summary.json"},
 		"qa-tooling":    {"coverage/"},
 		"vitest":        {"coverage/"},
@@ -594,7 +595,7 @@ func TestPresetGitignoresCoverArtifactsAndEnv(t *testing.T) {
 			}
 		}
 	}
-	if checked != 9 {
-		t.Fatalf("expected 9 presets with .gitignore, got %d", checked)
+	if checked != 10 {
+		t.Fatalf("expected 10 presets with .gitignore, got %d", checked)
 	}
 }

@@ -39,6 +39,15 @@ func defaultPresetGates(preset string) []GateCommand {
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
 			{Name: "tests", Command: []string{"npx", "playwright", "test"}},
 		}
+	case "mobile-e2e":
+		return []GateCommand{
+			{Name: "lint", Command: []string{"npm", "run", "lint"}},
+			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},
+			// Device-free gates only: unit tests plus a Maestro flow dry-run.
+			// On-device runs (wdio/Appium) need a device farm and are CI-conditional.
+			{Name: "tests", Command: []string{"npm", "test"}},
+			{Name: "smoke", Command: []string{"npm", "run", "smoke"}},
+		}
 	case "perf-k6":
 		return []GateCommand{
 			{Name: "lint", Command: []string{"npm", "run", "lint"}},

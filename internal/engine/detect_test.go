@@ -79,6 +79,18 @@ func TestDetectStack(t *testing.T) {
 			wantSignal: "tests/consumer",
 		},
 		{
+			name:       "appium/webdriverio dependency",
+			files:      map[string]string{"package.json": `{"devDependencies":{"webdriverio":"^9.0.0","appium":"^3.0.0"}}`},
+			wantPreset: "mobile-e2e",
+			wantSignal: "webdriverio/appium",
+		},
+		{
+			name:       "maestro flows",
+			files:      map[string]string{"flows/smoke.yaml": "appId: com.example.app\n---\n- launchApp\n"},
+			wantPreset: "mobile-e2e",
+			wantSignal: "Maestro",
+		},
+		{
 			name:       "k6 types dependency",
 			files:      map[string]string{"package.json": `{"devDependencies":{"@types/k6":"^1.0.0"}}`},
 			wantPreset: "perf-k6",

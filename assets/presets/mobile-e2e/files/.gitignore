@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Mobile test artifacts
+wdio-report/
+wdio-logs/
+maestro-report/
+screenshots/
+coverage/
+junit.xml
+*.sarif
+
+# qakit
+.qakit/
+
+# OS
+.DS_Store
+Thumbs.db

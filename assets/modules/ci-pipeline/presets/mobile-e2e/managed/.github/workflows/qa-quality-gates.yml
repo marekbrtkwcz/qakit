@@ -1,0 +1,85 @@
+name: QA Quality Gates (mobile-e2e)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qa-mobile-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Lint (Biome)
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests + Maestro flow dry-run (device-free smoke, green twice in a row)
+        run: npm run smoke && npm run smoke
+      # Device tests (WebdriverIO/Appium + Maestro flows) need an emulator or a
+      # device farm: they run only when the MOBILE_DEVICE repository variable is
+      # set (e.g. a self-hosted runner with an Android emulator attached).
+      - name: Warn if no device farm is configured
+        if: ${{ vars.MOBILE_DEVICE == '' }}
+        run: echo "::warning::MOBILE_DEVICE repository variable is not set — skipping on-device mobile tests. Device-free smoke (unit + maestro dry-run) already ran above."
+      - name: On-device mobile tests
+        if: ${{ vars.MOBILE_DEVICE != '' }}
+        run: npm run test:mobile && npm run maestro
+
+  qakit:
+    name: qakit drift & silent-skip audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Only used by the opt-in code-scanning upload below.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+      - name: Install qakit
+        # Pinned to the qakitVersion recorded in .qakit.json (kept in sync by
+        # `qakit sync`) so a newer qakit release changing embedded assets can
+        # never break this workflow. Override via the QAKIT_VERSION repository
+        # variable when the manifest does not hold a released version.
+        env:
+          QAKIT_VERSION: ${{ vars.QAKIT_VERSION }}
+        run: |
+          VERSION="${QAKIT_VERSION:-v$(jq -r '.qakitVersion' .qakit.json)}"
+          case "$VERSION" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "::error::.qakit.json qakitVersion is not a released version ($VERSION)."
+              echo "::error::Set the QAKIT_VERSION repository variable to a tagged qakit release (e.g. v0.4.6)."
+              exit 1
+              ;;
+          esac
+          go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"
+      - name: Managed files match .qakit.json (no drift)
+        run: qakit status --plain
+      - name: No silent skips, suppressions, or expired waivers
+        run: qakit audit --plain --sarif qakit-audit.sarif
+      - name: Upload audit findings to code scanning
+        # Opt in with the repository variable QAKIT_CODE_SCANNING=true (needs
+        # code scanning: public repos or GitHub Advanced Security). Findings then
+        # show as PR annotations on the exact skip/suppression line. Skipped for
+        # fork PRs, whose token cannot write security events.
+        if: ${{ always() && vars.QAKIT_CODE_SCANNING == 'true' && hashFiles('qakit-audit.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: qakit-audit.sarif
+          category: qakit-audit

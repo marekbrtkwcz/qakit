@@ -263,6 +263,8 @@ func presetDescription(name string) string {
 		return "Go Web API + net/http/httptest contract testing scaffold (zero external deps)"
 	case "llm-evals":
 		return "Deterministic + calibrated rubric evaluation suite for prompts, agents & RAG"
+	case "mobile-e2e":
+		return "Appium/WebdriverIO + Maestro mobile E2E scaffold (Screen Objects, accessibility-id locators, Maestro YAML flows)"
 	case "pact":
 		return "Consumer-Driven Contract Testing (Pact V3 + Vitest + provider verification)"
 	case "perf-k6":

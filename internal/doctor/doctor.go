@@ -372,6 +372,33 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			// Required by the mobile-e2e preset: runs the YAML flows in flows/.
+			Name:           "maestro",
+			Binary:         "maestro",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "powershell -Command \"irm https://get.maestro.mobile.dev | iex\"",
+				"darwin":  "brew tap mobile-dev-inc/tap && brew install maestro",
+				"linux":   "curl -fsSL https://get.maestro.mobile.dev | bash",
+			},
+		},
+		{
+			// Optional Appium server for the mobile-e2e preset's WebdriverIO
+			// specs (npm run test:mobile); Maestro flows do not need it.
+			Name:           "appium",
+			Binary:         "appium",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "npm install -g appium",
+				"darwin":  "npm install -g appium",
+				"linux":   "npm install -g appium",
+			},
+		},
+		{
 			// Optional renderer for `qakit report --allure`: turns the exported
 			// Allure 2 result files into HTML (allure serve/ generate).
 			Name:           "allure",
@@ -485,6 +512,8 @@ func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
 		minOverrides = map[string]string{"node": "23.6"}
 	case "pact":
 		tools = append(tools, "node", "pact")
+	case "mobile-e2e":
+		tools = append(tools, "node", "maestro")
 	case "web-e2e", "vitest", "llm-evals", "qa-tooling":
 		tools = append(tools, "node")
 	case "perf-k6":

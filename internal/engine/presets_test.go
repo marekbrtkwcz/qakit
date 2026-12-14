@@ -40,6 +40,12 @@ func TestPhase5PresetsInitWithModulesAndZeroDrift(t *testing.T) {
 			starterFile: "tests/cli.test.ts",
 			ciMarker:    "QA Quality Gates (qa-tooling)",
 		},
+		{
+			preset:      "mobile-e2e",
+			skillPath:   ".agents/skills/qa-mobile-e2e/SKILL.md",
+			starterFile: "flows/smoke.yaml",
+			ciMarker:    "QA Quality Gates (mobile-e2e)",
+		},
 	}
 
 	for _, tc := range cases {

@@ -1,0 +1,11 @@
+# Maestro smoke flow — run with `npm run maestro` (needs a device/emulator
+# connected and the app installed; CI uses `npm run maestro:dry-run`).
+appId: ${APP_PACKAGE}
+---
+- launchApp
+- assertVisible:
+    id: "home-title"
+- tapOn:
+    id: "login-button"
+- assertVisible:
+    id: "login-screen"

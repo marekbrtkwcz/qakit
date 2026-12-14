@@ -187,6 +187,12 @@ func DetectStack(dir string) StackDetection {
 	case dirExists(filepath.Join(dir, "k6")) && containsTSFiles(filepath.Join(dir, "k6")):
 		det.Preset = "perf-k6"
 		det.Signals = append(det.Signals, "k6/ scenarios")
+	case ok && (pkg.has("webdriverio") || pkg.has("appium")):
+		det.Preset = "mobile-e2e"
+		det.Signals = append(det.Signals, "package.json: webdriverio/appium")
+	case len(globMatches(dir, "flows/*.yaml")) > 0 || dirExists(filepath.Join(dir, ".maestro")):
+		det.Preset = "mobile-e2e"
+		det.Signals = append(det.Signals, "Maestro flows/ or .maestro/")
 	case len(globMatches(dir, "datasets/*.jsonl")) > 0:
 		det.Preset = "llm-evals"
 		det.Signals = append(det.Signals, "datasets/*.jsonl")
