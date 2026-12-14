@@ -35,6 +35,8 @@ type Inheritance struct {
 	Verify *VerifyConfig `json:"verify"`
 	// AuditExclude is the effective, deduplicated exclude list.
 	AuditExclude []string `json:"auditExclude"`
+	// AuditDisable is the effective, deduplicated list of disabled audit rules.
+	AuditDisable []string `json:"auditDisable,omitempty"`
 }
 
 // ResolveInheritance loads the manifest chain starting at dir and merges the
@@ -71,6 +73,7 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 		if m.Audit != nil {
 			res.AuditFrom = []string{dir}
 			res.AuditExclude = normalizeExcludes(m.Audit.Exclude)
+			res.AuditDisable = normalizeDisabledRules(m.Audit.Disable)
 		}
 		return res, nil
 	}
@@ -80,7 +83,8 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 	// up) wins.
 	chain := []string{dir}
 	excludes := normalizeExcludes(auditExcludesOf(m))
-	auditFrom := dirsIf(len(excludes) > 0, dir)
+	disabled := normalizeDisabledRules(auditDisablesOf(m))
+	auditFrom := dirsIf(len(excludes) > 0 || len(disabled) > 0, dir)
 	res.VerifyFrom = ""
 	if m.Verify != nil && len(m.Verify.Gates) > 0 {
 		res.VerifyFrom = dir
@@ -119,6 +123,11 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 				auditFrom = append(auditFrom, parent)
 			}
 		}
+		for _, dr := range normalizeDisabledRules(auditDisablesOf(pm)) {
+			if !excludeSeen(disabled, dr) {
+				disabled = append(disabled, dr)
+			}
+		}
 		if res.VerifyFrom == "" && pm.Verify != nil && len(pm.Verify.Gates) > 0 {
 			res.VerifyFrom = parent
 			res.Verify = pm.Verify
@@ -132,8 +141,28 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 
 	res.Chain = chain
 	res.AuditExclude = excludes
+	res.AuditDisable = disabled
 	res.AuditFrom = auditFrom
 	return res, nil
+}
+
+func auditDisablesOf(m Manifest) []string {
+	if m.Audit == nil {
+		return nil
+	}
+	return m.Audit.Disable
+}
+
+func normalizeDisabledRules(raw []string) []string {
+	var out []string
+	for _, r := range raw {
+		norm := strings.ToLower(strings.TrimSpace(r))
+		if norm == "" || excludeSeen(out, norm) {
+			continue
+		}
+		out = append(out, norm)
+	}
+	return out
 }
 
 // extendsTarget resolves one extends link relative to dir.

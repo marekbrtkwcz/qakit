@@ -57,6 +57,9 @@ type Options struct {
 	Dir string
 	// Exclude skips additional relative slash-separated paths or directory names.
 	Exclude []string
+	// Disable selectively turns off named audit rules (merged with audit.disable
+	// in .qakit.json). ratchet-regression can never be disabled.
+	Disable []string
 	// Now overrides the current clock (UTC date) for deterministic expiry checks.
 	// Zero uses time.Now().UTC().
 	Now time.Time
@@ -131,6 +134,8 @@ type Result struct {
 	// Early-expiry warnings never fail the audit (Passed stays true).
 	ExpiringSoon    int       `json:"expiringSoon,omitempty"`
 	ExpiringWaivers []Finding `json:"expiringWaivers,omitempty"`
+	// DisabledRules lists audit rules selectively disabled via audit.disable.
+	DisabledRules []string `json:"disabledRules,omitempty"`
 }
 
 // defaultSkipDirs are dependency, build, VCS, and AI-instruction directories
@@ -292,10 +297,10 @@ func Run(opts Options) (Result, error) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	excludes := make([]string, 0, len(opts.Exclude))
-	// Merge repository-level audit.exclude from .qakit.json when present so
-	// CLI, CI, and MCP runs share the same exclusions automatically. A
-	// workspace with "extends" merges its ancestors' excludes first (the
-	// manifest layer deduplicates), then its own.
+	rawDisables := make([]string, 0, len(opts.Disable))
+	// Merge repository-level audit.exclude and audit.disable from .qakit.json
+	// when present so CLI, CI, and MCP runs share the same policy automatically.
+	// A workspace with "extends" merges its ancestors' settings first.
 	m, loadErr := manifest.Load(dir)
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
 		return Result{}, fmt.Errorf("load %s: %w", manifest.FileName, loadErr)
@@ -306,6 +311,7 @@ func Run(opts Options) (Result, error) {
 			return Result{}, fmt.Errorf("resolve audit excludes: %w", ierr)
 		}
 		excludes = append(excludes, inh.AuditExclude...)
+		rawDisables = append(rawDisables, inh.AuditDisable...)
 	} else if loadErr == nil && m.Audit != nil {
 		for _, ex := range m.Audit.Exclude {
 			ex = strings.Trim(filepath.ToSlash(strings.TrimSpace(ex)), "/")
@@ -313,6 +319,12 @@ func Run(opts Options) (Result, error) {
 				excludes = append(excludes, ex)
 			}
 		}
+		rawDisables = append(rawDisables, m.Audit.Disable...)
+	}
+	rawDisables = append(rawDisables, opts.Disable...)
+	disabledRules, disabledList, derr := resolveDisabledRules(rawDisables)
+	if derr != nil {
+		return Result{}, derr
 	}
 	for _, ex := range opts.Exclude {
 		ex = strings.Trim(filepath.ToSlash(strings.TrimSpace(ex)), "/")
@@ -331,7 +343,7 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 
-	res := Result{Dir: dir}
+	res := Result{Dir: dir, DisabledRules: disabledList}
 	// allWaivers counts active waivers before the --since filter: the ratchet
 	// compares it with the whole tree at the base ref, never a changed-line subset.
 	allWaivers := 0
@@ -361,7 +373,7 @@ func Run(opts Options) (Result, error) {
 			return nil
 		}
 
-		rules := rulesForFile(relSlash)
+		rules := filterDisabledRules(rulesForFile(relSlash), disabledRules)
 		if len(rules) == 0 {
 			return nil
 		}
@@ -376,6 +388,11 @@ func Run(opts Options) (Result, error) {
 
 		res.ScannedFiles++
 		findings, waivers, optIns := scanFile(relSlash, data, rules, today)
+		if len(disabledRules) > 0 {
+			findings = filterDisabledFindings(findings, disabledRules)
+			waivers = filterDisabledFindings(waivers, disabledRules)
+			optIns = filterDisabledFindings(optIns, disabledRules)
+		}
 		allWaivers += len(waivers)
 		if changed != nil {
 			findings = filterChanged(findings, changed[relSlash])
@@ -532,6 +549,64 @@ func rulesForFile(relSlash string) []rulePattern {
 	default:
 		return nil
 	}
+}
+
+func resolveDisabledRules(raw []string) (map[Rule]bool, []string, error) {
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	disabled := map[Rule]bool{}
+	var list []string
+	for _, item := range raw {
+		norm := Rule(strings.ToLower(strings.TrimSpace(item)))
+		if norm == "" {
+			continue
+		}
+		if norm == RuleRatchetRegression {
+			return nil, nil, fmt.Errorf("audit.disable: refusing to disable %q", RuleRatchetRegression)
+		}
+		if _, ok := ruleDescriptions[norm]; !ok {
+			valid := make([]string, 0, len(allSARIFRules))
+			for _, r := range allSARIFRules {
+				if r != RuleRatchetRegression {
+					valid = append(valid, string(r))
+				}
+			}
+			return nil, nil, fmt.Errorf("audit.disable: unknown rule %q (known: %s)", item, strings.Join(valid, ", "))
+		}
+		if !disabled[norm] {
+			disabled[norm] = true
+			list = append(list, string(norm))
+		}
+	}
+	sort.Strings(list)
+	return disabled, list, nil
+}
+
+func filterDisabledRules(rules []rulePattern, disabled map[Rule]bool) []rulePattern {
+	if len(disabled) == 0 || len(rules) == 0 {
+		return rules
+	}
+	out := make([]rulePattern, 0, len(rules))
+	for _, rp := range rules {
+		if !disabled[rp.rule] {
+			out = append(out, rp)
+		}
+	}
+	return out
+}
+
+func filterDisabledFindings(in []Finding, disabled map[Rule]bool) []Finding {
+	if len(disabled) == 0 || len(in) == 0 {
+		return in
+	}
+	out := make([]Finding, 0, len(in))
+	for _, f := range in {
+		if !disabled[f.Rule] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func isBinary(data []byte) bool {

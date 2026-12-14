@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -207,7 +208,61 @@ func runRatchet(dir, since string, excludes []string, baselinePath string, curre
 		}
 	}
 
+	// 6. audit.disable ratchet: adding a new disabled rule to .qakit.json
+	// relative to baseRef is a regression (removing one is allowed).
+	if curManifestRaw, rerr := os.ReadFile(filepath.Join(dir, ".qakit.json")); rerr == nil {
+		var baseManifestRaw []byte
+		if raw, gerr := git("show", baseRef+":.qakit.json"); gerr == nil {
+			baseManifestRaw = raw
+		}
+		findings = append(findings, auditDisableRegressions(baseManifestRaw, curManifestRaw)...)
+	}
+
 	return findings, nil
+}
+
+func auditDisableRegressions(baseRaw, curRaw []byte) []Finding {
+	extract := func(raw []byte) map[string]bool {
+		out := map[string]bool{}
+		if len(raw) == 0 {
+			return out
+		}
+		var doc struct {
+			Audit *struct {
+				Disable []string `json:"disable"`
+			} `json:"audit"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil || doc.Audit == nil {
+			return out
+		}
+		for _, r := range doc.Audit.Disable {
+			norm := strings.ToLower(strings.TrimSpace(r))
+			if norm != "" {
+				out[norm] = true
+			}
+		}
+		return out
+	}
+	baseSet := extract(baseRaw)
+	curSet := extract(curRaw)
+	var added []string
+	for r := range curSet {
+		if !baseSet[r] {
+			added = append(added, r)
+		}
+	}
+	sort.Strings(added)
+	var out []Finding
+	for _, r := range added {
+		out = append(out, Finding{
+			Path:    ".qakit.json",
+			Line:    1,
+			Rule:    RuleRatchetRegression,
+			Status:  StatusUnwaived,
+			Snippet: fmt.Sprintf("ratchet: audit.disable added rule %q", r),
+		})
+	}
+	return out
 }
 
 func isRatchetTestFile(relSlash string) bool {

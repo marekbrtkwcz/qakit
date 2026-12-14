@@ -260,3 +260,42 @@ func TestAuditDetectsHardcodedSecretsAndProdURLs(t *testing.T) {
 		t.Errorf("total findings = %d, want 4: %+v", len(res.Findings), res.Findings)
 	}
 }
+
+func TestAuditDisableFromManifestAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	manifestJSON := `{"schemaVersion":1,"qakitVersion":"1.6.1","preset":"web-e2e","adapters":["agy"],"audit":{"disable":["fragile-selector"]},"files":{}}`
+	if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), []byte(manifestJSON), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	spec := filepath.Join(dir, "e2e", "legacy.spec.ts")
+	if err := os.MkdirAll(filepath.Dir(spec), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	body := `test("legacy", async ({ page }) => {
+  await page.locator("xpath=//div[3]/button").click();
+  await page.waitForTimeout(500);
+});
+`
+	if err := os.WriteFile(spec, []byte(body), 0o644); err != nil {
+		t.Fatalf("write spec: %v", err)
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.DisabledRules) != 1 || res.DisabledRules[0] != "fragile-selector" {
+		t.Errorf("DisabledRules = %v, want [fragile-selector]", res.DisabledRules)
+	}
+	if len(res.Findings) != 1 || res.Findings[0].Rule != RuleHardSleep {
+		t.Fatalf("expected only hard-sleep finding (fragile-selector disabled), got %+v", res.Findings)
+	}
+
+	// Disabling ratchet-regression or an unknown rule must fail loudly.
+	if _, err := Run(Options{Dir: dir, Disable: []string{"ratchet-regression"}}); err == nil {
+		t.Fatal("expected error when disabling ratchet-regression")
+	}
+	if _, err := Run(Options{Dir: dir, Disable: []string{"no-such-rule"}}); err == nil {
+		t.Fatal("expected error when disabling unknown rule")
+	}
+}

@@ -263,3 +263,54 @@ func TestCreateOrder(t *testing.T) {}
 		}
 	}
 }
+
+func TestAuditRatchetBlocksAddingAuditDisable(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=tester",
+			"GIT_AUTHOR_EMAIL=tester@example.com",
+			"GIT_COMMITTER_NAME=tester",
+			"GIT_COMMITTER_EMAIL=tester@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	writeTestFile(t, dir, ".qakit.json", `{"schemaVersion":1,"qakitVersion":"1.6.1","preset":"web-e2e","adapters":["agy"],"audit":{"disable":["fragile-selector"]},"files":{}}`)
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("commit", "-q", "-m", "base")
+
+	// Adding a new rule to audit.disable must fail --ratchet.
+	writeTestFile(t, dir, ".qakit.json", `{"schemaVersion":1,"qakitVersion":"1.6.1","preset":"web-e2e","adapters":["agy"],"audit":{"disable":["fragile-selector","hard-sleep"]},"files":{}}`)
+	res, err := Run(Options{Dir: dir, Ratchet: true, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Passed {
+		t.Fatal("expected ratchet failure when hard-sleep was added to audit.disable")
+	}
+	found := false
+	for _, f := range res.Findings {
+		if f.Rule == RuleRatchetRegression && strings.Contains(f.Snippet, `audit.disable added rule "hard-sleep"`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected audit.disable ratchet regression, got %+v", res.Findings)
+	}
+
+	// Removing a disabled rule (tightening the gate) must pass --ratchet.
+	writeTestFile(t, dir, ".qakit.json", `{"schemaVersion":1,"qakitVersion":"1.6.1","preset":"web-e2e","adapters":["agy"],"files":{}}`)
+	res2, err := Run(Options{Dir: dir, Ratchet: true, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run (tightened): %v", err)
+	}
+	if !res2.Passed {
+		t.Errorf("removing a disabled rule must pass ratchet, got %+v", res2.Findings)
+	}
+}

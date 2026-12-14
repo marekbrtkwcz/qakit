@@ -74,9 +74,11 @@ type VerifyConfig struct {
 
 // AuditConfig holds repository-level settings for `qakit audit` in .qakit.json.
 // Excluded paths/globs are merged with CLI `--exclude` flags so local runs, CI,
-// and MCP `qakit_audit` share one source of truth.
+// and MCP `qakit_audit` share one source of truth. Disable selectively turns off
+// individual audit rules (except ratchet-regression) and is guarded by --ratchet.
 type AuditConfig struct {
 	Exclude []string `json:"exclude,omitempty"`
+	Disable []string `json:"disable,omitempty"`
 }
 
 // Manifest is stored in .qakit.json at the target repository root.

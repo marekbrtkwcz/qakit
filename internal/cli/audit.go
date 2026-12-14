@@ -155,6 +155,9 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s), %d opt-in(s)\n",
 				res.Unwaived, res.Invalid, res.Expired, res.Waived, res.OptedIn)
+			if len(res.DisabledRules) > 0 {
+				fmt.Fprintf(out, "Disabled rules (via .qakit.json): %s\n", strings.Join(res.DisabledRules, ", "))
+			}
 			if res.Baseline != "" {
 				fmt.Fprintf(out, "Baseline: %d known finding(s) accepted by %s\n", res.Baselined, res.Baseline)
 				if res.StaleBaseline > 0 {
