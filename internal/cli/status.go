@@ -54,6 +54,11 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 			fmt.Fprintf(out, "\nSummary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
 				res.OK, res.Modified, res.Outdated, res.Missing, res.Orphaned)
 
+			if res.Inheritance != nil {
+				fmt.Fprintf(out, "Inheritance: extends=%s verify gates from %s, audit excludes from %s\n",
+					res.Inheritance.Extends, res.Inheritance.VerifyFrom, strings.Join(res.Inheritance.AuditFrom, ", "))
+			}
+
 			printWarnings(out, res.Warnings, plain, false)
 
 			if res.HasDrift() {
@@ -97,6 +102,10 @@ func runStatusRecursive(cmd *cobra.Command, opts *globalOptions, dir string) err
 			printStatusFiles(out, w.Status.Files, plain)
 			fmt.Fprintf(out, "Summary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
 				w.Status.OK, w.Status.Modified, w.Status.Outdated, w.Status.Missing, w.Status.Orphaned)
+			if w.Status.Inheritance != nil {
+				fmt.Fprintf(out, "Inheritance: extends=%s verify gates from %s, audit excludes from %s\n",
+					w.Status.Inheritance.Extends, w.Status.Inheritance.VerifyFrom, strings.Join(w.Status.Inheritance.AuditFrom, ", "))
+			}
 			printWarnings(out, w.Status.Warnings, plain, false)
 		}
 	}

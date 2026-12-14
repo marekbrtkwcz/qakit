@@ -243,12 +243,20 @@ func Run(opts Options) (Result, error) {
 
 	excludes := make([]string, 0, len(opts.Exclude))
 	// Merge repository-level audit.exclude from .qakit.json when present so
-	// CLI, CI, and MCP runs share the same exclusions automatically.
+	// CLI, CI, and MCP runs share the same exclusions automatically. A
+	// workspace with "extends" merges its ancestors' excludes first (the
+	// manifest layer deduplicates), then its own.
 	m, loadErr := manifest.Load(dir)
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
 		return Result{}, fmt.Errorf("load %s: %w", manifest.FileName, loadErr)
 	}
-	if loadErr == nil && m.Audit != nil {
+	if loadErr == nil && strings.TrimSpace(m.Extends) != "" {
+		inh, ierr := manifest.ResolveInheritance(dir)
+		if ierr != nil {
+			return Result{}, fmt.Errorf("resolve audit excludes: %w", ierr)
+		}
+		excludes = append(excludes, inh.AuditExclude...)
+	} else if loadErr == nil && m.Audit != nil {
 		for _, ex := range m.Audit.Exclude {
 			ex = strings.Trim(filepath.ToSlash(strings.TrimSpace(ex)), "/")
 			if ex != "" {

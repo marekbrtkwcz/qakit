@@ -12,7 +12,7 @@ import (
 
 const (
 	FileName      = ".qakit.json"
-	SchemaVersion = 1
+	SchemaVersion = 2
 )
 
 // FileEntry tracks a file generated or seeded by qakit.
@@ -101,6 +101,12 @@ type Manifest struct {
 	// resolve to workspace directories, each with its own .qakit.json. Used by
 	// `qakit status/audit/verify --recursive`. Empty means auto-discovery.
 	Workspaces []string `json:"workspaces,omitempty"`
+	// Extends points at another .qakit.json directory (a strict ancestor,
+	// ".." for the monorepo root) whose verify.gates and audit.exclude this
+	// manifest inherits when it does not define its own. Requires
+	// schemaVersion 2 so older binaries fail loudly instead of silently
+	// running without the inherited gates.
+	Extends string `json:"extends,omitempty"`
 }
 
 // ValidateWorkspaces rejects workspace patterns that are absolute or escape
@@ -141,6 +147,14 @@ func Load(dir string) (Manifest, error) {
 	}
 	if err := ValidateWorkspaces(m.Workspaces); err != nil {
 		return Manifest{}, fmt.Errorf("parse %s: %w", FileName, err)
+	}
+	if e := strings.TrimSpace(m.Extends); e != "" {
+		if m.SchemaVersion < 2 {
+			return Manifest{}, fmt.Errorf("parse %s: \"extends\" requires schemaVersion 2 (got %d); re-save the manifest with a current qakit", FileName, m.SchemaVersion)
+		}
+		if clean := filepath.ToSlash(filepath.Clean(e)); clean == "." || strings.HasPrefix(clean, "/") {
+			return Manifest{}, fmt.Errorf("parse %s: invalid \"extends\" %q: must be a relative path to an ancestor directory", FileName, e)
+		}
 	}
 	return m, nil
 }

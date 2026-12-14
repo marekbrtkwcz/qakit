@@ -139,7 +139,10 @@ type Result struct {
 	// SkippedGates lists gates dropped from the run by --shard or --changed
 	// selection, so a green run never implies they were verified.
 	SkippedGates []string `json:"skippedGates,omitempty"`
-	Note         string   `json:"note,omitempty"`
+	// GatesFrom names the manifest directory the effective verify block was
+	// inherited from via "extends" (empty when the gates are the repo's own).
+	GatesFrom string `json:"gatesFrom,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 // Run executes the active preset's quality gates twice in a row ("green twice")
@@ -171,6 +174,31 @@ func Run(opts Options) (Result, error) {
 	unlock()
 	if err != nil {
 		return Result{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+
+	// Monorepo inheritance ("extends"): a workspace that defines no gates of
+	// its own runs the nearest ancestor's verify block. The provenance lands
+	// in Result.GatesFrom so a JSON consumer can tell inherited gates from
+	// the workspace's own.
+	gatesFrom := ""
+	if strings.TrimSpace(prev.Extends) != "" {
+		inh, ierr := manifest.ResolveInheritance(opts.Dir)
+		if ierr != nil {
+			return Result{}, ierr
+		}
+		if inh.Verify != nil && (prev.Verify == nil || len(prev.Verify.Gates) == 0) {
+			prev.Verify = inh.Verify
+			gatesFrom = inh.VerifyFrom
+			if opts.RequireCommittedGates {
+				src, lerr := manifest.Load(gatesFrom)
+				if lerr != nil {
+					return Result{}, fmt.Errorf("load inherited %s from %s: %w", manifest.FileName, gatesFrom, lerr)
+				}
+				if cerr := checkCommittedGates(gatesFrom, src); cerr != nil {
+					return Result{}, cerr
+				}
+			}
+		}
 	}
 
 	if opts.RequireCommittedGates {
@@ -239,6 +267,7 @@ func Run(opts Options) (Result, error) {
 		Rounds:            rounds,
 		FailFast:          opts.FailFast,
 		Shard:             shard,
+		GatesFrom:         gatesFrom,
 		Passed:            len(expiredQuarantine) == 0,
 		ExpiredQuarantine: expiredQuarantine,
 	}

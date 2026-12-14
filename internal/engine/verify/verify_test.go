@@ -760,3 +760,76 @@ func TestVerifyRoundsAndTimeoutOptions(t *testing.T) {
 		t.Fatal("expected error for negative Timeout")
 	}
 }
+
+// Monorepo inheritance: a workspace whose manifest declares "extends" and
+// defines no gates of its own runs the root's verify block, and the result
+// names where the gates came from.
+func TestVerifyRunsInheritedGatesFromExtendsRoot(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "api")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rootGate := manifest.VerifyGate{
+		Name:    "root-gate",
+		Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+	}
+	if err := manifest.Save(root, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify:        &manifest.VerifyConfig{Gates: []manifest.VerifyGate{rootGate}},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save root manifest: %v", err)
+	}
+	if err := manifest.Save(ws, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Extends:       "..",
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save workspace manifest: %v", err)
+	}
+	t.Setenv("QAKIT_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_VERIFY_HELPER", "pass")
+
+	res, err := Run(Options{Dir: ws})
+	if err != nil {
+		t.Fatalf("verify in an extending workspace: %v", err)
+	}
+	if len(res.ConfiguredGates) != 1 || res.ConfiguredGates[0] != "root-gate" {
+		t.Fatalf("the workspace must run the inherited root gate, got %+v", res.ConfiguredGates)
+	}
+	if res.GatesFrom != root {
+		t.Fatalf("the result must name the gate source directory, got %q", res.GatesFrom)
+	}
+	if !res.Passed || res.Rounds != 2 {
+		t.Fatalf("inherited gates follow the green-twice contract, got %+v", res)
+	}
+
+	// The workspace's own gates still win over the inherited block.
+	ownGate := rootGate
+	ownGate.Name = "own-gate"
+	if err := manifest.Save(ws, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Extends:       "..",
+		Verify:        &manifest.VerifyConfig{Gates: []manifest.VerifyGate{ownGate}},
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = Run(Options{Dir: ws})
+	if err != nil {
+		t.Fatalf("verify with own gates: %v", err)
+	}
+	if len(res.ConfiguredGates) != 1 || res.ConfiguredGates[0] != "own-gate" || res.GatesFrom != "" {
+		t.Fatalf("own gates must win and GatesFrom stay empty, got %+v", res)
+	}
+}

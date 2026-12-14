@@ -55,6 +55,9 @@ type StatusResult struct {
 	Outdated     int          `json:"outdated"`
 	Orphaned     int          `json:"orphaned"`
 	Warnings     []string     `json:"warnings,omitempty"`
+	// Inheritance is the provenance report of a workspace with "extends":
+	// where the effective verify gates and audit excludes come from.
+	Inheritance *manifest.Inheritance `json:"inheritance,omitempty"`
 }
 
 // HasDrift reports whether any expected file is modified, outdated, missing, or orphaned.
@@ -99,6 +102,15 @@ func Status(opts StatusOptions) (StatusResult, error) {
 	}
 	if w := newerManifestWarning(&prev, opts.QakitVersion); w != "" {
 		res.Warnings = append(res.Warnings, w)
+	}
+	// The provenance report: only a workspace that opted into "extends"
+	// carries it, so plain repositories see no noise.
+	if strings.TrimSpace(prev.Extends) != "" {
+		inh, ierr := manifest.ResolveInheritance(opts.Dir)
+		if ierr != nil {
+			return StatusResult{}, ierr
+		}
+		res.Inheritance = &inh
 	}
 
 	entries, err := computeDrift(opts.Dir, paths, byPath, prev)

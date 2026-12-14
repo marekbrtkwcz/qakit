@@ -19,11 +19,11 @@ Every `qakit` command uses explicit, deterministic exit codes:
 
 All human-facing commands support `--plain` (ASCII-only, no emoji/color; also automatic when stdout is not a terminal), `--json` (machine-readable stdout), and the `NO_COLOR` environment variable (`qakit mcp` speaks JSON-RPC over stdio and ignores formatting flags). Interactive TUI mode activates only in a TTY with zero flags.
 
-## 2. Manifest Contract (`.qakit.json`, `schemaVersion: 1`)
+## 2. Manifest Contract (`.qakit.json`, `schemaVersion: 1–2`)
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "qakitVersion": "1.5.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
@@ -44,6 +44,8 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 ```
 
 ### Manifest Invariants
+- **`schemaVersion: 2`** adds the optional `"extends"` field; schema 1 manifests keep loading unchanged, and `"extends"` on a schema 1 manifest is refused loudly (an older binary would silently ignore the field and run without the inherited gates).
+- **Monorepo inheritance (`"extends"`, schema 2):** a workspace manifest points at a **strict ancestor** directory holding a `.qakit.json` (`".."` for the monorepo root). Merge semantics: the workspace's own `verify.gates` win; with none of its own it inherits the nearest ancestor's verify block (chains allowed, every link must stay an ancestor, depth capped). `audit.exclude` is the **union** of every chain member's entries, deduplicated. `modules`, `adapters`, and rendered files stay per-workspace on purpose: `qakit add`/`remove` mutate the workspace manifest, and inherited lists would make those writes ambiguous. Provenance is explicit: `qakit status --json` reports an `inheritance` block (`chain`, `verifyFrom`, `auditFrom`), `qakit verify --json` reports `gatesFrom`, and MCP's `qakit_verify` applies the same committed-at-HEAD gate check to the manifest the gates were inherited from. Both `extends` and `workspaces` are preserved by `sync`.
 - **`managed: false` files** (such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/test-plans/TEMPLATE.md`, `docs/bug-reports/TEMPLATE.md`, and starter tests) are seeded once if missing and **never** overwritten by `init` or `sync` — even with `--force` — nor recreated if intentionally deleted.
 - **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
 - **`overlayRequireSigned` (optional, default `false`):** when `true`, every remote overlay commit must pass `git verify-commit` before use (fresh fetch and cache hit). Hand-edited policy, preserved by `sync`.

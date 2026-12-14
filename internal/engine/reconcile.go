@@ -120,6 +120,13 @@ func reconcile(in reconcileInput) (reconcileOutput, error) {
 		// Repository policy, edited by hand: carried over like verify.gates.
 		OverlayRequireSigned: requireSigned,
 	}
+	// Hand-edited repository policy that lives in the manifest but is not
+	// reconciled from the bundle: workspaces globs and the monorepo "extends"
+	// link must survive sync (regression: sync used to silently drop both).
+	if in.Prev != nil {
+		next.Workspaces = in.Prev.Workspaces
+		next.Extends = in.Prev.Extends
+	}
 
 	var (
 		results         = make([]FileResult, 0, len(entries))
