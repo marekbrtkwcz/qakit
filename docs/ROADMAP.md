@@ -22,8 +22,9 @@ flowchart LR
     V130["v1.3.0 ✅<br/>qakit check, ratchet, explain, report,<br/>quarantine, uninstall, nowe moduły"]
     V140["v1.4.0–1.4.1 ✅<br/>monorepo (--recursive),<br/>hooki fail-closed, .env w presetach"]
     V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
+    V160["v1.6.0 🚧<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160
 ```
 
 ---
@@ -320,6 +321,23 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Hooki nie przepuszczają bez `qakit`:** `.githooks/pre-commit`, `.githooks/pre-push` i hook Stop `qa-gates.sh` blokują z instrukcją instalacji, gdy `qakit` nie ma w `PATH`; `qakit doctor` wymaga binarki przy modułach `git-hooks`/`hooks`.
 * [x] **`.env` w presetach:** `llm-evals` (`npm run eval:live` ładuje `.env`, `npm test` offline) i `perf-k6` (`npm run smoke` przekazuje do k6 tylko `BASE_URL`, `baseline:check` czyta `K6_MAX_REGRESSION_RATIO`).
 * [x] **Standardy JS/TS:** `@clack/prompts` dla CLI i menu, `@faker-js/faker` z jawnym seedem dla danych losowych (z ograniczeniami k6 w `perf-k6`).
+
+---
+
+### Wydanie `v1.5.0` — Cursor + OpenCode, `init --install`, standardy TS w presetach ✅ *(zrealizowane)*
+* [x] **Adaptery `cursor` i `opencode`:** `cursor` — `AGENTS.md`, `.agents/skills/` i `.cursor/agents/<rola>.md` z `readonly: true` dla ról tylko do odczytu (decydowane fail-closed z `tools`/`disallowedTools`); `opencode` — `.opencode/skills/`, `.opencode/agents/<rola>.md` (`mode: subagent`) i blok `permission` tłumaczący allow/denylisty. `qakit doctor` zyskał sondy runtime obu klientów.
+* [x] **`qakit init --install`:** `npm install` po wygenerowaniu scaffoldu (plus `npx playwright install chromium` dla `web-e2e`), skip z notą gdy preset nie ma `package.json`, nigdy na `--dry-run`; `--recursive` respektuje per workspace.
+* [x] **Ujednolicone presety JS/TS:** `scripts/menu.ts` (`npm run menu`) i `scripts/clean.ts` (`npm run clean`) z `tsx` jako devDependency w `api-only`, `llm-evals`, `pact`, `perf-k6`, `qa-tooling`, `vitest`, `web-e2e`; kompletne szablony `.gitignore` (w tym `go-api` i `python-pytest`) ignorują artefakty QA.
+* [x] **Jakość i dokumentacja:** bramka 80% pokrycia w CI bez dodatkowego czasu (profil jedzie na istniejącym przebiegu), `golangci-lint` dla każdego presety z bramkami kodu gdy repo ma `.golangci.yml`, test kontraktu dokumentacji (adaptery + wersja), naprawa `verify --recursive` dla workspace'ów bez bramek (`-> nothing verified`).
+
+### Wydanie `v1.6.0` — 🚧 *(w przygotowaniu — szczegóły w sekcji `[Unreleased]` CHANGELOG.md)*
+* [x] **Adaptery `zed`, `windsurf`, `cline`, `aider`:** 12 klientów łącznie; `zed`/`windsurf`/`cline` czytają `AGENTS.md` natywnie (bez duplikatu pliku reguł), `aider` dostaje `CONVENTIONS.md` + `.aider.conf.yml`; sondy `doctor` dla `zed`, `windsurf`, `aider`.
+* [x] **`qakit quarantine`:** `list`/`add`/`remove`/`prune` dla `.qakit.quarantine.json` (walidacja jak `verify`, `--yes` poza TTY, celowo poza MCP).
+* [x] **`--recursive` dla `diff` i `report`:** pełna parytetność monorepo (`diff` wychodzi 0 przy drifcie jak single-repo; `report` traktuje brak historii jako `exists=false`); narzędzie MCP `qakit_report` (read-only, `last` 1..500) odsłania trendy flaky/kwarantanny agentom.
+* [x] **CI bez regresji kosztu:** progi pokrycia per pakiet (adapter ≥98, engine/verify ≥90, lockfile ≥89, engine ≥82, cli ≥74, manifest ≥77) zamiast jednej globalnej średniej; preset-matrix w trybie smoke (`--rounds 1 --fail-fast`), pełny green-twice w dedykowanym jobie `preset-full` (web-e2e).
+* [x] **`verify --shard i/n` + `--changed <rev>`:** pozycyjny podział listy bramek na N jobów (suma shardów = pełna lista, `skippedGates`/`gatesFrom` w JSON) oraz selekcja bramek po globach `paths` vs `git diff`; odmowa kombinacji z `--gate`/`--record`, poza MCP.
+* [x] **Dziedziczenie konfiguracji monorepo (`"extends"`, schema v2):** workspace wskazuje przodka (`".."`), własne `verify.gates` wygrywają, `audit.exclude` to deduplikowana unia łańcucha; provenance w `status --json` (`inheritance`) i `verify --json` (`gatesFrom`); MCP sprawdza committed-at-HEAD także manifest-źródło; naprawa: `sync` przestał gubić `workspaces`/`extends`.
+* [x] **Testy i dokumentacja:** docs-contract pilnuje też tabele presetów/modułów README, listę komend i słownik adapterów w AGENTS.md; fuzz `ResolveInheritance` i walidacji `extends`; ROADMAP z sekcjami v1.5.0/v1.6.0.
 
 ---
 

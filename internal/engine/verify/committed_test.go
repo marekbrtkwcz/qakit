@@ -123,3 +123,42 @@ func TestRequireCommittedGates(t *testing.T) {
 		}
 	})
 }
+
+// Regression: over MCP (RequireCommittedGates) a workspace that inherits its
+// gates via "extends" must run the committed root gates. The workspace's own
+// HEAD manifest has no gates, so the inherited block must not be compared
+// against it.
+func TestRequireCommittedGatesWithInheritedGates(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "api")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitInDir(t, root, "init", "-q", "-b", "main")
+	saveGates(t, root, noopGate("root-gate"))
+	if err := manifest.Save(ws, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Extends:       "..",
+		Files:         map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gitInDir(t, root, "add", "-A")
+	gitInDir(t, root, "commit", "-qm", "monorepo")
+
+	res, err := Run(Options{Dir: ws, RequireCommittedGates: true})
+	if err != nil {
+		t.Fatalf("committed inherited gates should run over MCP: %v", err)
+	}
+	if !res.Passed || res.GatesFrom != root {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+
+	// Editing the root's gates without committing is still refused.
+	saveGates(t, root, noopGate("root-gate"), noopGate("sneaky"))
+	if _, err := Run(Options{Dir: ws, RequireCommittedGates: true}); !errors.Is(err, ErrUncommittedGates) {
+		t.Fatalf("uncommitted root gates must be refused, got %v", err)
+	}
+}

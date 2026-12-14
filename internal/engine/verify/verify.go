@@ -176,6 +176,15 @@ func Run(opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 
+	// Check the workspace's own gates against its HEAD before any inherited
+	// block replaces them: inherited gates are checked against the HEAD of
+	// the manifest they come from, never against the workspace's.
+	if opts.RequireCommittedGates {
+		if err := checkCommittedGates(opts.Dir, prev); err != nil {
+			return Result{}, err
+		}
+	}
+
 	// Monorepo inheritance ("extends"): a workspace that defines no gates of
 	// its own runs the nearest ancestor's verify block. The provenance lands
 	// in Result.GatesFrom so a JSON consumer can tell inherited gates from
@@ -198,12 +207,6 @@ func Run(opts Options) (Result, error) {
 					return Result{}, cerr
 				}
 			}
-		}
-	}
-
-	if opts.RequireCommittedGates {
-		if err := checkCommittedGates(opts.Dir, prev); err != nil {
-			return Result{}, err
 		}
 	}
 

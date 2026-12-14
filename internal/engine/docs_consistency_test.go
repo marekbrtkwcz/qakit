@@ -46,6 +46,7 @@ func TestDocsListEveryAdapter(t *testing.T) {
 	readme := repoFile(t, "README.md")
 	roadmap := repoFile(t, "docs/ROADMAP.md")
 	contracts := repoFile(t, "docs/CONTRACTS.md")
+	agents := repoFile(t, "AGENTS.md")
 
 	var adaptersLine string
 	for _, line := range strings.Split(contracts, "\n") {
@@ -62,6 +63,20 @@ func TestDocsListEveryAdapter(t *testing.T) {
 	if len(names) == 0 {
 		t.Fatal("adapter.Available() returned no adapters")
 	}
+	// The AGENTS.md glossary enumerates the adapter layouts in backticks;
+	// it drifted to 8 of 12 once, so it is pinned the same way the command
+	// list is.
+	var glossaryLine string
+	for _, line := range strings.Split(agents, "\n") {
+		if strings.Contains(line, "client-specific file layouts") {
+			glossaryLine = line
+			break
+		}
+	}
+	if glossaryLine == "" {
+		t.Fatal("AGENTS.md: adapter glossary has no \"client-specific file layouts\" enumeration")
+	}
+
 	for _, name := range names {
 		if !strings.Contains(readme, "- `"+name+"` —") {
 			t.Errorf("README.md: missing client bullet for adapter %q", name)
@@ -71,6 +86,9 @@ func TestDocsListEveryAdapter(t *testing.T) {
 		}
 		if !strings.Contains(adaptersLine, `"`+name+`"`) {
 			t.Errorf("docs/CONTRACTS.md: manifest sample omits adapter %q", name)
+		}
+		if !strings.Contains(glossaryLine, "`"+name+"`") {
+			t.Errorf("AGENTS.md: adapter glossary omits %q", name)
 		}
 	}
 }

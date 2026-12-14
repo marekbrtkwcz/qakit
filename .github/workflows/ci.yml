@@ -85,6 +85,7 @@ jobs:
           internal/engine/verify 90
           internal/lockfile 89
           internal/cli 74
+          internal/manifest 77
           FLOORS
           exit $fail
 
