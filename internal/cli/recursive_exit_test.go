@@ -12,10 +12,18 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
-// newMonorepoRoot initializes root with the given workspaces globs.
+// newMonorepoRoot initializes root with the given workspaces globs. The root
+// is returned in canonical form: the engine resolves workspace paths through
+// filepath.EvalSymlinks, which expands Windows 8.3 short names (the CI
+// runner's temp dir is C:\Users\RUNNER~1\...) and macOS's /var ->
+// /private/var, so tests comparing reported paths must start from the same
+// form.
 func newMonorepoRoot(t *testing.T, patterns ...string) string {
 	t.Helper()
 	root := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
 	if _, err := engine.Init(engine.InitOptions{Dir: root, Preset: "ai-overlay", Adapters: []string{"claude"}}); err != nil {
 		t.Fatalf("init root: %v", err)
 	}

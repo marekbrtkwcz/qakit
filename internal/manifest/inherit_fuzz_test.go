@@ -20,7 +20,7 @@ func fuzzRepo(t *testing.T, extends string) string {
 	mid := filepath.Join(root, "a")
 	ws := filepath.Join(mid, "b")
 	if err := os.MkdirAll(ws, 0o755); err != nil {
-		t.Skipf("cannot create workspace dir: %v", err)
+		t.Fatalf("cannot create workspace dir: %v", err)
 	}
 	base := func(gate, exclude string) manifest.Manifest {
 		return manifest.Manifest{
@@ -36,10 +36,10 @@ func fuzzRepo(t *testing.T, extends string) string {
 		}
 	}
 	if err := manifest.Save(root, base("root-gate", "generated/")); err != nil {
-		t.Skipf("cannot save root manifest: %v", err)
+		t.Fatalf("cannot save root manifest: %v", err)
 	}
 	if err := manifest.Save(mid, base("mid-gate", "mid-only/")); err != nil {
-		t.Skipf("cannot save intermediate manifest: %v", err)
+		t.Fatalf("cannot save intermediate manifest: %v", err)
 	}
 	wsManifest := manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,
@@ -53,7 +53,7 @@ func fuzzRepo(t *testing.T, extends string) string {
 		Files: map[string]manifest.FileEntry{},
 	}
 	if err := manifest.Save(ws, wsManifest); err != nil {
-		t.Skipf("cannot save workspace manifest: %v", err)
+		t.Fatalf("cannot save workspace manifest: %v", err)
 	}
 	return ws
 }
@@ -134,7 +134,7 @@ func FuzzExtendsLoadValidation(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, extends string) {
 		if strings.TrimSpace(extends) == "" {
-			t.Skip("empty extends is legal on schemaVersion 1")
+			return // empty extends means "no inheritance", legal on schemaVersion 1
 		}
 		dir := t.TempDir()
 		m := manifest.Manifest{
@@ -146,7 +146,7 @@ func FuzzExtendsLoadValidation(f *testing.F) {
 			Files:         map[string]manifest.FileEntry{},
 		}
 		if err := manifest.Save(dir, m); err != nil {
-			t.Skipf("cannot save manifest: %v", err)
+			t.Fatalf("cannot save manifest: %v", err)
 		}
 		if _, err := manifest.Load(dir); err == nil {
 			t.Fatalf("extends %q on schemaVersion 1 must be refused, got a clean load", extends)

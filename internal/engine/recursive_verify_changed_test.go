@@ -47,7 +47,7 @@ func extendRepo(t *testing.T, dir, target string) {
 // workspaces), and every other workspace is reported as skipped instead of
 // silently vanishing.
 func TestVerifyRecursiveChangedSelectsWorkspaces(t *testing.T) {
-	root := t.TempDir()
+	root := mustAbs(t, t.TempDir()) // canonical: the engine reports EvalSymlinks paths (Windows 8.3, macOS /private/var)
 	runGitEngine(t, root, "init", "-q", "-b", "main")
 	initRepo(t, root)
 

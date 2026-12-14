@@ -26,7 +26,7 @@ func driftFile(t *testing.T, dir string) {
 }
 
 func TestDiffRecursiveReportsOnlyTheDriftedWorkspace(t *testing.T) {
-	root := t.TempDir()
+	root := mustAbs(t, t.TempDir()) // canonical: the engine reports EvalSymlinks paths (Windows 8.3, macOS /private/var)
 	initRepo(t, root)
 	ws := filepath.Join(root, "services", "api")
 	if err := os.MkdirAll(ws, 0o755); err != nil {
@@ -90,7 +90,7 @@ func TestDiffRecursiveReportsOnlyTheDriftedWorkspace(t *testing.T) {
 }
 
 func TestReportRecursiveAggregatesPerWorkspaceHistory(t *testing.T) {
-	root := t.TempDir()
+	root := mustAbs(t, t.TempDir()) // canonical: the engine reports EvalSymlinks paths (Windows 8.3, macOS /private/var)
 	initRepo(t, root)
 	ws := filepath.Join(root, "services", "api")
 	if err := os.MkdirAll(ws, 0o755); err != nil {
