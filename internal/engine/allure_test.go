@@ -125,6 +125,25 @@ func TestWriteAllureResults(t *testing.T) {
 		t.Fatalf("re-export must not duplicate result files, got %d", len(got))
 	}
 
+	// A testsuite timestamp places the case on a real timeline.
+	tsDir := t.TempDir()
+	tsJUnit := `<?xml version="1.0"?>
+<testsuite name="s" timestamp="2026-02-03T10:00:00Z" tests="1">
+  <testcase classname="Cart" name="adds item" time="2.5"/>
+</testsuite>
+`
+	f3 := writeJUnit(t, tsDir, "ts.xml", tsJUnit)
+	tsOut := filepath.Join(tsDir, "out")
+	if _, err := WriteAllureResults([]string{f3}, tsOut); err != nil {
+		t.Fatal(err)
+	}
+	tsResults := readAllureResults(t, tsOut)
+	c := tsResults["Cart > adds item"]
+	// 2026-02-03T10:00:00Z in epoch ms; stop = start + 2500ms.
+	if c["start"].(float64) != 1770112800000 || c["stop"].(float64) != 1770112802500 {
+		t.Fatalf("timestamp must drive start/stop, got start=%v stop=%v", c["start"], c["stop"])
+	}
+
 	// Errors: no input, and input without any test case.
 	if _, err := WriteAllureResults(nil, outDir); err == nil {
 		t.Fatal("empty input must error")

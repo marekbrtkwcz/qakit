@@ -87,6 +87,9 @@ var placeholderExactValues = map[string]bool{
 	"xxx": true, "todo": true, "fixme": true, "tbd": true,
 	"placeholder": true, "dummy": true, "example": true, "sample": true,
 	"none": true, "null": true,
+	// Whole-value credential words are placeholders, not real secrets.
+	"password": true, "passwd": true, "secret": true, "token": true,
+	"apikey": true, "api-key": true, "api_key": true, "key": true,
 }
 
 // isPlaceholderEnvValue reports whether v is an obvious placeholder rather

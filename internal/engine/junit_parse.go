@@ -48,9 +48,10 @@ type junitTestSuites struct {
 }
 
 type junitTestSuite struct {
-	Name   string           `xml:"name,attr"`
-	Suites []junitTestSuite `xml:"testsuite"`
-	Cases  []junitTestCase  `xml:"testcase"`
+	Name      string           `xml:"name,attr"`
+	Timestamp string           `xml:"timestamp,attr"`
+	Suites    []junitTestSuite `xml:"testsuite"`
+	Cases     []junitTestCase  `xml:"testcase"`
 }
 
 type junitTestCase struct {
@@ -60,6 +61,9 @@ type junitTestCase struct {
 	Failure   *junitIssueNode `xml:"failure"`
 	Error     *junitIssueNode `xml:"error"`
 	Skipped   *junitIssueNode `xml:"skipped"`
+	// SuiteTimestamp carries the owning testsuite's timestamp attr (not XML-
+	// decoded itself) so Allure export can place the case on a real timeline.
+	SuiteTimestamp string `xml:"-"`
 }
 
 type junitIssueNode struct {
@@ -260,6 +264,7 @@ func collectSuiteCases(suite junitTestSuite, out *[]junitTestCase) {
 		if strings.TrimSpace(tc.ClassName) == "" && strings.TrimSpace(suite.Name) != "" {
 			tc.ClassName = suite.Name
 		}
+		tc.SuiteTimestamp = suite.Timestamp
 		*out = append(*out, tc)
 	}
 	for _, child := range suite.Suites {

@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
+	"time"
 )
 
 // Allure 2 result-file schema (allure-results/<uuid>-result.json), the
@@ -61,6 +63,9 @@ func WriteAllureResults(junitPaths []string, outDir string) (int, error) {
 		skips     int
 		maxSec    float64
 		lastErr   string
+		// startMs is the owning testsuite's timestamp in epoch millis
+		// (0 when the JUnit file carries no usable timestamp).
+		startMs int64
 	}
 	byID := map[string]*acc{}
 	for _, f := range files {
@@ -82,6 +87,9 @@ func WriteAllureResults(junitPaths []string, outDir string) (int, error) {
 			dur := parseDurationSec(tc.Time)
 			if dur > a.maxSec {
 				a.maxSec = dur
+			}
+			if ms := parseJUnitTimestampMs(tc.SuiteTimestamp); ms > a.startMs {
+				a.startMs = ms
 			}
 			switch {
 			case tc.Skipped != nil:
@@ -131,6 +139,12 @@ func WriteAllureResults(junitPaths []string, outDir string) (int, error) {
 		historyID := md5.Sum([]byte(fullName))
 		uuidHash := sha256.Sum256([]byte(fullName + "\x00" + status + "\x00" + fmt.Sprint(a.maxSec)))
 		durMs := int64(a.maxSec * 1000)
+		startMs := a.startMs
+		stopMs := durMs
+		if startMs > 0 {
+			// Real wall-clock placement when the suite carried a timestamp.
+			stopMs = startMs + durMs
+		}
 
 		res := allureResult{
 			UUID:      hex.EncodeToString(uuidHash[:]),
@@ -139,8 +153,8 @@ func WriteAllureResults(junitPaths []string, outDir string) (int, error) {
 			FullName:  fullName,
 			Status:    status,
 			Stage:     "finished",
-			Start:     0,
-			Stop:      durMs,
+			Start:     startMs,
+			Stop:      stopMs,
 			Labels: []allureLabel{
 				{Name: "suite", Value: a.className},
 				{Name: "testClass", Value: a.className},
@@ -167,4 +181,20 @@ func WriteAllureResults(junitPaths []string, outDir string) (int, error) {
 		written++
 	}
 	return written, nil
+}
+
+// parseJUnitTimestampMs converts a JUnit testsuite timestamp attr to epoch
+// millis. Returns 0 when empty or unparseable (callers fall back to a
+// duration-only timeline). Zone-less timestamps are read as UTC.
+func parseJUnitTimestampMs(raw string) int64 {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.999", "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UnixMilli()
+		}
+	}
+	return 0
 }

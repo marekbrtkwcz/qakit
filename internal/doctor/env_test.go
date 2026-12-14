@@ -143,11 +143,12 @@ func TestCheckEnvPlaceholderValuesAreMissing(t *testing.T) {
 		"ENV_PLACEHOLDER2": "<token>",
 		"ENV_PLACEHOLDER3": "FIXME later",
 		"ENV_PLACEHOLDER4": "Placeholder",
+		"ENV_PLACEHOLDER5": "password",
 		"ENV_REAL":         "a-real-value-123",
 	} {
 		t.Setenv(name, val)
 	}
-	example2 := "ENV_PLACEHOLDER=\nENV_PLACEHOLDER2=\nENV_PLACEHOLDER3=\nENV_PLACEHOLDER4=\nENV_REAL=\n"
+	example2 := "ENV_PLACEHOLDER=\nENV_PLACEHOLDER2=\nENV_PLACEHOLDER3=\nENV_PLACEHOLDER4=\nENV_PLACEHOLDER5=\nENV_REAL=\n"
 	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte(example2), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func TestCheckEnvPlaceholderValuesAreMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckEnv: %v", err)
 	}
-	if rep2.SetCount != 1 || rep2.Missing != 4 {
+	if rep2.SetCount != 1 || rep2.Missing != 5 {
 		t.Fatalf("env placeholders must count as missing: %+v", rep2)
 	}
 }

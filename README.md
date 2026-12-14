@@ -130,6 +130,10 @@ qakit upgrade --check --dir ./path/to/repo           # offline binary vs .qakit.
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 qakit quarantine list --dir ./path/to/repo          # bounded flaky-gate quarantine: entries, expiry, days left (max 30 days)
 qakit quarantine add --dir ./path/to/repo --gate tests --owner @you --expires 2026-12-24 --reason "CI timeout" --yes
+
+# Local dev loop: re-run the affected gates whenever files change (same --since selection as verify)
+qakit watch --dir ./path/to/repo                    # Ctrl-C stops; --tags smoke narrows like verify --tags
+qakit watch --max-runs 1                             # run once and exit (CI smoke)
 qakit quarantine remove --gate tests                # release a gate so its failures block again (prune drops expired entries)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 

@@ -86,6 +86,7 @@ func NewRootCmd() *cobra.Command {
 		newUninstallCmd(opts),
 		newUpgradeCmd(opts),
 		newVerifyCmd(opts),
+		newWatchCmd(opts),
 	)
 
 	return root
