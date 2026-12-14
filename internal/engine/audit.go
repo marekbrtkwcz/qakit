@@ -17,6 +17,7 @@ type (
 	AuditFinding         = audit.Finding
 	AuditResult          = audit.Result
 	AuditRuleExplanation = audit.RuleExplanation
+	PruneWaiversResult   = audit.PruneWaiversResult
 )
 
 const (
@@ -36,6 +37,13 @@ const (
 // continue-on-error overrides, validating any adjacent `qakit-waiver:` comment.
 func Audit(opts AuditOptions) (AuditResult, error) {
 	return audit.Run(opts)
+}
+
+// PruneExpiredWaivers removes expired `qakit-waiver:` comments from the tree
+// under dir (standalone comment lines only; trailing waivers on code lines are
+// reported in Inline and left untouched). With dryRun nothing is written.
+func PruneExpiredWaivers(dir string, exclude []string, dryRun bool) (PruneWaiversResult, error) {
+	return audit.PruneExpiredWaivers(dir, exclude, dryRun)
 }
 
 // ExplainAuditRule returns remediation guidance and examples for a single audit rule.

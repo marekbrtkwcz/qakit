@@ -26,6 +26,8 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		record         bool
 		recursive      bool
 		explain        bool
+		pruneExpired   bool
+		dryRun         bool
 	)
 
 	cmd := &cobra.Command{
@@ -49,6 +51,32 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			expiringDays, err := parseExpiringWithinDays(expiringWithin)
 			if err != nil {
 				return err
+			}
+			if pruneExpired {
+				pres, err := engine.PruneExpiredWaivers(dir, excludes, dryRun)
+				if err != nil {
+					return fmt.Errorf("prune expired waivers: %w", err)
+				}
+				out := cmd.OutOrStdout()
+				if opts.json {
+					return writeJSON(out, pres)
+				}
+				plain := isPlainMode(opts.plain, out)
+				mode := "Pruned"
+				suffix := ""
+				if dryRun {
+					mode = "Would prune"
+					suffix = " [dry-run]"
+				}
+				fmt.Fprintf(out, "%s%s %d expired waiver comment(s) in %d file(s) (scanned %d)%s\n",
+					headerPrefix("🧹", plain), mode, pres.Pruned, len(pres.FilesChanged), pres.ScannedFiles, suffix)
+				for _, f := range pres.FilesChanged {
+					fmt.Fprintf(out, "  %s\n", f)
+				}
+				if pres.Inline > 0 {
+					fmt.Fprintf(out, "%d expired waiver(s) trail on code lines and were left untouched — remove them by hand.\n", pres.Inline)
+				}
+				return nil
 			}
 			if recursive {
 				return runAuditRecursive(cmd, opts, dir, excludes, since, ratchet, expiringDays, sarifPath, explain)
@@ -203,9 +231,16 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&record, "record", false, "Append audit metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.Flags().BoolVar(&explain, "explain", false, "Print a one-line fix instruction next to each finding (same guidance as `qakit explain <rule>`)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Scan the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
+	cmd.Flags().BoolVar(&pruneExpired, "prune-expired", false, "Remove expired qakit-waiver: comments from source files (standalone comment lines only) instead of scanning; see --dry-run")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "With --prune-expired: report what would be removed without writing")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "write-baseline", "prune-baseline")
+	// --prune-expired is a standalone mutating mode: pairwise exclusions (a
+	// single group would also forbid legitimate combos like --recursive --sarif).
+	for _, other := range []string{"no-baseline", "write-baseline", "prune-baseline", "since", "sarif", "ratchet", "record", "recursive", "baseline", "expiring-within", "explain"} {
+		cmd.MarkFlagsMutuallyExclusive("prune-expired", other)
+	}
 	return cmd
 }
 

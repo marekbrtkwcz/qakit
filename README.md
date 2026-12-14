@@ -120,6 +120,7 @@ qakit diff --dir ./path/to/repo
 qakit audit --dir ./path/to/repo                    # detect unwaived/expired skips, tautologies, empty catches/tests, runner weakening (exit 2)
 qakit audit --dir ./path/to/repo --ratchet          # fail if coverage thresholds (fail_under/coverageThreshold), baseline, or waivers regressed vs HEAD
 qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existing findings once, fail only on NEW ones
+qakit audit --dir ./path/to/repo --prune-expired --dry-run   # remove expired qakit-waiver: comments (standalone lines only; --dry-run shows what would go)
 qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
 qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax

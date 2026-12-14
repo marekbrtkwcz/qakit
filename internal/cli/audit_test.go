@@ -60,3 +60,49 @@ it.fixme("expired", () => {});
 		t.Fatalf("expected excluded audit to pass, got: %v", err)
 	}
 }
+
+// `audit --prune-expired` removes expired waiver comments and is mutually
+// exclusive with the scanning/baseline flags.
+func TestAuditCLIPruneExpired(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "bad.spec.ts")
+	content := `// qakit-waiver: owner=@alice expires=2020-01-01 reason="expired"
+it.fixme("expired", () => {});
+`
+	if err := os.WriteFile(f, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Dry-run reports but does not write.
+	out, _, err := runQakit(t, "audit", "--dir", dir, "--prune-expired", "--dry-run", "--plain")
+	if err != nil {
+		t.Fatalf("dry-run prune failed: %v", err)
+	}
+	if !strings.Contains(out, "Would prune 1 expired waiver") || !strings.Contains(out, "[dry-run]") {
+		t.Fatalf("unexpected dry-run output:\n%s", out)
+	}
+	if b, _ := os.ReadFile(f); !strings.Contains(string(b), "qakit-waiver") {
+		t.Fatal("dry-run must not modify the file")
+	}
+
+	// Real prune removes the comment line and keeps the code.
+	out, _, err = runQakit(t, "audit", "--dir", dir, "--prune-expired", "--plain")
+	if err != nil {
+		t.Fatalf("prune failed: %v", err)
+	}
+	if !strings.Contains(out, "Pruned 1 expired waiver") {
+		t.Fatalf("unexpected prune output:\n%s", out)
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "qakit-waiver") || !strings.Contains(string(b), "it.fixme") {
+		t.Fatalf("prune must remove only the comment line:\n%s", b)
+	}
+
+	// Mutually exclusive with the scan modes.
+	if _, _, err := runQakit(t, "audit", "--dir", dir, "--prune-expired", "--since", "HEAD"); err == nil {
+		t.Fatal("--prune-expired with --since must be rejected")
+	}
+}
