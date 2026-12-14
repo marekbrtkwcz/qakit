@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "clean": "tsx scripts/clean.ts",
     "lint": "biome lint .",
+    "menu": "tsx scripts/menu.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "smoke": "node --experimental-strip-types scripts/smoke.ts",
@@ -20,6 +22,7 @@
     "@types/k6": "^2.4.1",
     "@types/node": "^26.6.12",
     "dotenv": "^18.0.10",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   }
 }

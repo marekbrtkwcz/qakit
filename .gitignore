@@ -4,6 +4,12 @@
 *.exe
 *.test
 *.out
+coverage.html
+
+# qakit & reports
+.qakit/
+*.sarif
+junit.xml
 
 # OS / IDE
 .DS_Store

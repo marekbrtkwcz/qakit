@@ -1,6 +1,22 @@
+# Build & test binaries
 *.exe
 *.test
 *.out
-coverage.out
+
+# Environment
 .env
 .env.*
+!.env.example
+
+# Coverage & report artifacts
+coverage.out
+coverage.html
+junit.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db

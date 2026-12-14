@@ -1,6 +1,18 @@
+# Python & virtualenvs
 __pycache__/
 *.py[cod]
 .venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Test, lint & coverage artifacts
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -8,8 +20,12 @@ __pycache__/
 .coverage.*
 coverage.xml
 htmlcov/
-*.egg-info/
-dist/
-build/
-.env
-!.env.example
+junit.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db

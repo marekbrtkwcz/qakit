@@ -1,7 +1,22 @@
+# Dependencies & build
 node_modules/
 dist/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Test & eval artifacts
 coverage/
 eval-report.json
 eval-report.md
-.env
-.env.local
+junit.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db

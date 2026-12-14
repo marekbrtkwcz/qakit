@@ -78,6 +78,7 @@ qakit init
 # Preview or initialize a domain preset (flag-first; --go-module for go-api, --overlay for team skills)
 qakit init --preset web-e2e --adapters all --dry-run
 qakit init --preset web-e2e --adapters agy,claude,codex --dir ./path/to/repo
+qakit init --preset web-e2e --adapters agy,claude --install --dir ./path/to/repo
 qakit init --preset go-api --go-module github.com/acme/orders-api --dir ./path/to/repo
 qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#main --dir ./path/to/repo
 

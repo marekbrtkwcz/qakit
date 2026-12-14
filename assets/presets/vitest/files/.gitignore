@@ -1,5 +1,20 @@
+# Dependencies & build
 node_modules/
-coverage/
 dist/
+
+# Environment
 .env
-.env.local
+.env.*
+!.env.example
+
+# Test & report artifacts
+coverage/
+junit.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db

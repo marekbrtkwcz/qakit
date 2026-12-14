@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "clean": "tsx scripts/clean.ts",
     "lint": "biome lint .",
+    "menu": "tsx scripts/menu.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "eval:smoke": "vitest run",
@@ -19,6 +21,7 @@
     "@faker-js/faker": "^10.6.0",
     "@types/node": "^26.6.12",
     "dotenv": "^18.0.10",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"

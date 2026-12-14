@@ -325,17 +325,40 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 		}
 		hasPkg := false
 		hasScriptsDir := false
+		hasMenuScript := false
+		hasCleanScript := false
 		hasConfigDir := false
 		hasConfigInclude := false
+		hasScriptsInclude := false
 		for _, f := range bundle.Files {
 			if strings.HasPrefix(f.Path, "scripts/") {
 				hasScriptsDir = true
 			}
+			if f.Path == "scripts/menu.ts" {
+				hasMenuScript = true
+				if f.Managed {
+					t.Errorf("%s: expected scripts/menu.ts to be unmanaged (managed: false)", preset)
+				}
+				if !strings.Contains(string(f.Content), "@clack/prompts") {
+					t.Errorf("%s: scripts/menu.ts must use @clack/prompts", preset)
+				}
+			}
+			if f.Path == "scripts/clean.ts" {
+				hasCleanScript = true
+				if f.Managed {
+					t.Errorf("%s: expected scripts/clean.ts to be unmanaged (managed: false)", preset)
+				}
+			}
 			if strings.HasPrefix(f.Path, "config/") {
 				hasConfigDir = true
 			}
-			if f.Path == "tsconfig.json" && strings.Contains(string(f.Content), `"config/**/*.ts"`) {
-				hasConfigInclude = true
+			if f.Path == "tsconfig.json" {
+				if strings.Contains(string(f.Content), `"config/**/*.ts"`) {
+					hasConfigInclude = true
+				}
+				if strings.Contains(string(f.Content), `"scripts/**/*.ts"`) {
+					hasScriptsInclude = true
+				}
 			}
 			if f.Path != "package.json" {
 				continue
@@ -355,7 +378,13 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 					t.Errorf("%s/package.json missing %q script using npm-check-updates (got %q)", preset, script, pkg.Scripts[script])
 				}
 			}
-			for _, dep := range []string{"@clack/prompts", "@faker-js/faker", "dotenv"} {
+			if pkg.Scripts["menu"] != "tsx scripts/menu.ts" {
+				t.Errorf("%s/package.json menu script = %q, want %q", preset, pkg.Scripts["menu"], "tsx scripts/menu.ts")
+			}
+			if pkg.Scripts["clean"] != "tsx scripts/clean.ts" {
+				t.Errorf("%s/package.json clean script = %q, want %q", preset, pkg.Scripts["clean"], "tsx scripts/clean.ts")
+			}
+			for _, dep := range []string{"@clack/prompts", "@faker-js/faker", "dotenv", "tsx"} {
 				if pkg.Dependencies[dep] == "" && pkg.DevDependencies[dep] == "" {
 					t.Errorf("%s/package.json missing dependency %q", preset, dep)
 				}
@@ -364,11 +393,20 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 		if hasPkg && !hasScriptsDir {
 			t.Errorf("%s: JS/TS preset must include a root scripts/ folder", preset)
 		}
+		if hasPkg && !hasMenuScript {
+			t.Errorf("%s: JS/TS preset must include scripts/menu.ts", preset)
+		}
+		if hasPkg && !hasCleanScript {
+			t.Errorf("%s: JS/TS preset must include scripts/clean.ts", preset)
+		}
 		if hasPkg && !hasConfigDir {
 			t.Errorf("%s: JS/TS preset must include a root config/ folder", preset)
 		}
 		if hasPkg && !hasConfigInclude {
 			t.Errorf("%s: tsconfig.json must include config/**/*.ts", preset)
+		}
+		if hasPkg && !hasScriptsInclude {
+			t.Errorf("%s: tsconfig.json must include scripts/**/*.ts", preset)
 		}
 	}
 	if checked != 7 {
@@ -377,11 +415,6 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 }
 
 func TestEnvDrivenPresetsShipEnvExample(t *testing.T) {
-	mustIgnoreException := map[string]bool{
-		"web-e2e":  true,
-		"api-only": true,
-		"perf-k6":  true,
-	}
 	for _, preset := range []string{"web-e2e", "api-only", "perf-k6", "llm-evals", "pact"} {
 		bundle, err := LoadBundle(preset)
 		if err != nil {
@@ -402,11 +435,9 @@ func TestEnvDrivenPresetsShipEnvExample(t *testing.T) {
 		if len(strings.TrimSpace(string(envEx.Content))) == 0 {
 			t.Errorf("%s: .env.example must not be empty", preset)
 		}
-		if mustIgnoreException[preset] {
-			gi, ok := files[".gitignore"]
-			if !ok || !strings.Contains(string(gi.Content), "!.env.example") {
-				t.Errorf("%s: .gitignore ignores .env.* without !.env.example exception", preset)
-			}
+		gi, ok := files[".gitignore"]
+		if !ok || !strings.Contains(string(gi.Content), ".env.*") || !strings.Contains(string(gi.Content), "!.env.example") {
+			t.Errorf("%s: .gitignore must ignore .env.* with !.env.example exception", preset)
 		}
 		cfg, ok := files["config/env.ts"]
 		if !ok {
@@ -506,5 +537,64 @@ func TestCIPipelineWorkflowsRunQakitStatusAndAudit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPresetGitignoresCoverArtifactsAndEnv(t *testing.T) {
+	common := []string{".env", ".env.*", "!.env.example", ".qakit/", "*.sarif", "junit.xml", ".DS_Store", "Thumbs.db"}
+	presetSpecific := map[string][]string{
+		"web-e2e": {
+			"playwright-report/", "test-results/", "blob-report/",
+			"playwright/.cache/", "playwright/.auth/", ".auth/", "*.har",
+			"coverage/", "test-results.xml",
+		},
+		"api-only":      {"coverage/"},
+		"llm-evals":     {"coverage/", "eval-report.json", "eval-report.md"},
+		"pact":          {"pacts/", "logs/", "coverage/"},
+		"perf-k6":       {"k6-summary.json"},
+		"qa-tooling":    {"coverage/"},
+		"vitest":        {"coverage/"},
+		"go-api":        {"coverage.out", "coverage.html"},
+		"python-pytest": {".pytest_cache/", ".mypy_cache/", ".ruff_cache/", "htmlcov/", "coverage.xml"},
+	}
+
+	var checked int
+	for _, preset := range AvailablePresets() {
+		bundle, err := LoadBundle(preset)
+		if err != nil {
+			t.Fatalf("LoadBundle(%s): %v", preset, err)
+		}
+		var raw string
+		hasGI := false
+		for _, f := range bundle.Files {
+			if f.Path == ".gitignore" {
+				raw = string(f.Content)
+				hasGI = true
+				break
+			}
+		}
+		if !hasGI {
+			continue
+		}
+		checked++
+
+		lines := map[string]bool{}
+		for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+			lines[strings.TrimSpace(line)] = true
+		}
+
+		for _, want := range common {
+			if !lines[want] {
+				t.Errorf("%s/.gitignore missing common entry %q", preset, want)
+			}
+		}
+		for _, want := range presetSpecific[preset] {
+			if !lines[want] {
+				t.Errorf("%s/.gitignore missing preset-specific entry %q", preset, want)
+			}
+		}
+	}
+	if checked != 9 {
+		t.Fatalf("expected 9 presets with .gitignore, got %d", checked)
 	}
 }

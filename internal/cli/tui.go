@@ -25,6 +25,7 @@ type initWizardResult struct {
 	DryRun              bool
 	HasExistingManifest bool
 	ExistingPreset      string
+	InstallDeps         bool
 	// DetectedFrom holds the stack signals the proposed preset came from
 	// (empty when the preset came from a flag or an existing .qakit.json).
 	DetectedFrom string
@@ -251,6 +252,33 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 		return initWizardResult{}, err
 	}
 
+	installDeps := false
+	if applyNow && presetHasPackageJSON(selectedPreset) {
+		installDeps = true
+		installTitle := "Run npm install now?"
+		installDesc := "Installs Node.js dependencies from package.json."
+		if selectedPreset == "web-e2e" {
+			installTitle = "Run npm install and install Playwright Chromium now?"
+			installDesc = "Installs Node.js dependencies and Chromium browser for Playwright."
+		}
+		installForm := configureForm(
+			huh.NewForm(
+				huh.NewGroup(
+					huh.NewConfirm().
+						Title(installTitle).
+						Description(installDesc).
+						Affirmative("Yes").
+						Negative("No").
+						Value(&installDeps),
+				),
+			),
+			in, out,
+		)
+		if err := installForm.Run(); err != nil {
+			return initWizardResult{}, err
+		}
+	}
+
 	return initWizardResult{
 		Preset:              selectedPreset,
 		Modules:             filterCompatibleModules(selectedPreset, selectedModules),
@@ -259,7 +287,21 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 		DryRun:              !applyNow,
 		HasExistingManifest: loaded.HasExistingManifest,
 		ExistingPreset:      loaded.ExistingPreset,
+		InstallDeps:         installDeps,
 	}, nil
+}
+
+func presetHasPackageJSON(preset string) bool {
+	bundle, err := assets.LoadBundle(preset)
+	if err != nil {
+		return false
+	}
+	for _, f := range bundle.Files {
+		if f.Path == "package.json" {
+			return true
+		}
+	}
+	return false
 }
 
 func compatibleModuleOptions(preset string, selected []string) []huh.Option[string] {

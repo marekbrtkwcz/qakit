@@ -3,6 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/huh"
@@ -12,6 +16,38 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 )
+
+var (
+	runNPMInstall        = defaultRunNPMInstall
+	runPlaywrightInstall = defaultRunPlaywrightInstall
+)
+
+func runCommandInDir(dir, binary string, args []string, missingHint string, stdout, stderr io.Writer) error {
+	if _, err := exec.LookPath(binary); err != nil {
+		return fmt.Errorf("%s not found on PATH; install Node.js and run %q in %s", binary, missingHint, dir)
+	}
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = dir
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s in %s failed: %w", missingHint, dir, err)
+	}
+	return nil
+}
+
+func defaultRunNPMInstall(dir string, stdout, stderr io.Writer) error {
+	return runCommandInDir(dir, "npm", []string{"install"}, "npm install", stdout, stderr)
+}
+
+func defaultRunPlaywrightInstall(dir string, stdout, stderr io.Writer) error {
+	return runCommandInDir(dir, "npx", []string{"playwright", "install", "chromium"}, "npx playwright install chromium", stdout, stderr)
+}
+
+func hasPackageJSON(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "package.json"))
+	return err == nil && !info.IsDir()
+}
 
 func newInitCmd(opts *globalOptions) *cobra.Command {
 	var (
@@ -26,6 +62,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		force                bool
 		noDetect             bool
 		recursive            bool
+		installDeps          bool
 	)
 
 	cmd := &cobra.Command{
@@ -53,6 +90,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				selectedAdapters = wiz.Adapters
 				dir = wiz.Dir
 				dryRun = wiz.DryRun
+				installDeps = wiz.InstallDeps
 			}
 
 			if cmd.Flags().Changed("modules") {
@@ -65,7 +103,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if recursive {
-				return runInitRecursive(cmd, opts, dir, preset, overlay, requireSignedOverlay, selectedAdapters, modules, goModule, dryRun, force, !noDetect)
+				return runInitRecursive(cmd, opts, dir, preset, overlay, requireSignedOverlay, selectedAdapters, modules, goModule, dryRun, force, !noDetect, installDeps)
 			}
 
 			res, err := engine.Init(engine.InitOptions{
@@ -95,6 +133,16 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				}
 				if res.Conflicts > 0 {
 					return exitError(ExitCodeConflicts, fmt.Errorf("init skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
+				}
+				if installDeps && !res.DryRun && hasPackageJSON(res.Dir) {
+					if err := runNPMInstall(res.Dir, cmd.ErrOrStderr(), cmd.ErrOrStderr()); err != nil {
+						return err
+					}
+					if res.Preset == "web-e2e" {
+						if err := runPlaywrightInstall(res.Dir, cmd.ErrOrStderr(), cmd.ErrOrStderr()); err != nil {
+							return err
+						}
+					}
 				}
 				return nil
 			}
@@ -133,6 +181,32 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			if res.Conflicts > 0 {
 				return exitError(ExitCodeConflicts, fmt.Errorf("init skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
 			}
+			if installDeps {
+				switch {
+				case res.DryRun && (hasPackageJSON(res.Dir) || presetHasPackageJSON(res.Preset)):
+					if res.Preset == "web-e2e" {
+						fmt.Fprintf(out, "\n%sdry-run: would run npm install and npx playwright install chromium in %s\n", headerPrefix("🔍", plain), res.Dir)
+					} else {
+						fmt.Fprintf(out, "\n%sdry-run: would run npm install in %s\n", headerPrefix("🔍", plain), res.Dir)
+					}
+				case !res.DryRun && hasPackageJSON(res.Dir):
+					fmt.Fprintf(out, "\n%sRunning npm install in %s...\n", headerPrefix("📦", plain), res.Dir)
+					if err := runNPMInstall(res.Dir, out, cmd.ErrOrStderr()); err != nil {
+						return err
+					}
+					fmt.Fprintf(out, "\n%sDependencies installed.\n", headerPrefix("✅", plain))
+					if res.Preset == "web-e2e" {
+						fmt.Fprintf(out, "\n%sInstalling Playwright Chromium in %s...\n", headerPrefix("🌐", plain), res.Dir)
+						if err := runPlaywrightInstall(res.Dir, out, cmd.ErrOrStderr()); err != nil {
+							return err
+						}
+						fmt.Fprintf(out, "\n%sPlaywright Chromium installed.\n", headerPrefix("✅", plain))
+					}
+					fmt.Fprintln(out, "Next: npm run menu")
+				case !res.DryRun:
+					fmt.Fprintf(out, "\n%sSkipping --install (no package.json in %s)\n", headerPrefix("ℹ️", plain), res.Dir)
+				}
+			}
 			return nil
 		},
 	}
@@ -148,11 +222,12 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
 	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, Python project files, playwright.config); keep the ai-overlay default silently")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Initialize every workspace matching the root .qakit.json \"workspaces\" globs that has no .qakit.json yet (already-initialized ones are skipped; use 'qakit sync --recursive' for them). Requires a root .qakit.json with workspaces globs")
+	cmd.Flags().BoolVar(&installDeps, "install", false, "Run npm install in the target directory after creating files (plus npx playwright install chromium for web-e2e; skipped on --dry-run)")
 
 	return cmd
 }
 
-func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, overlay string, requireSignedOverlay bool, adapters, modules []string, goModule string, dryRun, force, detect bool) error {
+func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, overlay string, requireSignedOverlay bool, adapters, modules []string, goModule string, dryRun, force, detect, installDeps bool) error {
 	res, err := engine.InitRecursive(engine.InitOptions{
 		Dir:                  dir,
 		Preset:               preset,
@@ -208,6 +283,24 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 	}
 	if n := res.Conflicts(); n > 0 {
 		return exitError(ExitCodeConflicts, fmt.Errorf("init --recursive skipped %d conflict(s) (exit code %d)", n, ExitCodeConflicts))
+	}
+	if installDeps && !dryRun {
+		installOut := out
+		if opts.json {
+			installOut = cmd.ErrOrStderr()
+		}
+		for _, w := range res.Workspaces {
+			if w.Err == "" && w.Skipped == "" && hasPackageJSON(w.Dir) {
+				if err := runNPMInstall(w.Dir, installOut, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+				if w.Init.Preset == "web-e2e" {
+					if err := runPlaywrightInstall(w.Dir, installOut, cmd.ErrOrStderr()); err != nil {
+						return err
+					}
+				}
+			}
+		}
 	}
 	return nil
 }

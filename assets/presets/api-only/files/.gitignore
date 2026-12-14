@@ -1,4 +1,19 @@
+# Dependencies
 node_modules/
+
+# Environment
 .env
 .env.*
 !.env.example
+
+# Test & report artifacts
+coverage/
+junit.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db

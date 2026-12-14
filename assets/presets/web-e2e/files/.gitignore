@@ -1,8 +1,27 @@
+# Dependencies
 node_modules/
+
+# Environment & auth
 .auth/
+playwright/.auth/
 .env
 .env.*
 !.env.example
+
+# Playwright & test artifacts
 playwright-report/
 test-results/
 blob-report/
+playwright/.cache/
+coverage/
+*.har
+junit.xml
+test-results.xml
+
+# qakit
+.qakit/
+*.sarif
+
+# OS
+.DS_Store
+Thumbs.db
