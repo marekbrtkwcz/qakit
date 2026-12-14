@@ -33,7 +33,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
   "verify": {
     "gates": [
       { "name": "vet", "command": ["go", "vet", "./..."] },
-      { "name": "tests", "command": ["go", "test", "-count=1", "./..."] }
+      { "name": "tests", "command": ["go", "test", "-count=1", "./..."], "paths": ["internal/"] }
     ]
   },
   "files": {
@@ -48,6 +48,8 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
 - **Line-ending normalization:** SHA-256 digests normalize CRLF to LF so Windows checkouts never produce false drift.
 - **`overlayRequireSigned` (optional, default `false`):** when `true`, every remote overlay commit must pass `git verify-commit` before use (fresh fetch and cache hit). Hand-edited policy, preserved by `sync`.
 - **Audit baseline (`.qakit.audit-baseline.json`, `schemaVersion: 1`):** optional file of `{path, rule, snippet, count}` entries accepted as existing debt; applied automatically by `qakit audit` / `qakit_audit` when present. Matching ignores line numbers and whitespace.
+- **Gate `paths` (optional):** slash-separated relative globs (a trailing `/` scopes a whole directory) validated by `qakit verify` — absolute paths, `..`, and backslashes are rejected. A gate with `paths` runs under `verify --changed <rev>` only when a file changed relative to the revision matches; a gate without `paths` always runs. `--changed` resolves changes with `git diff` (committed + uncommitted, not untracked) and errors loudly outside a Git repository or on an unknown revision.
+- **`verify --shard i/n` (CLI-only):** the positional split of the resolved gate list — shard i runs the gates at positions `(index mod n) == i-1`, so the union of shards 1..n is the full list with every gate on exactly one shard. The result reports `shard` and `skippedGates`, `--shard`/`--changed` never record into `.qakit/history.jsonl`, and both refuse to combine with `--gate` (double narrowing) or `--record` (a partial run must not enter the trend history). Not exposed over MCP.
 - **`audit.exclude` (optional):** list of relative paths, directory names, or globs in `.qakit.json` excluded by `qakit audit` / `qakit_audit` in addition to CLI `--exclude` flags; preserved by `sync`.
 - **Paths stay inside the repository:** every managed path must be relative and local (no `..`, no absolute paths), and `init`/`sync`/`add`/`remove`/`uninstall`/`status`/`diff` refuse to follow a symbolic link at any component below the target directory (the target directory itself may be a symlink). A symlinked `.claude/` or managed file fails with an error instead of reading, writing, or deleting files outside the repository.
 - **`workspaces` (optional, root manifest only):** list of globs relative to the repository root (e.g. `["services/*", "packages/*"]`) naming monorepo workspaces, each with its own `.qakit.json`. Absolute paths and `..` are rejected when the manifest loads. A glob match is used only when it stays inside the root and **no path component below the root is a symbolic link**; matches through a symlink are skipped. Empty or absent: `--recursive` commands other than `init` auto-discover manifests up to 3 levels deep. Preserved by `sync`.

@@ -31,6 +31,15 @@ type Options struct {
 	// Gates limits the run to the named gates (empty runs every resolved gate).
 	// Unknown names are an error, never a silent no-op.
 	Gates []string
+	// ShardIndex and ShardCount split the resolved gate list across CI jobs:
+	// shard i of n runs the gates at positions (index mod n) == i-1, so the
+	// union of shards 1..n is the full list (0/0 disables sharding).
+	ShardIndex int
+	ShardCount int
+	// ChangedBase narrows the run to gates whose "paths" globs match files
+	// changed relative to this git revision ("" disables the filter). Gates
+	// without paths always run.
+	ChangedBase string
 	// FailFast stops the run after the first failing gate run instead of
 	// finishing the remaining gates and the second round.
 	FailFast bool
@@ -124,7 +133,13 @@ type Result struct {
 	// expired (today > expires). Expired quarantine entries fail the run until
 	// removed or stabilized.
 	ExpiredQuarantine []string `json:"expiredQuarantine,omitempty"`
-	Note              string   `json:"note,omitempty"`
+	// Shard reports the applied shard selection ("i/n"), empty when off. A
+	// passing shard is not a passing suite: only the union of all shards is.
+	Shard string `json:"shard,omitempty"`
+	// SkippedGates lists gates dropped from the run by --shard or --changed
+	// selection, so a green run never implies they were verified.
+	SkippedGates []string `json:"skippedGates,omitempty"`
+	Note         string   `json:"note,omitempty"`
 }
 
 // Run executes the active preset's quality gates twice in a row ("green twice")
@@ -183,6 +198,27 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	// Selection (--shard, --changed) applies after the explicit --gate filter
+	// and before anything runs: SkippedGates names what did not execute, so a
+	// green shard can never be read as a green suite.
+	shard, skipped := "", []string(nil)
+	if opts.ShardCount > 0 || opts.ShardIndex > 0 {
+		var serr error
+		gates, skipped, serr = applyShard(gates, opts.ShardIndex, opts.ShardCount)
+		if serr != nil {
+			return Result{}, serr
+		}
+		shard = fmt.Sprintf("%d/%d", opts.ShardIndex, opts.ShardCount)
+	}
+	if opts.ChangedBase != "" {
+		changed, cerr := changedFiles(opts.Dir, opts.ChangedBase)
+		if cerr != nil {
+			return Result{}, cerr
+		}
+		var skippedChanged []string
+		gates, skippedChanged = applyChanged(gates, changed)
+		skipped = append(skipped, skippedChanged...)
+	}
 	qf, err := LoadQuarantine(opts.Dir)
 	if err != nil {
 		return Result{}, err
@@ -202,6 +238,7 @@ func Run(opts Options) (Result, error) {
 		Modules:           prev.Modules,
 		Rounds:            rounds,
 		FailFast:          opts.FailFast,
+		Shard:             shard,
 		Passed:            len(expiredQuarantine) == 0,
 		ExpiredQuarantine: expiredQuarantine,
 	}
@@ -213,8 +250,17 @@ func Run(opts Options) (Result, error) {
 		// output cannot claim "green 2x".
 		res.Passed = false
 		res.Rounds = 0
-		res.Note = fmt.Sprintf("no verification gates configured for preset %q; attach a domain preset to get typecheck/test gates", prev.Preset)
+		if len(skipped) > 0 {
+			res.SkippedGates = skipped
+			res.Note = fmt.Sprintf("every gate was filtered out by selection; skipped: %s", strings.Join(skipped, ", "))
+		} else {
+			res.Note = fmt.Sprintf("no verification gates configured for preset %q; attach a domain preset to get typecheck/test gates", prev.Preset)
+		}
 		return res, nil
+	}
+	if len(skipped) > 0 {
+		res.SkippedGates = skipped
+		res.Note = fmt.Sprintf("%d gate(s) skipped by shard/changed selection: %s", len(skipped), strings.Join(skipped, ", "))
 	}
 	for _, g := range gates {
 		res.ConfiguredGates = append(res.ConfiguredGates, g.Name)

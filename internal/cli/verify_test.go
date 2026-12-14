@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/cli"
+	"github.com/marekbrtkwcz/qakit/internal/engine"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -348,5 +349,75 @@ func TestCLIVerifyReportsFlakyGate(t *testing.T) {
 	}
 	if payload.Passed || len(payload.FlakyGates) != 1 || payload.FlakyGates[0] != "custom-check" {
 		t.Fatalf("unexpected JSON payload: %+v", payload)
+	}
+}
+
+// Shard and changed selection must narrow the run honestly: the header
+// names the shard, JSON carries shard and skippedGates, and flag
+// combinations that would fake a full run are rejected up front.
+func TestCLIVerifyShardAndChangedSelection(t *testing.T) {
+	dir := t.TempDir()
+	gate := func(name string) manifest.VerifyGate {
+		return manifest.VerifyGate{Name: name, Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"}}
+	}
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{gate("alpha"), gate("beta"), gate("gamma")},
+		},
+		Files: map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	out, _, err := runCLI("verify", "--dir", dir, "--shard", "1/2", "--json")
+	if err != nil {
+		t.Fatalf("verify --shard 1/2 --json: %v", err)
+	}
+	var res engine.VerifyResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a VerifyResult: %v\n%s", jerr, out)
+	}
+	if res.Shard != "1/2" || len(res.ConfiguredGates) != 2 || len(res.SkippedGates) != 1 {
+		t.Fatalf("shard 1/2 of three gates must run two and skip one, got %+v", res)
+	}
+	if res.ConfiguredGates[0] != "alpha" || res.ConfiguredGates[1] != "gamma" {
+		t.Fatalf("the positional split must keep the manifest order, got %+v", res.ConfiguredGates)
+	}
+
+	plain, _, err := runCLI("verify", "--dir", dir, "--shard", "1/2")
+	if err != nil {
+		t.Fatalf("verify --shard 1/2: %v", err)
+	}
+	for _, want := range []string{"shard=1/2", "skipped by shard/changed selection: beta"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("plain shard output is missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Combos that would fake a full run or pollute the trend history are
+	// rejected before anything executes.
+	for name, args := range map[string][]string{
+		"gate with shard":     {"verify", "--dir", dir, "--gate", "alpha", "--shard", "1/2"},
+		"record with shard":   {"verify", "--dir", dir, "--shard", "1/2", "--record"},
+		"record with changed": {"verify", "--dir", dir, "--changed", "HEAD", "--record"},
+		"bad shard format":    {"verify", "--dir", dir, "--shard", "2of3"},
+		"shard beyond list":   {"verify", "--dir", dir, "--shard", "5/3"},
+	} {
+		_, _, cerr := runCLI(args...)
+		if cerr == nil {
+			t.Errorf("%s: expected an error, got none", name)
+		}
+	}
+
+	// --changed outside a git repository fails loudly instead of selecting
+	// nothing silently.
+	if _, _, cerr := runCLI("verify", "--dir", dir, "--changed", "HEAD"); cerr == nil || !strings.Contains(cerr.Error(), "git diff") {
+		t.Fatalf("a non-git directory must fail loudly, got %v", cerr)
 	}
 }

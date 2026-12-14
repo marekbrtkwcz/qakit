@@ -19,6 +19,8 @@ type GateCommand struct {
 	Command []string
 	// Env holds extra KEY=VALUE entries for the child process (empty inherits the parent env).
 	Env []string
+	// Paths scopes the gate for --changed runs (empty always runs).
+	Paths []string
 }
 
 func defaultPresetGates(preset string) []GateCommand {
@@ -73,6 +75,7 @@ func resolveManifestGates(m manifest.Manifest, dir string, presetGatesFn func(st
 				Name:    g.Name,
 				Command: g.Command,
 				Env:     g.Env,
+				Paths:   g.Paths,
 			})
 		}
 		return out

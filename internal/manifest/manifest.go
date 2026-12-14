@@ -28,9 +28,15 @@ type VerifyGate struct {
 	// Env holds extra KEY=VALUE entries for the child process. Each entry must
 	// be a valid KEY=VALUE pair with a non-empty key.
 	Env []string `json:"env,omitempty"`
+	// Paths declares slash-separated relative globs (or a directory when the
+	// pattern ends with "/") that scope the gate for `qakit verify --changed`:
+	// the gate runs when any file changed relative to the given git revision
+	// matches. An empty list always runs (the gate is unscoped).
+	Paths []string `json:"paths,omitempty"`
 }
 
-// Validate checks that the gate's name, command, and env entries are well-formed.
+// Validate checks that the gate's name, command, env entries, and path globs
+// are well-formed.
 func (g VerifyGate) Validate() error {
 	if strings.TrimSpace(g.Name) == "" {
 		return fmt.Errorf("verify gate name must not be empty")
@@ -42,6 +48,17 @@ func (g VerifyGate) Validate() error {
 		key, _, found := strings.Cut(e, "=")
 		if !found || strings.TrimSpace(key) == "" {
 			return fmt.Errorf("verify gate %q has invalid env entry %q (expected KEY=VALUE)", g.Name, e)
+		}
+	}
+	for _, p := range g.Paths {
+		if strings.TrimSpace(p) == "" {
+			return fmt.Errorf("verify gate %q has an empty paths entry", g.Name)
+		}
+		if strings.Contains(p, `\`) {
+			return fmt.Errorf("verify gate %q paths entry %q must use forward slashes", g.Name, p)
+		}
+		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "../") || p == ".." {
+			return fmt.Errorf("verify gate %q paths entry %q must stay inside the repository", g.Name, p)
 		}
 	}
 	return nil
