@@ -15,7 +15,7 @@ import (
 // test binary as the child command and reads its behavior from env.
 func TestRunCommandInDirHelper(t *testing.T) {
 	if os.Getenv("QAKIT_INIT_HELPER") != "1" {
-		t.Skip("helper process")
+		return
 	}
 	if os.Getenv("QAKIT_INIT_HELPER_FAIL") == "1" {
 		os.Exit(3)

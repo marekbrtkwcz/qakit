@@ -148,7 +148,7 @@ func TestAuditRecursiveOutputAndWorkspaceError(t *testing.T) {
 // re-executes the test binary as a verify gate and reads the outcome from env.
 func TestRecursiveGateHelper(t *testing.T) {
 	if os.Getenv("QAKIT_CLI_GATE_HELPER") != "1" {
-		t.Skip("helper process")
+		return
 	}
 	if os.Getenv("QAKIT_CLI_GATE_FAIL") == "1" {
 		os.Exit(1)
