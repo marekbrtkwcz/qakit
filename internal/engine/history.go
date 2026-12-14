@@ -185,6 +185,7 @@ type ReportOptions struct {
 	Dir        string
 	Last       int      // <= 0 uses DefaultReportWindow
 	JUnitPaths []string // optional JUnit XML files or directories for per-test flakiness & latency analysis
+	Pyramid    bool     // include static test-pyramid layer distribution (unit / api / e2e / perf)
 }
 
 // GateDurationTrend tracks latency drift for one gate across recorded runs.
@@ -228,6 +229,7 @@ type ReportResult struct {
 	GateDurations  []GateDurationTrend `json:"gateDurations,omitempty"`
 	Waivers        WaiverTrend         `json:"waivers"`
 	JUnit          *JUnitAnalysis      `json:"junit,omitempty"`
+	Pyramid        *PyramidSummary     `json:"pyramid,omitempty"`
 	Recent         []HistoryEntry      `json:"recent,omitempty"`
 }
 
@@ -254,6 +256,13 @@ func Report(opts ReportOptions) (ReportResult, error) {
 			return ReportResult{}, jerr
 		}
 		res.JUnit = &ja
+	}
+	if opts.Pyramid {
+		py, perr := AnalyzePyramid(dir)
+		if perr != nil {
+			return ReportResult{}, perr
+		}
+		res.Pyramid = &py
 	}
 
 	f, err := os.Open(path)

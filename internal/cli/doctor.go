@@ -60,6 +60,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 		checkCSV string
 		dir      string
 		fix      bool
+		checkEnv bool
 	)
 
 	cmd := &cobra.Command{
@@ -94,6 +95,17 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 			// as both a warning and a fix.
 			warnings := doctor.RepoWarningsWithVersion(dir, m, resolvedVersion())
 
+			var envReport *doctor.EnvReport
+			missingEnv := 0
+			if checkEnv {
+				er, eerr := doctor.CheckEnv(dir)
+				if eerr != nil {
+					return eerr
+				}
+				envReport = &er
+				missingEnv = er.Missing
+			}
+
 			if opts.json {
 				payload := struct {
 					OS              string               `json:"os"`
@@ -103,6 +115,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					Modules         []string             `json:"modules,omitempty"`
 					MissingRequired int                  `json:"missingRequired"`
 					Tools           []doctor.CheckResult `json:"tools"`
+					Env             *doctor.EnvReport    `json:"env,omitempty"`
 					Warnings        []string             `json:"warnings,omitempty"`
 					Fixes           []doctor.FixResult   `json:"fixes,omitempty"`
 				}{
@@ -111,6 +124,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 					Dir:             dir,
 					MissingRequired: missingRequired,
 					Tools:           results,
+					Env:             envReport,
 					Warnings:        warnings,
 					Fixes:           fixes,
 				}
@@ -123,6 +137,9 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				}
 				if missingRequired > 0 {
 					return requiredToolsError(results, missingRequired)
+				}
+				if missingEnv > 0 {
+					return fmt.Errorf("%d required environment variable(s) missing from env/.env", missingEnv)
 				}
 				if failedFixes > 0 {
 					return fmt.Errorf("%d automatic fix(es) failed", failedFixes)
@@ -158,8 +175,34 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 				}
 			}
 
+			if envReport != nil {
+				fmt.Fprintln(out)
+				if !envReport.Exists {
+					fmt.Fprintf(out, "%sNo .env.example found at %s (skipping env validation).\n", headerPrefix("ℹ️", plain), envReport.ExamplePath)
+				} else {
+					fmt.Fprintf(out, "Environment (%s: %d/%d set):\n", envReport.ExamplePath, envReport.SetCount, envReport.Total)
+					for _, v := range envReport.Vars {
+						badge := "✅ ok"
+						if plain {
+							badge = "[OK]"
+						}
+						if !v.Set {
+							if plain {
+								badge = "[MISSING]"
+							} else {
+								badge = "❌ missing"
+							}
+						}
+						fmt.Fprintf(out, "  %s %-24s (%s)\n", padRight(badge, doctorColumnWidth), v.Name, v.Source)
+					}
+				}
+			}
+
 			if missingRequired > 0 {
 				return requiredToolsError(results, missingRequired)
+			}
+			if missingEnv > 0 {
+				return fmt.Errorf("%d required environment variable(s) missing from env/.env", missingEnv)
 			}
 			if failedFixes > 0 {
 				return fmt.Errorf("%d automatic fix(es) failed", failedFixes)
@@ -171,5 +214,6 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&checkCSV, "check", "", fmt.Sprintf("Comma-separated tools to check (%s)", strings.Join(doctor.ToolNames(), ",")))
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory to inspect for .qakit.json preset requirements")
 	cmd.Flags().BoolVar(&fix, "fix", false, "Automatically repair common repo config issues (git hooks path, AGENTS.md references in CLAUDE.md/GEMINI.md)")
+	cmd.Flags().BoolVar(&checkEnv, "env", false, "Verify every variable in .env.example is set in the environment or local .env (never prints values)")
 	return cmd
 }

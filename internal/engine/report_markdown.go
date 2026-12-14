@@ -11,7 +11,7 @@ import (
 // the report gets the same summary surface `qakit check` has.
 func WriteReportMarkdown(w io.Writer, res ReportResult) error {
 	var sb strings.Builder
-	if (!res.Exists || res.TotalRuns == 0) && res.JUnit == nil {
+	if (!res.Exists || res.TotalRuns == 0) && res.JUnit == nil && res.Pyramid == nil {
 		fmt.Fprintf(&sb, "## qakit report — no local history\n\n")
 		fmt.Fprintf(&sb, "No runs recorded yet at `%s`. Opt in locally (zero network) with `qakit check --record` (or `verify`/`audit --record`).\n",
 			res.HistoryPath)
@@ -69,6 +69,18 @@ func WriteReportMarkdown(w io.Writer, res ReportResult) error {
 			for _, fc := range res.JUnit.FlakyCases {
 				fmt.Fprintf(&sb, "| `%s` | %d | %d | %.3fs |\n", fc.ID, fc.Passes, fc.Failures, fc.MaxDurationSec)
 			}
+		}
+	}
+
+	if res.Pyramid != nil {
+		fmt.Fprintf(&sb, "\n### Test pyramid\n\n")
+		fmt.Fprintf(&sb, "| Layer | Files | Cases | Share |\n")
+		fmt.Fprintf(&sb, "| :--- | :--- | :--- | :--- |\n")
+		for _, l := range res.Pyramid.Layers {
+			fmt.Fprintf(&sb, "| `%s` | %d | %d | %.1f%% |\n", l.Layer, l.Files, l.Cases, l.Pct)
+		}
+		if res.Pyramid.InvertedPyramid {
+			fmt.Fprintf(&sb, "\n> **Warning:** %s\n", res.Pyramid.Warning)
 		}
 	}
 

@@ -154,3 +154,43 @@ func TestCheckRunsTraceStageWithFlag(t *testing.T) {
 		t.Errorf("expected trace stage failure in check output:\n%s", out.String())
 	}
 }
+
+func TestDoctorEnvAndReportPyramidCLI(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte("TEST_PRESENT=1\nTEST_MISSING=\n"), 0o644); err != nil {
+		t.Fatalf("write .env.example: %v", err)
+	}
+	t.Setenv("TEST_PRESENT", "secret-val-do-not-print")
+	t.Setenv("TEST_MISSING", "")
+
+	var docOut bytes.Buffer
+	docCmd := NewRootCmd()
+	docCmd.SetOut(&docOut)
+	docCmd.SetErr(&docOut)
+	docCmd.SetArgs([]string{"doctor", "--dir", dir, "--check", "go", "--env", "--plain"})
+	if err := docCmd.Execute(); err == nil {
+		t.Fatalf("expected doctor --env error when TEST_MISSING is unset\n%s", docOut.String())
+	}
+	if !strings.Contains(docOut.String(), "TEST_MISSING") || strings.Contains(docOut.String(), "secret-val-do-not-print") {
+		t.Errorf("unexpected doctor --env output:\n%s", docOut.String())
+	}
+
+	e2eFile := filepath.Join(dir, "e2e", "app.spec.ts")
+	if err := os.MkdirAll(filepath.Dir(e2eFile), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(e2eFile, []byte("test('a', () => {});\n"), 0o644); err != nil {
+		t.Fatalf("write e2e: %v", err)
+	}
+	var repOut bytes.Buffer
+	repCmd := NewRootCmd()
+	repCmd.SetOut(&repOut)
+	repCmd.SetErr(&repOut)
+	repCmd.SetArgs([]string{"report", "--dir", dir, "--pyramid", "--plain"})
+	if err := repCmd.Execute(); err != nil {
+		t.Fatalf("report --pyramid failed: %v\n%s", err, repOut.String())
+	}
+	if !strings.Contains(repOut.String(), "Test pyramid") || !strings.Contains(repOut.String(), "e2e") {
+		t.Errorf("unexpected report --pyramid output:\n%s", repOut.String())
+	}
+}

@@ -34,6 +34,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `flaky-quarantine` | All presets | `qa-flaky-quarantine` skill and an unmanaged `.qakit.quarantine.json` starter honored by `qakit verify`: active entries keep running the flaky gate without blocking CI, and once `expires` passes the gate blocks again. Manage entries with `qakit quarantine list\|add\|remove\|prune` instead of hand-editing the file. |
 | `visual-regression` | `ai-overlay`, `web-e2e` | `qa-visual-regression` skill enforcing deterministic Playwright `toHaveScreenshot` checks (pinned OS/fonts, `animations: "disabled"`, dynamic masking, zero blind `--update-snapshots`) plus an opt-in visual spec starter for `web-e2e`. |
 | `network-mocking` | All presets | `qa-network-mocking` skill enforcing deterministic mocking of unstable external APIs (MSW `onUnhandledRequest: "error"`, Playwright `page.route`/HAR replay, Python `respx`/`httpx.MockTransport`) plus starter helpers for `web-e2e`, `vitest`, and `python-pytest`. |
+| `ci-diagnostics` | All presets | `qa-ci-diagnostics` skill enforcing CI failure observability (Playwright `trace: "on-first-retry"`, fail on `pageerror`/`console.error`, `X-Request-ID`/`traceparent` correlation, PII scrubbing) plus correlation/error-guard starters for `web-e2e`, `api-only`, and `python-pytest`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)

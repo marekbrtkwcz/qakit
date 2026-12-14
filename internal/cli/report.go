@@ -20,6 +20,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 		summaryPath   string
 		githubSummary bool
 		junitPaths    []string
+		pyramid       bool
 	)
 
 	cmd := &cobra.Command{
@@ -37,6 +38,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 				Dir:        dir,
 				Last:       last,
 				JUnitPaths: junitPaths,
+				Pyramid:    pyramid,
 			})
 			if err != nil {
 				return err
@@ -84,10 +86,12 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().StringSliceVar(&junitPaths, "junit", nil, "JUnit XML file(s) or directory(ies) to analyze for per-test-case flakiness and slowest cases (repeatable)")
+	cmd.Flags().BoolVar(&pyramid, "pyramid", false, "Include static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Report the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories); a workspace without recorded history reports as empty")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "pyramid")
 	return cmd
 }
 
@@ -121,7 +125,7 @@ func runReportRecursive(cmd *cobra.Command, opts *globalOptions, dir string, las
 // never opted into recording is reported as such, not as an error.
 func printReport(out io.Writer, res engine.ReportResult, plain bool) {
 	fmt.Fprintf(out, "%sqakit report dir=%s\n\n", headerPrefix("📊", plain), res.Dir)
-	if (!res.Exists || res.TotalRuns == 0) && res.JUnit == nil {
+	if (!res.Exists || res.TotalRuns == 0) && res.JUnit == nil && res.Pyramid == nil {
 		fmt.Fprintf(out, "%sNo local history recorded yet at %s.\n", headerPrefix("ℹ️", plain), res.HistoryPath)
 		fmt.Fprintln(out, "Opt in locally (zero network) by running: qakit check --record  (or verify/audit --record)")
 		return
@@ -176,6 +180,16 @@ func printReport(out io.Writer, res engine.ReportResult, plain bool) {
 				fmt.Fprintf(out, "    %.3fs max (avg %.3fs, n=%d)  %s\n",
 					sc.MaxDurationSec, sc.AvgDurationSec, sc.Runs, sc.ID)
 			}
+		}
+	}
+
+	if res.Pyramid != nil {
+		fmt.Fprintf(out, "\nTest pyramid (%d file(s), %d test case(s)):\n", res.Pyramid.TotalFiles, res.Pyramid.TotalCases)
+		for _, l := range res.Pyramid.Layers {
+			fmt.Fprintf(out, "  %-6s %4d file(s)  %5d case(s)  (%5.1f%%)\n", l.Layer, l.Files, l.Cases, l.Pct)
+		}
+		if res.Pyramid.InvertedPyramid {
+			fmt.Fprintf(out, "  %s%s\n", headerPrefix("⚠️", plain), res.Pyramid.Warning)
 		}
 	}
 
