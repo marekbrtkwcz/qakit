@@ -288,6 +288,11 @@ func (s *Server) listTools() []Tool {
 					"fail_fast":   map[string]any{"type": "boolean", "description": "Stop on the first failing stage or gate."},
 					"ratchet":     map[string]any{"type": "boolean", "description": "Enable audit --ratchet (block coverage/baseline/waiver regressions vs HEAD or since)."},
 					"since":       map[string]any{"type": "string", "description": "Limit audit stage (and ratchet base) to changes since this git ref."},
+					"tags": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Narrow the verify stage to gates tagged with any of these labels (declared as \"tags\" on verify.gates entries) plus all untagged gates.",
+					},
 				},
 			},
 		},

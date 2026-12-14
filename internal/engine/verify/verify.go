@@ -240,16 +240,30 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	// Selection (--shard, --changed) applies after the explicit --gate filter
-	// and before anything runs: SkippedGates names what did not execute, so a
-	// green shard can never be read as a green suite.
+	// Selection applies after the explicit --gate filter and before anything
+	// runs: SkippedGates names what did not execute, so a green shard or
+	// tagged run can never be read as a green suite. --tags runs FIRST so its
+	// unknown-tag check sees the full resolved gate list, not a list already
+	// narrowed by --shard/--changed (a tag living on another shard is not
+	// "unknown").
 	shard, skipped := "", []string(nil)
+	if len(normalizeTags(opts.Tags)) > 0 {
+		var skippedTags []string
+		var terr error
+		gates, skippedTags, terr = applyTags(gates, opts.Tags)
+		if terr != nil {
+			return Result{}, terr
+		}
+		skipped = append(skipped, skippedTags...)
+	}
 	if opts.ShardCount > 0 || opts.ShardIndex > 0 {
+		var skippedShard []string
 		var serr error
-		gates, skipped, serr = applyShard(gates, opts.ShardIndex, opts.ShardCount)
+		gates, skippedShard, serr = applyShard(gates, opts.ShardIndex, opts.ShardCount)
 		if serr != nil {
 			return Result{}, serr
 		}
+		skipped = append(skipped, skippedShard...)
 		shard = fmt.Sprintf("%d/%d", opts.ShardIndex, opts.ShardCount)
 	}
 	if opts.ChangedBase != "" {
@@ -263,15 +277,6 @@ func Run(opts Options) (Result, error) {
 		var skippedChanged []string
 		gates, skippedChanged = applyChanged(gates, changed)
 		skipped = append(skipped, skippedChanged...)
-	}
-	if len(normalizeTags(opts.Tags)) > 0 {
-		var skippedTags []string
-		var terr error
-		gates, skippedTags, terr = applyTags(gates, opts.Tags)
-		if terr != nil {
-			return Result{}, terr
-		}
-		skipped = append(skipped, skippedTags...)
 	}
 	qf, err := LoadQuarantine(opts.Dir)
 	if err != nil {

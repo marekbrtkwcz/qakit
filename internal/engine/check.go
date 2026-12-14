@@ -32,9 +32,10 @@ type CheckOptions struct {
 	// base) only looks at changes since it, and the verify stage runs only
 	// gates whose "paths" globs match those changes.
 	Since string
-	// Gates, ShardIndex, and ShardCount narrow the verify stage exactly like
-	// the equivalent `qakit verify` flags.
+	// Gates, Tags, ShardIndex, and ShardCount narrow the verify stage exactly
+	// like the equivalent `qakit verify` flags.
 	Gates                 []string
+	Tags                  []string
 	ShardIndex            int
 	ShardCount            int
 	Exclude               []string
@@ -249,6 +250,7 @@ func Check(opts CheckOptions) (CheckResult, error) {
 		vr, err := Verify(VerifyOptions{
 			Dir:                   opts.Dir,
 			Gates:                 opts.Gates,
+			Tags:                  opts.Tags,
 			ShardIndex:            opts.ShardIndex,
 			ShardCount:            opts.ShardCount,
 			ChangedBase:           opts.Since, // one ref, two stages: audit scope + gate selection

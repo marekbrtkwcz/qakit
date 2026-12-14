@@ -322,14 +322,15 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 
 	case "qakit_check":
 		var args struct {
-			Dir        string `json:"dir"`
-			SkipDoctor bool   `json:"skip_doctor"`
-			SkipStatus bool   `json:"skip_status"`
-			SkipAudit  bool   `json:"skip_audit"`
-			SkipVerify bool   `json:"skip_verify"`
-			FailFast   bool   `json:"fail_fast"`
-			Ratchet    bool   `json:"ratchet"`
-			Since      string `json:"since"`
+			Dir        string   `json:"dir"`
+			SkipDoctor bool     `json:"skip_doctor"`
+			SkipStatus bool     `json:"skip_status"`
+			SkipAudit  bool     `json:"skip_audit"`
+			SkipVerify bool     `json:"skip_verify"`
+			FailFast   bool     `json:"fail_fast"`
+			Ratchet    bool     `json:"ratchet"`
+			Since      string   `json:"since"`
+			Tags       []string `json:"tags"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -344,6 +345,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			FailFast:              args.FailFast,
 			Ratchet:               args.Ratchet,
 			Since:                 args.Since,
+			Tags:                  args.Tags,
 			OverlayApprover:       denyRemoteFetch,
 			RequireCommittedGates: true,
 			Context:               ctx,

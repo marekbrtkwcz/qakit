@@ -902,3 +902,33 @@ func TestVerifyTagSelection(t *testing.T) {
 		t.Fatalf("untagged preset must refuse --tags, got %v", err)
 	}
 }
+
+// --tags is applied before --shard/--changed, so the unknown-tag check sees
+// the full resolved gate list: a tag living on another shard is not an error,
+// the shard simply skips that gate afterwards.
+func TestVerifyTagsApplyBeforeShard(t *testing.T) {
+	dir := t.TempDir()
+	gatesFn := staticGates(
+		GateCommand{Name: "lint", Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"}, Env: []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=pass"}},
+		GateCommand{Name: "tests-smoke", Tags: []string{"smoke"}, Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"}, Env: []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=pass"}},
+		GateCommand{Name: "tests-regression", Tags: []string{"regression"}, Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"}, Env: []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=pass"}},
+	)
+	verifyTestManifest(t, dir, "api-only")
+
+	// Shard 1/2 of the tag-filtered list [lint, tests-smoke] runs lint only;
+	// no "unknown tag" error even though the smoke gate lands on the other shard.
+	res, err := Run(Options{Dir: dir, Tags: []string{"smoke"}, ShardIndex: 1, ShardCount: 2, Rounds: 1, presetGatesFn: gatesFn})
+	if err != nil {
+		t.Fatalf("tags+shard run: %v", err)
+	}
+	if len(res.ConfiguredGates) != 1 || res.ConfiguredGates[0] != "lint" {
+		t.Fatalf("shard 1/2 after tags must run lint only, got %v", res.ConfiguredGates)
+	}
+	skipped := map[string]bool{}
+	for _, s := range res.SkippedGates {
+		skipped[s] = true
+	}
+	if !skipped["tests-smoke"] || !skipped["tests-regression"] {
+		t.Fatalf("both tagged gates must be named as skipped, got %v", res.SkippedGates)
+	}
+}

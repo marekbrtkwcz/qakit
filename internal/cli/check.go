@@ -29,6 +29,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		ratchet       bool
 		since         string
 		gates         []string
+		tags          []string
 		shard         string
 		junitPath     string
 		excludes      []string
@@ -54,17 +55,17 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 				return err
 			}
 			// The same selection rules `qakit verify` enforces: an explicit
-			// gate list already narrows the run, and a partial run must not
-			// enter the trend history.
-			if len(gates) > 0 && (shard != "" || since != "") {
-				return fmt.Errorf("--gate cannot be combined with --shard or --since (both already narrow the verify stage)")
+			// gate list already narrows the run, and a partial run (any
+			// selection flag) must not enter the trend history.
+			if len(gates) > 0 && (shard != "" || since != "" || len(tags) > 0) {
+				return fmt.Errorf("--gate cannot be combined with --shard, --since, or --tags (they already narrow the verify stage)")
 			}
-			if record && since != "" {
-				return fmt.Errorf("--record cannot be combined with --since (a partial verify run must not enter the trend history)")
+			if record && (since != "" || shard != "" || len(gates) > 0 || len(tags) > 0) {
+				return fmt.Errorf("--record cannot be combined with --since, --shard, --gate, or --tags (a partial verify run must not enter the trend history)")
 			}
 
 			if recursive {
-				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, sarifPath, junitPath, ctx)
+				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet, since, gates, tags, shardIndex, shardCount, excludes, rounds, timeout, sarifPath, junitPath, ctx)
 			}
 			res, err := engine.Check(engine.CheckOptions{
 				Dir:             dir,
@@ -80,6 +81,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 				Ratchet:         ratchet,
 				Since:           since,
 				Gates:           gates,
+				Tags:            tags,
 				ShardIndex:      shardIndex,
 				ShardCount:      shardCount,
 				Exclude:         excludes,
@@ -183,6 +185,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Enable --ratchet in the audit stage (block coverage/baseline/waiver regressions)")
 	cmd.Flags().StringVar(&since, "since", "", "Git ref scoping two stages: the audit (and ratchet base) only looks at changes since it, and the verify stage runs only gates whose \"paths\" globs match those changes")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named verify gate; repeatable (rejects unknown names)")
+	cmd.Flags().StringSliceVar(&tags, "tags", nil, "Run only verify gates tagged with any of these labels plus all untagged gates (tags declared as \"tags\" in .qakit.json verify.gates; a tag matching no gate is an error)")
 	cmd.Flags().StringVar(&shard, "shard", "", "Run only the i-th of n shards of the verify gate list (e.g. --shard 2/3); run all n shards as parallel CI jobs to cover the list")
 	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report for the verify stage to this path")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "Additional paths/globs to exclude in the audit stage (repeatable)")
@@ -214,7 +217,7 @@ func checkStageBadge(status string, plain bool) string {
 	}
 }
 
-func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, sarifPath, junitPath string, ctx context.Context) error {
+func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet bool, since string, gates, tags []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, sarifPath, junitPath string, ctx context.Context) error {
 	res, err := engine.CheckRecursive(engine.CheckOptions{
 		Dir:             dir,
 		QakitVersion:    resolvedVersion(),
@@ -229,6 +232,7 @@ func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skip
 		Ratchet:         ratchet,
 		Since:           since,
 		Gates:           gates,
+		Tags:            tags,
 		ShardIndex:      shardIndex,
 		ShardCount:      shardCount,
 		Exclude:         excludes,

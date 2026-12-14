@@ -158,3 +158,66 @@ func TestCheckCLISinceScopesVerifyAndNewFlagsFlow(t *testing.T) {
 		}
 	}
 }
+
+// `check --tags` narrows the verify stage exactly like `qakit verify --tags`,
+// and --record refuses to combine with any selection flag (a partial verify
+// run must not enter the trend history).
+func TestCheckCLITagsNarrowVerifyStage(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"agy"}}); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	m, err := manifest.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := func(name string, tags ...string) manifest.VerifyGate {
+		return manifest.VerifyGate{
+			Name:    name,
+			Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"},
+			Tags:    tags,
+		}
+	}
+	m.Verify = &manifest.VerifyConfig{Gates: []manifest.VerifyGate{
+		helper("lint"),
+		helper("tests-smoke", "smoke"),
+		helper("tests-regression", "regression"),
+	}}
+	if err := manifest.Save(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	out, _, err := runCLI("check", "--dir", dir, "--tags", "smoke", "--skip-doctor", "--skip-audit", "--skip-status", "--json")
+	if err != nil {
+		t.Fatalf("check --tags smoke: %v\n%s", err, out)
+	}
+	var res engine.CheckResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("unmarshal: %v\n%s", jerr, out)
+	}
+	if res.Verify == nil {
+		t.Fatal("verify stage must have run")
+	}
+	if strings.Join(res.Verify.ConfiguredGates, ",") != "lint,tests-smoke" ||
+		len(res.Verify.SkippedGates) != 1 || res.Verify.SkippedGates[0] != "tests-regression" {
+		t.Fatalf("verify stage must run lint+tests-smoke and skip tests-regression, got %+v", res.Verify)
+	}
+	if len(res.Verify.Tags) != 1 || res.Verify.Tags[0] != "smoke" {
+		t.Fatalf("verify result must carry tags=[smoke], got %v", res.Verify.Tags)
+	}
+
+	// Selection combos that would fake a full run or pollute history.
+	for name, args := range map[string][]string{
+		"gate with tags":   {"check", "--dir", dir, "--gate", "lint", "--tags", "smoke"},
+		"record with tags": {"check", "--dir", dir, "--tags", "smoke", "--record"},
+		"record with gate": {"check", "--dir", dir, "--gate", "lint", "--record"},
+		"record with shard": {"check", "--dir", dir, "--shard", "1/2", "--record"},
+		"unknown tag":      {"check", "--dir", dir, "--tags", "smok"},
+	} {
+		if _, _, cerr := runCLI(args...); cerr == nil {
+			t.Errorf("%s: expected an error, got none", name)
+		}
+	}
+}
