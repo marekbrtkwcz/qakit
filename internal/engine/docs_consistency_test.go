@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marekbrtkwcz/qakit/assets"
 	"github.com/marekbrtkwcz/qakit/internal/adapter"
+	"github.com/marekbrtkwcz/qakit/internal/cli"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -119,4 +121,105 @@ func TestRoadmapDiagramShowsLatestRelease(t *testing.T) {
 	if !strings.Contains(rest[:end], "v"+minor) {
 		t.Errorf("docs/ROADMAP.md: mermaid diagram does not mention v%s; add a release node for %s", minor, version)
 	}
+}
+
+// sectionRows extracts the table rows of a README section: every line
+// starting with "| `name`" inside the given "## " heading.
+func sectionRows(t *testing.T, readme, heading string) map[string]bool {
+	t.Helper()
+	start := strings.Index(readme, heading)
+	if start < 0 {
+		t.Fatalf("README.md: no %q heading", heading)
+	}
+	rest := readme[start:]
+	end := strings.Index(rest[len(heading):], "\n## ")
+	if end >= 0 {
+		rest = rest[:len(heading)+end]
+	}
+	rows := make(map[string]bool)
+	for _, line := range strings.Split(rest, "\n") {
+		m := regexp.MustCompile(`^\|\s*` + "`" + `([a-z0-9-]+)` + "`" + `\s*\|`).FindStringSubmatch(line)
+		if m != nil {
+			rows[m[1]] = true
+		}
+	}
+	if len(rows) == 0 {
+		t.Fatalf("README.md: section %q has no %q table rows", heading, "| `name` |")
+	}
+	return rows
+}
+
+// requireSameSet fails with a precise diff when the documented set and the
+// code set disagree, so the failure names exactly what to edit.
+func requireSameSet(t *testing.T, doc, code map[string]bool, docName, codeName string) {
+	t.Helper()
+	for name := range code {
+		if !doc[name] {
+			t.Errorf("%s: %s lists %q but %s does not (add or fix the row)", docName, codeName, name, docName)
+		}
+	}
+	for name := range doc {
+		if !code[name] {
+			t.Errorf("%s: %s lists %q which %s no longer ships (drop the stale row)", docName, docName, name, codeName)
+		}
+	}
+}
+
+// TestDocsListEveryPreset pins the README preset table to the embedded
+// registry: a preset must be documented before it ships, and a removed
+// preset must not leave a stale row behind.
+func TestDocsListEveryPreset(t *testing.T) {
+	doc := sectionRows(t, repoFile(t, "README.md"), "## 📦 Presets")
+	code := make(map[string]bool)
+	for _, p := range assets.AvailablePresets() {
+		code[p] = true
+	}
+	requireSameSet(t, doc, code, "README.md preset table", "assets.AvailablePresets()")
+}
+
+// TestDocsListEveryModule pins the README module table to the embedded
+// registry, the same contract TestDocsListEveryPreset holds for presets.
+func TestDocsListEveryModule(t *testing.T) {
+	doc := sectionRows(t, repoFile(t, "README.md"), "## 🧩 Attachable Modules")
+	code := make(map[string]bool)
+	for _, m := range assets.AvailableModules() {
+		code[m] = true
+	}
+	requireSameSet(t, doc, code, "README.md module table", "assets.AvailableModules()")
+}
+
+// TestDocsListEveryCommand pins the AGENTS.md command enumeration to the
+// Cobra root: a command that ships without a doc entry (or a doc entry whose
+// command was removed) is exactly the drift this suite exists to catch.
+func TestDocsListEveryCommand(t *testing.T) {
+	agents := repoFile(t, "AGENTS.md")
+	line := ""
+	for _, l := range strings.Split(agents, "\n") {
+		if strings.Contains(l, "Cobra commands (") {
+			line = l
+			break
+		}
+	}
+	if line == "" {
+		t.Fatal("AGENTS.md: no \"Cobra commands (...)\" enumeration")
+	}
+	open := strings.Index(line, "Cobra commands (")
+	close := strings.Index(line[open:], ")")
+	if close < 0 {
+		t.Fatal("AGENTS.md: unterminated \"Cobra commands (...)\" enumeration")
+	}
+	doc := make(map[string]bool)
+	for _, m := range regexp.MustCompile("`([a-z][a-z-]*)`").FindAllStringSubmatch(line[open:open+close], -1) {
+		doc[m[1]] = true
+	}
+
+	code := make(map[string]bool)
+	for _, c := range cli.NewRootCmd().Commands() {
+		switch c.Name() {
+		case "help", "completion": // cobra built-ins, never documented by hand
+		default:
+			code[c.Name()] = true
+		}
+	}
+	requireSameSet(t, doc, code, "AGENTS.md command list", "cli.NewRootCmd()")
 }
