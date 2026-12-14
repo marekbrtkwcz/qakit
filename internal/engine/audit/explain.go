@@ -145,6 +145,24 @@ var ruleExplanations = map[Rule]RuleExplanation{
 		GoodExample:   `resp = httpx.get(url, verify=test_ca_bundle)`,
 		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="ephemeral self-signed staging cert without CA bundle"`,
 	},
+	RuleHardcodedSecret: {
+		Rule:          RuleHardcodedSecret,
+		Summary:       ruleDescriptions[RuleHardcodedSecret],
+		Why:           "Hardcoded JWT bearer tokens, API keys (`AKIA...`, `ghp_...`, `sk-proj-...`, `glpat-...`), or private keys committed in test files leak credentials into git history and CI logs.",
+		Fix:           "Load credentials from environment variables (`process.env`, `os.Getenv`, `os.environ`) or mint ephemeral synthetic tokens inside test fixtures.",
+		BadExample:    `const headers = { Authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" };`,
+		GoodExample:   `const headers = { Authorization: "Bearer " + process.env.API_TEST_TOKEN };`,
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="synthetic key fixture for secret-scanner regression test"`,
+	},
+	RuleProdURLInTest: {
+		Rule:          RuleProdURLInTest,
+		Summary:       ruleDescriptions[RuleProdURLInTest],
+		Why:           "Hardcoding production hostnames (`https://prod...`, `https://api.production...`) in test code risks running mutating or load tests against live customer environments.",
+		Fix:           "Read the target URL from environment config (`BASE_URL` / `.env.example`) and use RFC 2606 domains (`*.example.test`) or `localhost` for fixtures.",
+		BadExample:    `await page.goto("https://prod.acme.io/checkout");`,
+		GoodExample:   `await page.goto(env.BASE_URL + "/checkout");`,
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="read-only synthetic uptime check against public status page"`,
+	},
 }
 
 // ExplainAllRules returns explanations for every audit rule in canonical order.

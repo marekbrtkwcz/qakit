@@ -16,14 +16,18 @@ import (
 // CheckOptions configures the combined `qakit check` workflow (doctor + status +
 // audit + verify in one pass).
 type CheckOptions struct {
-	Dir          string
-	QakitVersion string
-	SkipDoctor   bool
-	SkipStatus   bool
-	SkipAudit    bool
-	SkipVerify   bool
-	FailFast     bool
-	Ratchet      bool
+	Dir           string
+	QakitVersion  string
+	SkipDoctor    bool
+	SkipStatus    bool
+	SkipAudit     bool
+	SkipTrace     bool
+	SkipVerify    bool
+	Trace         bool // always include trace stage even when no test plans exist
+	TracePlansDir string
+	TraceStrict   bool
+	FailFast      bool
+	Ratchet       bool
 	// Since is one git ref scoping two stages: the audit (and its ratchet
 	// base) only looks at changes since it, and the verify stage runs only
 	// gates whose "paths" globs match those changes.
@@ -66,6 +70,7 @@ type CheckResult struct {
 	Doctor   *CheckDoctorResult `json:"doctor,omitempty"`
 	Status   *StatusResult      `json:"status,omitempty"`
 	Audit    *AuditResult       `json:"audit,omitempty"`
+	Trace    *TraceResult       `json:"trace,omitempty"`
 	Verify   *VerifyResult      `json:"verify,omitempty"`
 }
 
@@ -195,6 +200,40 @@ func Check(opts CheckOptions) (CheckResult, error) {
 					Name:   "audit",
 					Status: "pass",
 					Detail: fmt.Sprintf("%d scanned, 0 findings (%d active waiver(s), %d opt-in(s))", au.ScannedFiles, au.Waived, au.OptedIn),
+				})
+			}
+		}
+		if opts.FailFast && !res.Passed {
+			return res, nil
+		}
+	}
+
+	// 3b. trace (opt-in via Trace or TraceStrict so existing repos with legacy
+	// docs/test-plans files do not break unexpectedly on `qakit check`).
+	if (opts.Trace || opts.TraceStrict) && !opts.SkipTrace {
+		tr, terr := Trace(TraceOptions{
+			Dir:      opts.Dir,
+			PlansDir: opts.TracePlansDir,
+			Strict:   opts.TraceStrict,
+		})
+		if terr != nil {
+			recordExit(1)
+			res.Stages = append(res.Stages, CheckStage{Name: "trace", Status: "fail", ExitCode: 1, Detail: terr.Error()})
+		} else {
+			res.Trace = &tr
+			if !tr.Passed {
+				recordExit(2)
+				res.Stages = append(res.Stages, CheckStage{
+					Name:     "trace",
+					Status:   "fail",
+					ExitCode: 2,
+					Detail:   fmt.Sprintf("%d/%d covered (%.1f%%), %d uncovered, %d orphaned", tr.CoveredCount, tr.TotalPlanned, tr.CoveragePct, len(tr.Uncovered), len(tr.Orphaned)),
+				})
+			} else {
+				res.Stages = append(res.Stages, CheckStage{
+					Name:   "trace",
+					Status: "pass",
+					Detail: fmt.Sprintf("%d/%d scenarios covered (%.1f%%)", tr.CoveredCount, tr.TotalPlanned, tr.CoveragePct),
 				})
 			}
 		}

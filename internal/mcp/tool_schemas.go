@@ -112,14 +112,29 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_report",
-			Description: "Summarize the local run history from .qakit/history.jsonl (offline, opt-in): pass rate, most frequent flaky/failed/quarantined gates, and waiver count trends over recent runs. Read-only; never records or leaves the repository. Returns exists=false when the repository never opted into recording.",
+			Description: "Summarize the local run history from .qakit/history.jsonl (offline, opt-in): pass rate, most frequent flaky/failed/quarantined gates, gate duration drift, waiver count trends, and optional per-test-case JUnit XML flakiness/slowness diagnostics. Read-only; never records or leaves the repository. Returns exists=false when the repository never opted into recording.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
 				"type":                 "object",
 				"properties": map[string]any{
-					"dir":  map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
-					"last": map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "Number of most recent runs to aggregate (default: 20)."},
+					"dir":        map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"last":       map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "Number of most recent runs to aggregate (default: 20)."},
+					"junitPaths": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional JUnit XML files or directories to analyze for per-test-case flakiness and slowest cases."},
+				},
+			},
+		},
+		{
+			Name:        "qakit_trace",
+			Description: "Verify traceability between markdown test plans (CP-*, NB-*, SD-* under docs/test-plans, excluding TEMPLATE.md) and test code. Read-only; reports covered, uncovered, and orphaned scenario IDs.",
+			Annotations: readOnlyAnnotations(),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir":    map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"plans":  map[string]any{"type": "string", "description": "Directory containing markdown test plans relative to dir (defaults to 'docs/test-plans')."},
+					"strict": map[string]any{"type": "boolean", "description": "When true, uncovered NB-*/SD-* scenarios and orphaned test IDs also fail the check (default: only uncovered CP-* fail)."},
 				},
 			},
 		},

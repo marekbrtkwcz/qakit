@@ -19,6 +19,9 @@ var (
 	pyFailUnderRe      = regexp.MustCompile(`(?m)^\s*fail_under\s*=\s*(\d+(?:\.\d+)?)`)
 	jsCoverageBlockRe  = regexp.MustCompile(`(?s)(?:coverageThreshold|thresholds)\s*:\s*\{`)
 	jsThresholdFieldRe = regexp.MustCompile(`["']?(lines|branches|functions|statements)["']?\s*:\s*(\d+(?:\.\d+)?)`)
+	jsTestDefRe        = regexp.MustCompile(`\b(?:test|it)\s*(?:\.\s*each\s*\([^)]*\))?\s*\(`)
+	pyTestDefRe        = regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\(`)
+	goTestDefRe        = regexp.MustCompile(`^func\s+Test\w+\s*\(`)
 )
 
 // runRatchet compares coverage thresholds, baseline debt count, and waiver
@@ -172,7 +175,66 @@ func runRatchet(dir, since string, excludes []string, baselinePath string, curre
 		})
 	}
 
+	// 5. Test-count ratchet: prevent silently deleting tests from modified or
+	// deleted test files relative to baseRef.
+	if diffOut, derr := git("diff", "--name-only", baseRef); derr == nil {
+		for _, rel := range strings.Split(strings.TrimSpace(string(diffOut)), "\n") {
+			rel = strings.TrimSpace(rel)
+			if rel == "" || skippedAtRef(rel, excludes) || !isRatchetTestFile(rel) {
+				continue
+			}
+			baseData, serr := git("show", baseRef+":./"+rel)
+			if serr != nil || isBinary(baseData) {
+				continue
+			}
+			baseTests := countTestsInSource(rel, baseData)
+			if baseTests == 0 {
+				continue
+			}
+			curTests := 0
+			if curData, rerr := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel))); rerr == nil && !isBinary(curData) {
+				curTests = countTestsInSource(rel, curData)
+			}
+			if curTests < baseTests {
+				findings = append(findings, Finding{
+					Path:    rel,
+					Line:    1,
+					Rule:    RuleRatchetRegression,
+					Status:  StatusUnwaived,
+					Snippet: fmt.Sprintf("ratchet: test count dropped from %d to %d", baseTests, curTests),
+				})
+			}
+		}
+	}
+
 	return findings, nil
+}
+
+func isRatchetTestFile(relSlash string) bool {
+	lower := strings.ToLower(relSlash)
+	return isJSTestFile(lower) || isPyTestFile(lower) || strings.HasSuffix(lower, "_test.go")
+}
+
+func countTestsInSource(relSlash string, data []byte) int {
+	decoded := decodeText(data)
+	lang := langForFile(relSlash)
+	codeLines, _ := maskSource(string(decoded), lang)
+	count := 0
+	for _, line := range codeLines {
+		switch lang {
+		case langJS:
+			count += len(jsTestDefRe.FindAllStringIndex(line, -1))
+		case langPython:
+			if pyTestDefRe.MatchString(line) {
+				count++
+			}
+		case langGo:
+			if goTestDefRe.MatchString(line) {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 func isCoverageConfigFile(lower string) bool {

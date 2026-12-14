@@ -202,3 +202,61 @@ func RetryWait() { time.Sleep(time.Millisecond) }
 		t.Errorf("Waived = %d, want 1 (waived time.Sleep in pkg/client_test.go)", res.Waived)
 	}
 }
+
+func TestAuditDetectsHardcodedSecretsAndProdURLs(t *testing.T) {
+	dir := t.TempDir()
+	// Assemble synthetic tokens/URLs dynamically so this Go test file itself stays clean under dogfood audit.
+	fakeJWT := "Bearer " + "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTYifQ.sig"
+	fakeAWS := "AKIA" + "IOSFODNN7EXAMPLE"
+	fakeProd1 := "https://" + "prod.acme.io/checkout"
+	fakeProd2 := "https://" + "api.production.acme.io/v1"
+
+	files := map[string]string{
+		"e2e/auth.spec.ts": "test('creds', async ({ page }) => {\n" +
+			"  const hdr = '" + fakeJWT + "';\n" +
+			"  await page.goto('" + fakeProd1 + "');\n" +
+			"  // Safe fixtures (no false positives):\n" +
+			"  await page.goto('https://prod.example.test/checkout');\n" +
+			"  await page.goto('http://localhost:3000');\n" +
+			"  const safe = 'test-token-123';\n" +
+			"  void hdr; void safe;\n" +
+			"});\n",
+		"tests/test_api.py": "def test_secret():\n" +
+			"    key = '" + fakeAWS + "'\n" +
+			"    url = '" + fakeProd2 + "'\n" +
+			"    safe_url = 'https://api.production.example.com/v1'\n" +
+			"    assert key and url and safe_url\n",
+	}
+
+	for rel, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := map[string]int{}
+	for _, f := range res.Findings {
+		got[f.Path+":"+string(f.Rule)]++
+	}
+	for _, want := range []string{
+		"e2e/auth.spec.ts:hardcoded-secret",
+		"e2e/auth.spec.ts:prod-url-in-test",
+		"tests/test_api.py:hardcoded-secret",
+		"tests/test_api.py:prod-url-in-test",
+	} {
+		if got[want] != 1 {
+			t.Errorf("%s count = %d, want 1 (all findings: %+v)", want, got[want], res.Findings)
+		}
+	}
+	if len(res.Findings) != 4 {
+		t.Errorf("total findings = %d, want 4: %+v", len(res.Findings), res.Findings)
+	}
+}

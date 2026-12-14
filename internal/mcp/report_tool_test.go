@@ -2,6 +2,8 @@ package mcp_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -82,5 +84,52 @@ func TestMCPReportTool(t *testing.T) {
 	}
 	if !strings.Contains(empty, `"exists": false`) {
 		t.Errorf("a repository without history must report exists=false:\n%s", empty)
+	}
+
+	// Optional junitPaths surfaces per-test-case flakiness over MCP.
+	junitDir := t.TempDir()
+	junitFile := filepath.Join(junitDir, "run.xml")
+	junitXML := `<testsuite name="e2e"><testcase classname="pay.spec.ts" name="charge" time="0.5"/><testcase classname="pay.spec.ts" name="charge" time="0.7"><failure message="timeout"/></testcase></testsuite>`
+	if err := os.WriteFile(junitFile, []byte(junitXML), 0o644); err != nil {
+		t.Fatalf("write junit: %v", err)
+	}
+	withJUnit, isErr := toolText(t, callTool(t, "qakit_report", map[string]any{"dir": junitDir, "junitPaths": []string{junitFile}}))
+	if isErr {
+		t.Fatalf("qakit_report with junitPaths failed: %s", withJUnit)
+	}
+	var parsed engine.ReportResult
+	if err := json.Unmarshal([]byte(withJUnit), &parsed); err != nil {
+		t.Fatalf("unmarshal qakit_report with junitPaths: %v\n%s", err, withJUnit)
+	}
+	if parsed.JUnit == nil || len(parsed.JUnit.FlakyCases) != 1 || parsed.JUnit.FlakyCases[0].ID != "pay.spec.ts > charge" {
+		t.Errorf("expected flaky test case in MCP qakit_report, got: %+v", parsed.JUnit)
+	}
+}
+
+func TestMCPTraceTool(t *testing.T) {
+	dir := t.TempDir()
+	planPath := filepath.Join(dir, "docs", "test-plans", "orders.md")
+	if err := os.MkdirAll(filepath.Dir(planPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(planPath, []byte("- CP-001 place order\n- CP-002 cancel order\n"), 0o644); err != nil {
+		t.Fatalf("write plan: %v", err)
+	}
+	testPath := filepath.Join(dir, "tests", "orders.spec.ts")
+	if err := os.MkdirAll(filepath.Dir(testPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(testPath, []byte(`test("CP-001 place order", () => {});`), 0o644); err != nil {
+		t.Fatalf("write test: %v", err)
+	}
+
+	text, isErr := toolText(t, callTool(t, "qakit_trace", map[string]any{"dir": dir}))
+	if isErr {
+		t.Fatalf("qakit_trace failed: %s", text)
+	}
+	for _, want := range []string{`"passed": false`, `"CP-001"`, `"CP-002"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("qakit_trace missing %q:\n%s", want, text)
+		}
 	}
 }

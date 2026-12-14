@@ -130,3 +130,27 @@ func TestAuditExplainFlagPrintsInlineFixGuidance(t *testing.T) {
 		t.Errorf("expected inline fix guidance in output:\n%s", out.String())
 	}
 }
+
+func TestCheckRunsTraceStageWithFlag(t *testing.T) {
+	dir := t.TempDir()
+	planPath := filepath.Join(dir, "docs", "test-plans", "flow.md")
+	if err := os.MkdirAll(filepath.Dir(planPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(planPath, []byte("- CP-001 critical flow\n"), 0o644); err != nil {
+		t.Fatalf("write plan: %v", err)
+	}
+
+	var out bytes.Buffer
+	cmd := NewRootCmd()
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"check", "--dir", dir, "--trace", "--skip-doctor", "--skip-status", "--skip-audit", "--skip-verify", "--plain"})
+	err := cmd.Execute()
+	if ExitCodeOf(err) != ExitCodeDrift {
+		t.Fatalf("expected exit code %d when CP-001 is uncovered, got %d (err=%v)\n%s", ExitCodeDrift, ExitCodeOf(err), err, out.String())
+	}
+	if !strings.Contains(out.String(), "trace") || !strings.Contains(out.String(), "1 uncovered") {
+		t.Errorf("expected trace stage failure in check output:\n%s", out.String())
+	}
+}

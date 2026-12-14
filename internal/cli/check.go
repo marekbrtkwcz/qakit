@@ -21,7 +21,10 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		skipDoctor    bool
 		skipStatus    bool
 		skipAudit     bool
+		skipTrace     bool
 		skipVerify    bool
+		enableTrace   bool
+		traceStrict   bool
 		failFast      bool
 		ratchet       bool
 		since         string
@@ -61,7 +64,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if recursive {
-				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, sarifPath, junitPath, ctx)
+				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, sarifPath, junitPath, ctx)
 			}
 			res, err := engine.Check(engine.CheckOptions{
 				Dir:             dir,
@@ -69,7 +72,10 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 				SkipDoctor:      skipDoctor,
 				SkipStatus:      skipStatus,
 				SkipAudit:       skipAudit,
+				SkipTrace:       skipTrace,
 				SkipVerify:      skipVerify,
+				Trace:           enableTrace,
+				TraceStrict:     traceStrict,
 				FailFast:        failFast,
 				Ratchet:         ratchet,
 				Since:           since,
@@ -169,6 +175,9 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&skipDoctor, "skip-doctor", false, "Skip the doctor environment check")
 	cmd.Flags().BoolVar(&skipStatus, "skip-status", false, "Skip the status drift check")
 	cmd.Flags().BoolVar(&skipAudit, "skip-audit", false, "Skip the silent-skip / ratchet audit")
+	cmd.Flags().BoolVar(&skipTrace, "skip-trace", false, "Skip the plan-to-test traceability check even if --trace/--trace-strict is set")
+	cmd.Flags().BoolVar(&enableTrace, "trace", false, "Run the plan-to-test traceability stage (CP-*/NB-*/SD-* in docs/test-plans)")
+	cmd.Flags().BoolVar(&traceStrict, "trace-strict", false, "Run the trace stage in strict mode (fail on uncovered NB-*/SD-* and orphaned IDs)")
 	cmd.Flags().BoolVar(&skipVerify, "skip-verify", false, "Skip running verification gates")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop at the first failing stage or verification gate")
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Enable --ratchet in the audit stage (block coverage/baseline/waiver regressions)")
@@ -205,14 +214,17 @@ func checkStageBadge(status string, plain bool) string {
 	}
 }
 
-func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, sarifPath, junitPath string, ctx context.Context) error {
+func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipTrace, skipVerify, enableTrace, traceStrict, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, sarifPath, junitPath string, ctx context.Context) error {
 	res, err := engine.CheckRecursive(engine.CheckOptions{
 		Dir:             dir,
 		QakitVersion:    resolvedVersion(),
 		SkipDoctor:      skipDoctor,
 		SkipStatus:      skipStatus,
 		SkipAudit:       skipAudit,
+		SkipTrace:       skipTrace,
 		SkipVerify:      skipVerify,
+		Trace:           enableTrace,
+		TraceStrict:     traceStrict,
 		FailFast:        failFast,
 		Ratchet:         ratchet,
 		Since:           since,

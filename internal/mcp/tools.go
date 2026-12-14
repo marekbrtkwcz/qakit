@@ -152,8 +152,9 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 
 	case "qakit_report":
 		var args struct {
-			Dir  string `json:"dir"`
-			Last *int   `json:"last"`
+			Dir        string   `json:"dir"`
+			Last       *int     `json:"last"`
+			JUnitPaths []string `json:"junitPaths"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -165,9 +166,24 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			}
 			last = *args.Last
 		}
-		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last})
+		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last, JUnitPaths: args.JUnitPaths})
 		if rerr != nil {
 			return toolError(rerr), nil
+		}
+		return toolJSON(res), nil
+
+	case "qakit_trace":
+		var args struct {
+			Dir    string `json:"dir"`
+			Plans  string `json:"plans"`
+			Strict bool   `json:"strict"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		res, terr := engine.Trace(engine.TraceOptions{Dir: args.Dir, PlansDir: args.Plans, Strict: args.Strict})
+		if terr != nil {
+			return toolError(terr), nil
 		}
 		return toolJSON(res), nil
 

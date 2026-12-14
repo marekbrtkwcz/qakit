@@ -213,6 +213,7 @@ func bundleLeak(b *CoreBundle, needle string) string {
 // team Git repository) shipping files/leak.txt -> ~/.ssh/id_rsa had its target
 // copied into the bundle and then into the target repository.
 func TestApplyOverlayDirRejectsSymlinks(t *testing.T) {
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="synthetic key fixture proving overlay symlink escapes cannot leak secret files"
 	const secret = "-----BEGIN OPENSSH PRIVATE KEY-----\nleaked\n"
 	cases := []struct {
 		name  string

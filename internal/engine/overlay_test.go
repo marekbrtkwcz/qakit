@@ -317,6 +317,7 @@ func TestStatusOverlayCacheHitSkipsApprover(t *testing.T) {
 func TestInitRejectsSymlinkedOverlayEntry(t *testing.T) {
 	outside := t.TempDir()
 	secretPath := filepath.Join(outside, "id_rsa")
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="synthetic key fixture proving symlink escapes cannot leak secret files"
 	if err := os.WriteFile(secretPath, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\nleaked\n"), 0o600); err != nil {
 		t.Fatalf("seed secret: %v", err)
 	}

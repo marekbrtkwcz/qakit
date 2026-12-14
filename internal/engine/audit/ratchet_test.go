@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAuditRatchetDetectsCoverageThresholdDropAndBaselineGrowth(t *testing.T) {
@@ -195,5 +196,70 @@ func TestAuditRatchetWaiverCountComparesLikeWithLike(t *testing.T) {
 	runGit("commit", "-q", "-m", "waiver")
 	if waiverGrowth(Options{}) {
 		t.Fatal("no regression expected once the waiver is committed")
+	}
+}
+
+func TestAuditRatchetDetectsDeletedTests(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=tester",
+			"GIT_AUTHOR_EMAIL=tester@example.com",
+			"GIT_COMMITTER_NAME=tester",
+			"GIT_COMMITTER_EMAIL=tester@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	writeTestFile(t, dir, "tests/cart.spec.ts", `test("adds item", () => {});
+test("applies coupon", () => {});
+`)
+	writeTestFile(t, dir, "tests/test_billing.py", `def test_charge():
+    assert 1 == 1
+
+def test_refund():
+    assert 2 == 2
+`)
+	writeTestFile(t, dir, "pkg/order_test.go", `package pkg
+import "testing"
+func TestCreateOrder(t *testing.T) {}
+`)
+
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("commit", "-q", "-m", "initial tests")
+
+	// Silently delete one JS test, one Python test, and the whole Go test file.
+	writeTestFile(t, dir, "tests/cart.spec.ts", `test("adds item", () => {});
+`)
+	writeTestFile(t, dir, "tests/test_billing.py", `def test_charge():
+    assert 1 == 1
+`)
+	if err := os.Remove(filepath.Join(dir, "pkg", "order_test.go")); err != nil {
+		t.Fatalf("remove order_test.go: %v", err)
+	}
+
+	res, err := Run(Options{Dir: dir, Ratchet: true, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Passed {
+		t.Fatalf("expected ratchet failure when tests were deleted")
+	}
+
+	got := map[string]bool{}
+	for _, f := range res.Findings {
+		if f.Rule == RuleRatchetRegression && strings.Contains(f.Snippet, "test count dropped") {
+			got[f.Path] = true
+		}
+	}
+	for _, want := range []string{"tests/cart.spec.ts", "tests/test_billing.py", "pkg/order_test.go"} {
+		if !got[want] {
+			t.Errorf("missing test-count ratchet regression for %s; findings=%+v", want, res.Findings)
+		}
 	}
 }

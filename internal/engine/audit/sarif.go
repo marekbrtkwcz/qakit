@@ -92,6 +92,8 @@ var ruleDescriptions = map[Rule]string{
 	RuleFragileSelector:   "Fragile positional or XPath selector (.nth(N), locator(\"xpath=...\")) without a valid qakit-waiver",
 	RuleDebugLeftover:     "Interactive debug leftover (page.pause, debugger, breakpoint, pdb.set_trace) without a valid qakit-waiver",
 	RuleInsecureClient:    "TLS verification disabled (verify=False, InsecureSkipVerify: true, ignoreHTTPSErrors: true) without a valid qakit-waiver",
+	RuleHardcodedSecret:   "Hardcoded credential, JWT bearer token, or private key in a test file without a valid qakit-waiver",
+	RuleProdURLInTest:     "Hardcoded production URL in a test file instead of environment configuration without a valid qakit-waiver",
 }
 
 var allSARIFRules = []Rule{
@@ -109,6 +111,8 @@ var allSARIFRules = []Rule{
 	RuleFragileSelector,
 	RuleDebugLeftover,
 	RuleInsecureClient,
+	RuleHardcodedSecret,
+	RuleProdURLInTest,
 }
 
 // WriteSARIF renders an audit as SARIF 2.1.0 for code scanning: every

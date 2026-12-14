@@ -48,6 +48,8 @@ const (
 	RuleFragileSelector   Rule = "fragile-selector"
 	RuleDebugLeftover     Rule = "debug-leftover"
 	RuleInsecureClient    Rule = "insecure-client"
+	RuleHardcodedSecret   Rule = "hardcoded-secret"
+	RuleProdURLInTest     Rule = "prod-url-in-test"
 )
 
 // Options configures a silent-skip and waiver audit.
@@ -197,6 +199,23 @@ var (
 	goInsecureRule = rulePattern{
 		rule: RuleInsecureClient, re: regexp.MustCompile(`\bInsecureSkipVerify\s*:\s*true\b`),
 	}
+	hardcodedSecretRule = rulePattern{
+		rule: RuleHardcodedSecret,
+		re: regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
+			`|\bAKIA[0-9A-Z]{16}\b` +
+			`|\bgh[pousr]_[A-Za-z0-9]{20,}\b` +
+			`|\bsk-(?:proj-|ant-|live-)[A-Za-z0-9_-]{16,}\b` +
+			`|\bglpat-[A-Za-z0-9_-]{16,}\b` +
+			`|\bxox[baprs]-[0-9A-Za-z-]{10,}\b` +
+			`|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`),
+		matchStrings: true,
+	}
+	prodURLInTestRule = rulePattern{
+		rule:         RuleProdURLInTest,
+		re:           regexp.MustCompile(`https?://(?:(?:prod|production|live)\.[A-Za-z0-9.-]+|[A-Za-z0-9.-]+\.(?:prod|production)\.[A-Za-z0-9.-]+)`),
+		unless:       regexp.MustCompile(`(?i)example\.(?:com|org|net|test)|localhost|127\.0\.0\.1|\.local\b|\.invalid\b`),
+		matchStrings: true,
+	}
 	// Python rules are tried in order and the first match wins (one finding
 	// per line). "# type: ignore" stays under suppress-lint, where it has
 	// always been reported, so existing audit baselines keep matching it.
@@ -227,6 +246,8 @@ var (
 		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|selectOption|dragTo|setInputFiles|dispatchEvent)\s*\([^)]*[{,]\s*force\s*:\s*true\b`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*['"\x60](?:xpath=|//)`), matchStrings: true},
+		hardcodedSecretRule,
+		prodURLInTestRule,
 	}
 	pyTestExtraRules = []rulePattern{
 		{rule: RuleTautologyAssert, re: regexp.MustCompile(`^\s*assert\s+True(?:\s*(?:,|$))|\bassert(?:Equal\s*\(\s*True\s*,\s*True\s*\)|True\s*\(\s*True\s*\))`)},
@@ -236,6 +257,8 @@ var (
 		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|select_option|drag_to|set_input_files|dispatch_event)\s*\([^)]*\bforce\s*=\s*True\b`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*r?['"](?:xpath=|//)`), matchStrings: true},
+		hardcodedSecretRule,
+		prodURLInTestRule,
 	}
 	runnerConfigRules = []rulePattern{
 		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))`)},
@@ -498,7 +521,7 @@ func rulesForFile(relSlash string) []rulePattern {
 		return jsRules
 	case ".go":
 		if strings.HasSuffix(lower, "_test.go") {
-			return []rulePattern{goTestSkipRule, goTestSleepRule, goLintRule, goInsecureRule}
+			return []rulePattern{goTestSkipRule, goTestSleepRule, goLintRule, goInsecureRule, hardcodedSecretRule, prodURLInTestRule}
 		}
 		return []rulePattern{goLintRule, goInsecureRule}
 	case ".py":
@@ -575,7 +598,8 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			isCodeRule := false
 			switch rp.rule {
 			case RuleSkipTest, RuleTautologyAssert, RuleEmptyCatch, RuleEmptyTest,
-				RuleHardSleep, RuleForcedAction, RuleFragileSelector, RuleDebugLeftover, RuleInsecureClient:
+				RuleHardSleep, RuleForcedAction, RuleFragileSelector, RuleDebugLeftover, RuleInsecureClient,
+				RuleHardcodedSecret, RuleProdURLInTest:
 				isCodeRule = true
 				if rp.matchStrings {
 					target = noCommentLine
