@@ -104,6 +104,34 @@ func TestMCPReportTool(t *testing.T) {
 	if parsed.JUnit == nil || len(parsed.JUnit.FlakyCases) != 1 || parsed.JUnit.FlakyCases[0].ID != "pay.spec.ts > charge" {
 		t.Errorf("expected flaky test case in MCP qakit_report, got: %+v", parsed.JUnit)
 	}
+
+	// The pyramid flag must reach the engine exactly like the CLI --pyramid flag.
+	pyDir := t.TempDir()
+	spec := filepath.Join(pyDir, "e2e", "app.spec.ts")
+	if err := os.MkdirAll(filepath.Dir(spec), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(spec, []byte("test('a', () => {});\n"), 0o644); err != nil {
+		t.Fatalf("write spec: %v", err)
+	}
+	withPyramid, isErr := toolText(t, callTool(t, "qakit_report", map[string]any{"dir": pyDir, "pyramid": true}))
+	if isErr {
+		t.Fatalf("qakit_report with pyramid failed: %s", withPyramid)
+	}
+	var parsedPy engine.ReportResult
+	if err := json.Unmarshal([]byte(withPyramid), &parsedPy); err != nil {
+		t.Fatalf("unmarshal qakit_report with pyramid: %v\n%s", err, withPyramid)
+	}
+	if parsedPy.Pyramid == nil || parsedPy.Pyramid.TotalFiles != 1 || parsedPy.Pyramid.Layers[2].Layer != "e2e" || parsedPy.Pyramid.Layers[2].Cases != 1 {
+		t.Errorf("expected one e2e case in MCP qakit_report pyramid, got: %+v", parsedPy.Pyramid)
+	}
+	withoutPyramid, isErr := toolText(t, callTool(t, "qakit_report", map[string]any{"dir": pyDir}))
+	if isErr {
+		t.Fatalf("qakit_report without pyramid failed: %s", withoutPyramid)
+	}
+	if strings.Contains(withoutPyramid, `"pyramid"`) {
+		t.Errorf("pyramid must be omitted unless requested:\n%s", withoutPyramid)
+	}
 }
 
 func TestMCPTraceTool(t *testing.T) {

@@ -40,6 +40,58 @@ MISSING_VAR=
 	if strings.Contains(string(raw), "super-secret-value-never-print") || strings.Contains(string(raw), "staging.example.test") {
 		t.Fatalf("EnvReport must never leak secret values: %s", string(raw))
 	}
+
+	byName := map[string]EnvVarCheck{}
+	for _, v := range rep.Vars {
+		byName[v.Name] = v
+	}
+	if got := byName["API_KEY"]; !got.Set || got.Source != "env" {
+		t.Errorf("API_KEY: expected set=true source=env, got %+v", got)
+	}
+	if got := byName["BASE_URL"]; !got.Set || got.Source != ".env" {
+		t.Errorf("BASE_URL: expected set=true source=.env, got %+v", got)
+	}
+	if got := byName["MISSING_VAR"]; got.Set || got.Source != "missing" {
+		t.Errorf("MISSING_VAR: expected set=false source=missing, got %+v", got)
+	}
+}
+
+func TestCheckEnvInlineComments(t *testing.T) {
+	dir := t.TempDir()
+	example := "API_KEY=\nBASE_URL=\nQUOTED=\n"
+	// Standard dotenv: an unquoted value ends at a '#' that starts the value or
+	// follows whitespace; a quoted value keeps everything between the quotes.
+	dotenv := "API_KEY= # fill me in\nBASE_URL=http://localhost:3000 # local dev\nQUOTED=\"# not a comment\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte(example), 0o644); err != nil {
+		t.Fatalf("write .env.example: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(dotenv), 0o600); err != nil {
+		t.Fatalf("write .env: %v", err)
+	}
+	t.Setenv("API_KEY", "")
+	t.Setenv("BASE_URL", "")
+	t.Setenv("QUOTED", "")
+
+	rep, err := CheckEnv(dir)
+	if err != nil {
+		t.Fatalf("CheckEnv: %v", err)
+	}
+	byName := map[string]EnvVarCheck{}
+	for _, v := range rep.Vars {
+		byName[v.Name] = v
+	}
+	if got := byName["API_KEY"]; got.Set || got.Source != "missing" {
+		t.Errorf("API_KEY= # fill me in must be empty (missing), got %+v", got)
+	}
+	if got := byName["BASE_URL"]; !got.Set || got.Source != ".env" {
+		t.Errorf("BASE_URL must keep 'http://localhost:3000' and be set from .env, got %+v", got)
+	}
+	if got := byName["QUOTED"]; !got.Set || got.Source != ".env" {
+		t.Errorf("quoted '# not a comment' is a real value, got %+v", got)
+	}
+	if rep.SetCount != 2 || rep.Missing != 1 {
+		t.Fatalf("unexpected counts: %+v", rep)
+	}
 }
 
 func TestCheckEnvNoExampleFile(t *testing.T) {

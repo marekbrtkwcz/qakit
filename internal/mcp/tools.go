@@ -155,6 +155,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Dir        string   `json:"dir"`
 			Last       *int     `json:"last"`
 			JUnitPaths []string `json:"junitPaths"`
+			Pyramid    bool     `json:"pyramid"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -166,7 +167,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			}
 			last = *args.Last
 		}
-		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last, JUnitPaths: args.JUnitPaths})
+		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last, JUnitPaths: args.JUnitPaths, Pyramid: args.Pyramid})
 		if rerr != nil {
 			return toolError(rerr), nil
 		}

@@ -168,10 +168,16 @@ func TestDoctorEnvAndReportPyramidCLI(t *testing.T) {
 	docCmd.SetOut(&docOut)
 	docCmd.SetErr(&docOut)
 	docCmd.SetArgs([]string{"doctor", "--dir", dir, "--check", "go", "--env", "--plain"})
-	if err := docCmd.Execute(); err == nil {
+	err := docCmd.Execute()
+	if err == nil {
 		t.Fatalf("expected doctor --env error when TEST_MISSING is unset\n%s", docOut.String())
 	}
-	if !strings.Contains(docOut.String(), "TEST_MISSING") || strings.Contains(docOut.String(), "secret-val-do-not-print") {
+	// The failure must come from the env check, not from anything else (a
+	// missing go binary would also produce an error here).
+	if !strings.Contains(err.Error(), "environment variable") {
+		t.Fatalf("expected the env-missing error, got: %v\n%s", err, docOut.String())
+	}
+	if !strings.Contains(docOut.String(), "TEST_MISSING") || !strings.Contains(docOut.String(), "[MISSING]") || strings.Contains(docOut.String(), "secret-val-do-not-print") {
 		t.Errorf("unexpected doctor --env output:\n%s", docOut.String())
 	}
 

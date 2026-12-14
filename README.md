@@ -34,7 +34,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `flaky-quarantine` | All presets | `qa-flaky-quarantine` skill and an unmanaged `.qakit.quarantine.json` starter honored by `qakit verify`: active entries keep running the flaky gate without blocking CI, and once `expires` passes the gate blocks again. Manage entries with `qakit quarantine list\|add\|remove\|prune` instead of hand-editing the file. |
 | `visual-regression` | `ai-overlay`, `web-e2e` | `qa-visual-regression` skill enforcing deterministic Playwright `toHaveScreenshot` checks (pinned OS/fonts, `animations: "disabled"`, dynamic masking, zero blind `--update-snapshots`) plus an opt-in visual spec starter for `web-e2e`. |
 | `network-mocking` | All presets | `qa-network-mocking` skill enforcing deterministic mocking of unstable external APIs (MSW `onUnhandledRequest: "error"`, Playwright `page.route`/HAR replay, Python `respx`/`httpx.MockTransport`) plus starter helpers for `web-e2e`, `vitest`, and `python-pytest`. |
-| `ci-diagnostics` | All presets | `qa-ci-diagnostics` skill enforcing CI failure observability (Playwright `trace: "on-first-retry"`, fail on `pageerror`/`console.error`, `X-Request-ID`/`traceparent` correlation, PII scrubbing) plus correlation/error-guard starters for `web-e2e`, `api-only`, and `python-pytest`. |
+| `ci-diagnostics` | All presets | `qa-ci-diagnostics` skill enforcing CI failure observability (Playwright `trace: "retain-on-failure"`, fail on `pageerror`/`console.error`, `X-Request-ID`/`traceparent` correlation, PII scrubbing) plus correlation/error-guard starters for `web-e2e`, `api-only`, and `python-pytest`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
@@ -80,6 +80,7 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 qakit doctor
 qakit doctor --dir ./path/to/repo
 qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,mcp
+qakit doctor --env                                     # verify every .env.example variable is set in env or local .env (values are never printed)
 
 # Browse available presets, modules, and adapters
 qakit list
@@ -115,6 +116,7 @@ qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary 
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
 qakit report --github-summary                        # append the flaky/quarantine trends to $GITHUB_STEP_SUMMARY (--summary writes a Markdown file)
+qakit report --pyramid                               # add the static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning
 qakit upgrade --check --dir ./path/to/repo           # offline binary vs .qakit.json version check (exit 2 if sync/upgrade needed)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 qakit quarantine list --dir ./path/to/repo          # bounded flaky-gate quarantine: entries, expiry, days left (max 30 days)

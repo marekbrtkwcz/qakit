@@ -128,7 +128,17 @@ func splitEnvLine(line string) (key, val string, ok bool) {
 	}
 	val = strings.TrimSpace(s[idx+1:])
 	if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
+		// Quoted values are literal: an inline comment inside quotes is part of the value.
 		val = val[1 : len(val)-1]
+	} else {
+		// Unquoted values follow standard dotenv: a '#' starting the value or
+		// preceded by whitespace begins an inline comment, so "KEY= # note"
+		// and "KEY=value # note" yield "" and "value" respectively.
+		if strings.HasPrefix(val, "#") {
+			val = ""
+		} else if i := strings.IndexByte(val, '#'); i > 0 && (val[i-1] == ' ' || val[i-1] == '\t') {
+			val = strings.TrimSpace(val[:i])
+		}
 	}
 	return key, val, true
 }
