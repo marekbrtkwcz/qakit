@@ -21,7 +21,7 @@ flowchart LR
     V120["v1.2.0 ✅<br/>audit baseline + SARIF, flaky gates,<br/>podpisane overlaye, hardening"]
     V130["v1.3.0 ✅<br/>qakit check, ratchet, explain, report,<br/>quarantine, uninstall, nowe moduły"]
     V140["v1.4.0–1.4.1 ✅<br/>monorepo (--recursive),<br/>hooki fail-closed, .env w presetach"]
-    V150["v1.5.0 🚧<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
+    V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
 
     V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150
 ```
@@ -66,8 +66,8 @@ flowchart LR
 | **`gemini`** (Gemini CLI) | ✅ v0.1 | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
 | **`vibe`** (Mistral Vibe CLI) | ✅ v0.1 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.vibe/agents/<name>.toml` + `.vibe/prompts/<name>.md` |
 | **`copilot`** (GitHub Copilot) | ✅ v0.4 | `.github/copilot-instructions.md` | `.agents/skills/<name>/SKILL.md` | `.github/agents/*.agent.md` |
-| **`cursor`** (Cursor) | 🚧 v1.5.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.cursor/agents/<name>.md` (`readonly: true` dla ról tylko do odczytu) |
-| **`opencode`** (OpenCode) | 🚧 v1.5.0 | `AGENTS.md` | `.opencode/skills/<name>/SKILL.md` | `.opencode/agents/<name>.md` (`mode: subagent` + blok `permission`) |
+| **`cursor`** (Cursor) | ✅ v1.5.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.cursor/agents/<name>.md` (`readonly: true` dla ról tylko do odczytu) |
+| **`opencode`** (OpenCode) | ✅ v1.5.0 | `AGENTS.md` | `.opencode/skills/<name>/SKILL.md` | `.opencode/agents/<name>.md` (`mode: subagent` + blok `permission`) |
 
 ---
 
@@ -76,7 +76,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.4.1",
+  "qakitVersion": "1.5.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",

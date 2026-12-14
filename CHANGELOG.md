@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-14
+
 ### Added
 - **`cursor` adapter (`internal/adapter/cursor.go`):** `AGENTS.md`, the shared `.agents/skills/`, and one `.cursor/agents/<role>.md` per pipeline role. Read-only roles get `readonly: true`, decided fail-closed from the role's `tools`/`disallowedTools`: an explicit allowlist stays read-only only when neither `Edit`, `Write`, nor `Bash` survives it.
 - **`opencode` adapter (`internal/adapter/opencode.go`):** `AGENTS.md`, `.opencode/skills/`, and `.opencode/agents/<role>.md` with `mode: subagent`. Tool restrictions translate into a `permission` block: an allowlist becomes `"*": deny` plus `allow` entries (role names are mapped to OpenCode permission names, `Write` folding into `edit`), a denylist becomes `deny` entries, and roles with neither stay unrestricted.
@@ -24,6 +26,12 @@ to semantic versioning.
 
 ### Security
 - **`golang.org/x/text` bumped to `v0.45.0` (`go.mod`):** the indirect dependency (through `bubbletea` → `go-localereader`) carried `GO-2026-6629` and `GO-2026-5970` at `v0.23.0`. Neither was reachable from `qakit` code, so `govulncheck` already passed, but the advisories are now gone from the module graph instead of relying on reachability analysis. `golang.org/x/sync` follows to `v0.25.0`.
+
+### Upgrade notes
+- **`qakit verify --recursive` exit codes changed:** a monorepo whose root (or any workspace) preset configures no gates no longer fails the run with exit code 4. Pipelines that relied on that failure must assert on the per-workspace JSON (`workspaces[].verify.passed`, `note`, `rounds`) instead; a workspace that verified nothing is now skipped and reported as `-> nothing verified: <note>`.
+- **`qakit verify` can run more gates than before:** with a `.golangci.yml` in the repository and `golangci-lint` on `PATH`, every preset that ships code gates now appends `golangci-lint run ./...`. Pre-push hooks run those gates, so make sure the linter is installed (or the config removed) on machines and CI jobs that push.
+- **New adapters are opt-in per repository:** add `cursor` and/or `opencode` to `adapters` in `.qakit.json` and run `qakit sync` to generate `.cursor/agents/` or `.opencode/{skills,agents}/`. Nothing changes for repositories that keep their current adapter list.
+- **Preset starters are repository-owned:** `scripts/menu.ts`, `scripts/clean.ts`, the new `.gitignore` entries, and the `tsx` devDependency are seeded only on a fresh `qakit init`; `qakit sync` leaves existing scaffolds untouched. Copy them from a new init to adopt them.
 
 ## [1.4.1] — 2026-12-13
 
