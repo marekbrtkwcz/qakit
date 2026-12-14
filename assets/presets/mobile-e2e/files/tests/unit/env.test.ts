@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { loadConfig, resetConfigForTests } from "../../config/env.js";
+import { loadConfig, resetConfigForTests } from "../../config/env.ts";
 
 describe("loadConfig", () => {
   it("applies Android defaults", () => {

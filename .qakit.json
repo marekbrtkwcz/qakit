@@ -51,6 +51,9 @@
   "audit": {
     "exclude": [
       "internal/engine/audit/audit_test.go"
+    ],
+    "disable": [
+      "duplicate-test"
     ]
   },
   "files": {

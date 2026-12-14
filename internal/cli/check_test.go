@@ -210,11 +210,11 @@ func TestCheckCLITagsNarrowVerifyStage(t *testing.T) {
 
 	// Selection combos that would fake a full run or pollute history.
 	for name, args := range map[string][]string{
-		"gate with tags":   {"check", "--dir", dir, "--gate", "lint", "--tags", "smoke"},
-		"record with tags": {"check", "--dir", dir, "--tags", "smoke", "--record"},
-		"record with gate": {"check", "--dir", dir, "--gate", "lint", "--record"},
+		"gate with tags":    {"check", "--dir", dir, "--gate", "lint", "--tags", "smoke"},
+		"record with tags":  {"check", "--dir", dir, "--tags", "smoke", "--record"},
+		"record with gate":  {"check", "--dir", dir, "--gate", "lint", "--record"},
 		"record with shard": {"check", "--dir", dir, "--shard", "1/2", "--record"},
-		"unknown tag":      {"check", "--dir", dir, "--tags", "smok"},
+		"unknown tag":       {"check", "--dir", dir, "--tags", "smok"},
 	} {
 		if _, _, cerr := runCLI(args...); cerr == nil {
 			t.Errorf("%s: expected an error, got none", name)

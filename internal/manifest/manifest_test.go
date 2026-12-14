@@ -225,11 +225,11 @@ func TestVerifyGateValidateTags(t *testing.T) {
 	// Tags are requested comma-separated on the CLI (--tags a,b), so a tag
 	// containing a comma or whitespace could never be matched exactly.
 	for name, tags := range map[string][]string{
-		"empty entry":  {"smoke", ""},
-		"blank entry":  {"   "},
-		"with comma":   {"smoke,fast"},
-		"with space":   {"slow api"},
-		"with tab":     {"slow\tapi"},
+		"empty entry": {"smoke", ""},
+		"blank entry": {"   "},
+		"with comma":  {"smoke,fast"},
+		"with space":  {"slow api"},
+		"with tab":    {"slow\tapi"},
 	} {
 		g := VerifyGate{Name: "tests", Command: []string{"true"}, Tags: tags}
 		if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "tags") {

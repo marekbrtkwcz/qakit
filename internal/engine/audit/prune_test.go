@@ -125,7 +125,7 @@ func TestWaiverExpired(t *testing.T) {
 		{"2020-01-01", true},
 		{"2026-01-15", false}, // expires today: still valid
 		{"2999-12-31", false},
-		{"", false},        // invalid, not expired
+		{"", false},           // invalid, not expired
 		{"not-a-date", false}, // invalid, not expired
 	}
 	for _, c := range cases {

@@ -198,12 +198,12 @@ type ReportOptions struct {
 
 // CompareWindow aggregates one window of history runs.
 type CompareWindow struct {
-	Runs         int         `json:"runs"`
-	Passed       int         `json:"passed"`
-	PassRate     float64     `json:"passRate"`
-	FailedGates  []GateCount `json:"failedGates,omitempty"`
-	FlakyGates   []GateCount `json:"flakyGates,omitempty"`
-	WaiversLatest int        `json:"waiversLatest,omitempty"`
+	Runs          int         `json:"runs"`
+	Passed        int         `json:"passed"`
+	PassRate      float64     `json:"passRate"`
+	FailedGates   []GateCount `json:"failedGates,omitempty"`
+	FlakyGates    []GateCount `json:"flakyGates,omitempty"`
+	WaiversLatest int         `json:"waiversLatest,omitempty"`
 }
 
 // CompareResult is the before/after comparison of two history windows.

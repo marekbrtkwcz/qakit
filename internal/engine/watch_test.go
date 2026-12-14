@@ -57,8 +57,8 @@ func TestSnapshotAndDiff(t *testing.T) {
 		t.Fatalf("node_modules and .qakit must be skipped, got %v", keys(s1))
 	}
 
-	write("src/a.ts", "changed\n")       // modified
-	write("src/c.ts", "new\n")           // added
+	write("src/a.ts", "changed\n")                                       // modified
+	write("src/c.ts", "new\n")                                           // added
 	if err := os.Remove(filepath.Join(dir, "src", "b.ts")); err != nil { // removed
 		t.Fatal(err)
 	}
@@ -113,6 +113,7 @@ func TestWatchRerunsOnChange(t *testing.T) {
 	var mu sync.Mutex
 	var runs []WatchRun
 	go func() {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="trigger file modification after watch polling loop starts"
 		time.Sleep(300 * time.Millisecond)
 		_ = os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("v2\n"), 0o644)
 	}()

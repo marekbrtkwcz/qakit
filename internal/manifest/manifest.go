@@ -134,14 +134,14 @@ type Manifest struct {
 	// OverlayRequireSigned makes every remote overlay commit pass
 	// `git verify-commit` (GPG or SSH signature trusted by the local git
 	// configuration) before its content is applied, also on a cache hit.
-	OverlayRequireSigned bool                 `json:"overlayRequireSigned,omitempty"`
-	Modules              []string             `json:"modules,omitempty"`
-	Adapters             []string             `json:"adapters"`
-	Verify               *VerifyConfig        `json:"verify,omitempty"`
-	Audit                *AuditConfig         `json:"audit,omitempty"`
+	OverlayRequireSigned bool          `json:"overlayRequireSigned,omitempty"`
+	Modules              []string      `json:"modules,omitempty"`
+	Adapters             []string      `json:"adapters"`
+	Verify               *VerifyConfig `json:"verify,omitempty"`
+	Audit                *AuditConfig  `json:"audit,omitempty"`
 	// Report holds optional report settings (currently: pyramid thresholds).
-	Report *ReportConfig `json:"report,omitempty"`
-	Files                map[string]FileEntry `json:"files"`
+	Report *ReportConfig        `json:"report,omitempty"`
+	Files  map[string]FileEntry `json:"files"`
 	// Workspaces lists glob patterns (relative to the repository root) that
 	// resolve to workspace directories, each with its own .qakit.json. Used by
 	// `qakit status/audit/verify --recursive`. Empty means auto-discovery.
