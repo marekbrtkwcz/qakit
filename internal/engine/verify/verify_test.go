@@ -251,6 +251,27 @@ func TestResolvePresetGatesIncludesGolangCILintWhenConfigured(t *testing.T) {
 	if len(gates) != 3 || gates[2].Name != "lint" {
 		t.Fatalf("expected 3 gates with golangci-lint appended, got %+v", gates)
 	}
+
+	// Every preset that ships code gates picks up the repo's own linter, so a
+	// polyglot repository does not silently skip the configuration it committed.
+	for _, preset := range []string{"api-only", "vitest", "pact", "llm-evals", "qa-tooling", "perf-k6", "web-e2e"} {
+		presetGates := resolvePresetGates(preset, dir, nil, fakeLookPath)
+		last := presetGates[len(presetGates)-1]
+		if last.Name != "lint" || strings.Join(last.Command, " ") != "golangci-lint run ./..." {
+			t.Errorf("%s: expected golangci-lint appended as the last gate, got %+v", preset, presetGates)
+		}
+	}
+
+	// python-pytest keeps its runner-wrapped gates: ruff, not a Go linter.
+	if pyGates := resolvePresetGates("python-pytest", dir, nil, fakeLookPath); len(pyGates) != 3 || pyGates[0].Name != "lint" || !strings.Contains(pyGates[0].Command[0], "ruff") {
+		t.Errorf("python-pytest: expected the ruff gate to stay first and no golangci-lint, got %+v", pyGates)
+	}
+
+	// ai-overlay ships no code gates, so a Go repository (such as qakit itself)
+	// keeps the gates it declares in .qakit.json instead of an implicit lint run.
+	if overlayGates := resolvePresetGates("ai-overlay", dir, nil, fakeLookPath); len(overlayGates) != 0 {
+		t.Errorf("ai-overlay: expected no preset gates, got %+v", overlayGates)
+	}
 }
 
 func TestVerifyUsesManifestCustomGatesOnAIOverlay(t *testing.T) {

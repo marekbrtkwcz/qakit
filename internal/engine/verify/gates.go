@@ -80,9 +80,10 @@ func resolveManifestGates(m manifest.Manifest, dir string, presetGatesFn func(st
 	return resolvePresetGates(strings.ToLower(strings.TrimSpace(m.Preset)), dir, presetGatesFn, lookPathFn)
 }
 
-// resolvePresetGates returns the preset's gates for dir, appending optional
-// repo-configured gates such as golangci-lint when .golangci.yml and the binary
-// are both present.
+// resolvePresetGates returns the preset's gates for dir, appending an optional
+// repo-configured golangci-lint gate when .golangci.yml and the binary are both
+// present. Any preset that ships code gates picks it up, so a polyglot
+// repository runs the linter it configured instead of only the preset defaults.
 func resolvePresetGates(preset, dir string, presetGatesFn func(string) []GateCommand, lookPathFn func(string) (string, error)) []GateCommand {
 	if presetGatesFn == nil {
 		presetGatesFn = defaultPresetGates
@@ -99,7 +100,7 @@ func resolvePresetGates(preset, dir string, presetGatesFn func(string) []GateCom
 		}
 		return out
 	}
-	if preset == "go-api" && len(gates) > 0 && hasGolangCILint(dir, lookPathFn) {
+	if len(gates) > 0 && hasGolangCILint(dir, lookPathFn) {
 		out := make([]GateCommand, 0, len(gates)+1)
 		out = append(out, gates...)
 		out = append(out, GateCommand{Name: "lint", Command: []string{"golangci-lint", "run", "./..."}})
