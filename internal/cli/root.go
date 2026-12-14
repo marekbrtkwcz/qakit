@@ -63,7 +63,7 @@ func NewRootCmd() *cobra.Command {
 
 	root.PersistentFlags().BoolVar(&opts.plain, "plain", false, "Disable emoji in CLI output (also enabled when NO_COLOR is set or stdout is not a terminal)")
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "Emit machine-readable JSON output")
-	root.PersistentFlags().BoolVar(&opts.yes, "yes", false, "Approve fetching remote overlays without prompting (for CI and git hooks)")
+	root.PersistentFlags().BoolVar(&opts.yes, "yes", false, "Approve prompts and non-interactive confirmations without asking (remote overlays, git hooks, quarantine changes)")
 
 	root.AddCommand(
 		newAddCmd(opts),
@@ -76,6 +76,7 @@ func NewRootCmd() *cobra.Command {
 		newListCmd(opts),
 		newMCPCmd(),
 		newOverlayCmd(opts),
+		newQuarantineCmd(opts),
 		newRemoveCmd(opts),
 		newReportCmd(opts),
 		newStatusCmd(opts),

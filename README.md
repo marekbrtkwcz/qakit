@@ -104,6 +104,9 @@ qakit explain skip-test                              # why a rule exists, before
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
 qakit upgrade --check --dir ./path/to/repo           # offline binary vs .qakit.json version check (exit 2 if sync/upgrade needed)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
+qakit quarantine list --dir ./path/to/repo          # bounded flaky-gate quarantine: entries, expiry, days left (max 30 days)
+qakit quarantine add --dir ./path/to/repo --gate tests --owner @you --expires 2026-12-24 --reason "CI timeout" --yes
+qakit quarantine remove --gate tests                # release a gate so its failures block again (prune drops expired entries)
 # Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
 
 # Run the preset's quality gates twice in a row ("green twice")
@@ -236,7 +239,7 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 }
 ```
 
-Quarantine silences a gate, so it is guarded like the gates themselves: `expires` may be at most **30 days** ahead (a later date fails `qakit verify`), `qakit_verify`/`qakit_check` over MCP honor only entries committed at `HEAD`, `qakit audit --ratchet` fails when entries are added or an `expires` date is pushed later, and the `hooks` module blocks agent file-edit tools from creating or editing the file. Adding a quarantine entry is a human, reviewed decision.
+Quarantine silences a gate, so it is guarded like the gates themselves: `expires` may be at most **30 days** ahead (a later date fails `qakit verify`), `qakit_verify`/`qakit_check` over MCP honor only entries committed at `HEAD`, `qakit audit --ratchet` fails when entries are added or an `expires` date is pushed later, and the `hooks` module blocks agent file-edit tools from creating or editing the file. Adding a quarantine entry is a human, reviewed decision. `qakit quarantine list|add|remove|prune` is the supported writer: it applies the same validation plus past-date and duplicate-gate checks, it refuses to mutate without a terminal unless `--yes` is passed, and it is deliberately absent from MCP.
 
 Reports are written before the exit code is decided, so a failing run still leaves artifacts for CI. A repository without gates writes no report — an empty suite must never read as green.
 

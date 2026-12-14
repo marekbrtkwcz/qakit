@@ -6,6 +6,9 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`qakit quarantine` (`internal/cli/quarantine.go`, `internal/engine/quarantine.go`):** `list`, `add`, `remove`, and `prune` for `.qakit.quarantine.json`, so the time-bounded flaky-gate quarantine no longer has to be hand-edited. Entries go through the same structural rules `qakit verify` enforces, plus a past-date check, a duplicate-gate check, and a warning when `--gate` matches nothing `qakit verify` would run (a typo no longer quarantines nothing silently). Removing or pruning the last entry deletes the file so the change shows up as a deletion in review. The mutating subcommands refuse to run without a terminal unless `--yes` is passed — the command changes which quality gates can block a build — and it is deliberately absent from MCP, so an agent still cannot silence a gate on its own.
+
 ## [1.5.0] — 2026-12-14
 
 ### Added

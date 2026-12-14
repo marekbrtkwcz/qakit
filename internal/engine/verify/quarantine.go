@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // QuarantineFileName is the optional flaky-gate quarantine manifest at the repo root.
@@ -54,6 +56,64 @@ func LoadQuarantine(dir string) (QuarantineFile, error) {
 	if err := json.Unmarshal(raw, &qf); err != nil {
 		return QuarantineFile{}, fmt.Errorf("parse %s: %w", QuarantineFileName, err)
 	}
+	return ValidateQuarantine(qf)
+}
+
+// SaveQuarantine validates qf (entry structure plus the MaxQuarantineDays
+// horizon) and writes .qakit.quarantine.json atomically. It is the single writer
+// used by `qakit quarantine`: every entry it accepts is one `qakit verify`
+// accepts.
+func SaveQuarantine(dir string, qf QuarantineFile, now time.Time) error {
+	if qf.SchemaVersion == 0 {
+		qf.SchemaVersion = QuarantineSchemaVersion
+	}
+	if qf.Entries == nil {
+		qf.Entries = []QuarantineEntry{}
+	}
+	if _, err := ValidateQuarantine(qf); err != nil {
+		return err
+	}
+	if err := validateQuarantineHorizon(qf, now); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(qf, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", QuarantineFileName, err)
+	}
+	raw = append(raw, '\n')
+	if werr := manifest.WriteFileAtomic(filepath.Join(dir, QuarantineFileName), raw, 0o644); werr != nil {
+		return fmt.Errorf("write %s: %w", QuarantineFileName, werr)
+	}
+	return nil
+}
+
+// DeleteQuarantine removes .qakit.quarantine.json. A missing file is not an error.
+func DeleteQuarantine(dir string) error {
+	if err := os.Remove(filepath.Join(dir, QuarantineFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", QuarantineFileName, err)
+	}
+	return nil
+}
+
+// ConfiguredGateNames lists the gates `qakit verify` would run in dir without
+// executing them, including repo-conditional gates such as golangci-lint. It
+// lets `qakit quarantine add` warn about a gate name that matches nothing.
+func ConfiguredGateNames(dir string) ([]string, error) {
+	prev, err := manifest.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	gates := resolveManifestGates(prev, dir, nil, nil)
+	names := make([]string, 0, len(gates))
+	for _, g := range gates {
+		names = append(names, g.Name)
+	}
+	return names, nil
+}
+
+// ValidateQuarantine checks an in-memory document with the exact rules
+// LoadQuarantine applies to the file on disk.
+func ValidateQuarantine(qf QuarantineFile) (QuarantineFile, error) {
 	if qf.SchemaVersion != QuarantineSchemaVersion {
 		return QuarantineFile{}, fmt.Errorf("unsupported %s schemaVersion %d (supported: %d)", QuarantineFileName, qf.SchemaVersion, QuarantineSchemaVersion)
 	}
