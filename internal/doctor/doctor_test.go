@@ -370,3 +370,26 @@ func TestRunForDirRequiresQakitBinary(t *testing.T) {
 		t.Errorf("expected qakit to stay optional outside a managed repository")
 	}
 }
+
+func TestRunChecksCursorAndOpenCodeWithOSHints(t *testing.T) {
+	lookup := func(bin string) (string, error) {
+		return "", errors.New("not found")
+	}
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		results, err := doctor.Run([]string{"cursor", "opencode"}, goos, lookup)
+		if err != nil {
+			t.Fatalf("doctor.Run(%s) failed: %v", goos, err)
+		}
+		if len(results) != 2 {
+			t.Fatalf("expected 2 results on %s, got %d", goos, len(results))
+		}
+		for _, r := range results {
+			if r.Found || r.InstallHint == "" {
+				t.Errorf("%s/%s: expected missing with non-empty InstallHint, got %+v", goos, r.Tool.Name, r)
+			}
+			if !r.Tool.Optional || r.Tool.Category != "ai-cli" {
+				t.Errorf("%s/%s: expected optional ai-cli tool, got %+v", goos, r.Tool.Name, r.Tool)
+			}
+		}
+	}
+}

@@ -76,7 +76,7 @@ flowchart LR
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
-  "adapters": ["agy", "claude", "codex", "copilot", "gemini", "vibe"],
+  "adapters": ["agy", "claude", "codex", "copilot", "cursor", "gemini", "opencode", "vibe"],
   "verify": {
     "gates": [
       { "name": "vet", "command": ["go", "vet", "./..."] },

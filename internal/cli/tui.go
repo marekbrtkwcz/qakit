@@ -226,7 +226,7 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 				huh.NewMultiSelect[string]().
 					Title("AI client adapters").
 					Description("Shared files are deduplicated.").
-					Height(8).
+					Height(10).
 					Options(adapterOpts...).
 					Value(&selectedAdapters).
 					Validate(func(vals []string) error {

@@ -10,7 +10,9 @@
     "claude",
     "codex",
     "copilot",
+    "cursor",
     "gemini",
+    "opencode",
     "vibe"
   ],
   "verify": {
@@ -120,6 +122,34 @@
       "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
       "managed": true
     },
+    ".cursor/agents/qa-flaky-hunter.md": {
+      "sha256": "8783431c253c113c67a4dc3ad4db28d0bdc3fd6cc69257cc9faa33033b53872f",
+      "managed": true
+    },
+    ".cursor/agents/qa-planner.md": {
+      "sha256": "7775cf2b9396ab99e08c9824bc180cc1222d18749718ac2a41c49cb52b6f23c7",
+      "managed": true
+    },
+    ".cursor/agents/qa-refactor.md": {
+      "sha256": "05f042467cf14eedf68497b087d275a5bcb2249556dc85c829d4486b4b166890",
+      "managed": true
+    },
+    ".cursor/agents/qa-review.md": {
+      "sha256": "d0ba86fcca15e1d784443980a6887e27caaceeab7bdbe1b61fef9854c3d2eebf",
+      "managed": true
+    },
+    ".cursor/agents/qa-test-gap.md": {
+      "sha256": "634754354f8c3278b4e7cd3786a93eb8e6e08ef8cc90a6195fb89c07b9d353a7",
+      "managed": true
+    },
+    ".cursor/agents/qa-triage.md": {
+      "sha256": "86134ca2e21f5224b8f1712e8b826f532ab0a675cc182bddb63ddc75b09213b5",
+      "managed": true
+    },
+    ".cursor/agents/qa-writer.md": {
+      "sha256": "33f24d99da5501dcf75e3f1f0ac6ed2532c18bf485b76b4bceaa462012466289",
+      "managed": true
+    },
     ".github/agents/qa-flaky-hunter.agent.md": {
       "sha256": "51b685acea8da4cb81debff656d2484db4680a694d30007469bf75505b59a5a8",
       "managed": true
@@ -151,6 +181,46 @@
     ".github/copilot-instructions.md": {
       "sha256": "00d71e37f72c47d148b060446618d46caf38a8ce89c3f7a14e408bb6990fd0bc",
       "managed": false
+    },
+    ".opencode/agents/qa-flaky-hunter.md": {
+      "sha256": "cf0da794744ec61867efe7130a0268c45d0e9066b0b8af74ca5b715a80456d60",
+      "managed": true
+    },
+    ".opencode/agents/qa-planner.md": {
+      "sha256": "3a43106642beb87f6685612b85a1cbaaf0746ac8c9a429cd1d025d2ba1dd03ec",
+      "managed": true
+    },
+    ".opencode/agents/qa-refactor.md": {
+      "sha256": "1e17661c1f4760f6c6d9f77fa51895455b78aab02e306d100e6d7cf3e3c057f5",
+      "managed": true
+    },
+    ".opencode/agents/qa-review.md": {
+      "sha256": "448a7b3b64ca9841117a0565962d1a3eb2a815f34a91b009ec9bb9ba26f11fec",
+      "managed": true
+    },
+    ".opencode/agents/qa-test-gap.md": {
+      "sha256": "ddf1683fcb1dbd6ed562b1e108075807b68e0bf49a098ceed7d4b293433d0681",
+      "managed": true
+    },
+    ".opencode/agents/qa-triage.md": {
+      "sha256": "ca815df0261d2dabab0337580e26baf291b087c10d71cf9fa2f47a54cc496838",
+      "managed": true
+    },
+    ".opencode/agents/qa-writer.md": {
+      "sha256": "af361d27e6737370ee96aedc309a08826c45d49f4828a9e6a7b6623f54f0d4b8",
+      "managed": true
+    },
+    ".opencode/skills/qa-bug-triage/SKILL.md": {
+      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
+      "managed": true
+    },
+    ".opencode/skills/qa-quality-gates/SKILL.md": {
+      "sha256": "42b30ca4a7abfe40d59a16c4f1902383f22b42756a06781f2db99462385185e5",
+      "managed": true
+    },
+    ".opencode/skills/qa-workflow-routing/SKILL.md": {
+      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
+      "managed": true
     },
     ".vibe/agents/qa-flaky-hunter.toml": {
       "sha256": "184be96e9b43f4727b04f904281e9dfd692d534e0f14b9dcd010c4514fb0c290",
@@ -209,7 +279,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "a10dd3ad8fe4ba3b13d733dfe744b6bb1347922c1faf428fdea52579d4bc0977",
+      "sha256": "9eb0954608cfec0158f99a6c0dd91161bc45f400a235fb95a7f304f99d7b44e1",
       "managed": false
     },
     "CLAUDE.md": {

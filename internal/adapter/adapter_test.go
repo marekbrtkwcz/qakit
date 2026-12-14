@@ -9,7 +9,7 @@ import (
 
 func TestAvailableAndResolve(t *testing.T) {
 	avail := Available()
-	want := "agy,claude,codex,copilot,gemini,vibe"
+	want := "agy,claude,codex,copilot,cursor,gemini,opencode,vibe"
 	if strings.Join(avail, ",") != want {
 		t.Fatalf("Available() = %v, want %s", avail, want)
 	}
@@ -151,6 +151,62 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 		!strings.Contains(tomlText, `system_prompt_id = "qa-planner"`) {
 		t.Errorf("vibe: unexpected TOML content:\n%s", tomlText)
 	}
+
+	// cursor: AGENTS.md + .agents/skills/ + .cursor/agents/*.md
+	cursorFiles, err := registry["cursor"].Render(bundle)
+	if err != nil {
+		t.Fatalf("cursor Render: %v", err)
+	}
+	cursorMap := indexByPath(t, cursorFiles)
+	if f, ok := cursorMap["AGENTS.md"]; !ok || f.Managed {
+		t.Errorf("cursor: expected unmanaged AGENTS.md, got %+v", f)
+	}
+	if f, ok := cursorMap[".agents/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+		t.Errorf("cursor: expected managed .agents skill, got %+v", f)
+	}
+	if a, ok := cursorMap[".cursor/agents/qa-planner.md"]; !ok || !a.Managed {
+		t.Errorf("cursor: expected managed .cursor/agents/qa-planner.md, got %+v", a)
+	} else {
+		agentText := string(a.Content)
+		if !strings.Contains(agentText, "name: qa-planner") ||
+			!strings.Contains(agentText, `description: "Plan \"high-risk\" QA flows"`) ||
+			!strings.Contains(agentText, "# Planner Role") {
+			t.Errorf("cursor: unexpected agent content:\n%s", agentText)
+		}
+		if strings.Contains(agentText, "readonly:") {
+			t.Errorf("cursor: unrestricted agent must not set readonly:\n%s", agentText)
+		}
+	}
+
+	// opencode: AGENTS.md + .opencode/skills/ + .opencode/agents/*.md
+	ocFiles, err := registry["opencode"].Render(bundle)
+	if err != nil {
+		t.Fatalf("opencode Render: %v", err)
+	}
+	ocMap := indexByPath(t, ocFiles)
+	if f, ok := ocMap["AGENTS.md"]; !ok || f.Managed {
+		t.Errorf("opencode: expected unmanaged AGENTS.md, got %+v", f)
+	}
+	if _, ok := ocMap[".agents/skills/qa-quality-gates/SKILL.md"]; ok {
+		t.Errorf("opencode: must not emit .agents/skills/ when using .opencode/skills/")
+	}
+	if f, ok := ocMap[".opencode/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+		t.Errorf("opencode: expected managed .opencode skill, got %+v", f)
+	}
+	if a, ok := ocMap[".opencode/agents/qa-planner.md"]; !ok || !a.Managed {
+		t.Errorf("opencode: expected managed .opencode/agents/qa-planner.md, got %+v", a)
+	} else {
+		agentText := string(a.Content)
+		if !strings.Contains(agentText, "name: qa-planner") ||
+			!strings.Contains(agentText, `description: "Plan \"high-risk\" QA flows"`) ||
+			!strings.Contains(agentText, "mode: subagent") ||
+			!strings.Contains(agentText, "# Planner Role") {
+			t.Errorf("opencode: unexpected agent content:\n%s", agentText)
+		}
+		if strings.Contains(agentText, "permission:") {
+			t.Errorf("opencode: unrestricted agent must not emit permission:\n%s", agentText)
+		}
+	}
 }
 
 func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
@@ -236,6 +292,39 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	if strings.Contains(reviewMD, `"edit"`) {
 		t.Errorf("copilot qa-review.agent.md: edit must not be allowlisted:\n%s", reviewMD)
 	}
+
+	// cursor: read-only roles get readonly: true.
+	cursorFiles, err := registry["cursor"].Render(bundle)
+	if err != nil {
+		t.Fatalf("cursor Render: %v", err)
+	}
+	cursorMap := indexByPath(t, cursorFiles)
+	if got := string(cursorMap[".cursor/agents/qa-planner.md"].Content); !strings.Contains(got, "readonly: true\n") {
+		t.Errorf("cursor qa-planner.md: expected readonly: true, got:\n%s", got)
+	}
+	if got := string(cursorMap[".cursor/agents/qa-review.md"].Content); !strings.Contains(got, "readonly: true\n") {
+		t.Errorf("cursor qa-review.md: expected readonly: true, got:\n%s", got)
+	}
+
+	// opencode: tools allowlist maps to "*": deny + allow entries; disallowedTools maps to deny entries.
+	ocFiles, err := registry["opencode"].Render(bundle)
+	if err != nil {
+		t.Fatalf("opencode Render: %v", err)
+	}
+	ocMap := indexByPath(t, ocFiles)
+	ocPlanner := string(ocMap[".opencode/agents/qa-planner.md"].Content)
+	for _, want := range []string{"mode: subagent\n", "permission:\n", "  \"*\": deny\n", "  read: allow\n", "  grep: allow\n", "  glob: allow\n"} {
+		if !strings.Contains(ocPlanner, want) {
+			t.Errorf("opencode qa-planner.md: missing %q in:\n%s", want, ocPlanner)
+		}
+	}
+	if strings.Contains(ocPlanner, "edit: allow") || strings.Contains(ocPlanner, "bash: allow") {
+		t.Errorf("opencode qa-planner.md: read-only role must not allow edit/bash:\n%s", ocPlanner)
+	}
+	ocReview := string(ocMap[".opencode/agents/qa-review.md"].Content)
+	if !strings.Contains(ocReview, "permission:\n  edit: deny\n") {
+		t.Errorf("opencode qa-review.md: expected permission edit: deny, got:\n%s", ocReview)
+	}
 }
 
 func TestCopilotDisallowedToolsRespectsSpecificTools(t *testing.T) {
@@ -263,5 +352,33 @@ func TestCopilotDisallowedToolsRespectsSpecificTools(t *testing.T) {
 	}
 	if !strings.Contains(got, `tools: ["read", "search", "edit", "todo"]`) {
 		t.Fatalf("expected complement without execute, got:\n%s", got)
+	}
+
+	ocFiles, err := registry["opencode"].Render(bundle)
+	if err != nil {
+		t.Fatalf("opencode Render: %v", err)
+	}
+	var ocGot string
+	for _, f := range ocFiles {
+		if f.Path == ".opencode/agents/no-bash.md" {
+			ocGot = string(f.Content)
+		}
+	}
+	if !strings.Contains(ocGot, "permission:\n  bash: deny\n") || strings.Contains(ocGot, "edit: deny") {
+		t.Fatalf("expected only bash: deny in opencode agent, got:\n%s", ocGot)
+	}
+
+	cursorFiles, err := registry["cursor"].Render(bundle)
+	if err != nil {
+		t.Fatalf("cursor Render: %v", err)
+	}
+	var cursorGot string
+	for _, f := range cursorFiles {
+		if f.Path == ".cursor/agents/no-bash.md" {
+			cursorGot = string(f.Content)
+		}
+	}
+	if strings.Contains(cursorGot, "readonly: true") {
+		t.Fatalf("cursor no-bash agent should remain writable, got:\n%s", cursorGot)
 	}
 }

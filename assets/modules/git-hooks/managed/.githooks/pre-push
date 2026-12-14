@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # qakit managed Git pre-push hook (client-agnostic: works for agy, claude,
-# codex, copilot, gemini, vibe, and humans).
+# codex, copilot, cursor, gemini, opencode, vibe, and humans).
 # Enable once per clone: git config core.hooksPath .githooks
 # Emergency human bypass: QAKIT_GIT_HOOKS=0 git push ...
 set -u

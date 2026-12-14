@@ -290,8 +290,12 @@ func adapterDescription(name string) string {
 		return "OpenAI Codex CLI (AGENTS.md, .agents/skills/)"
 	case "copilot":
 		return "GitHub Copilot (.github/copilot-instructions.md, .github/agents/, .agents/skills/)"
+	case "cursor":
+		return "Cursor (AGENTS.md, .agents/skills/, .cursor/agents/)"
 	case "gemini":
 		return "Gemini CLI (GEMINI.md, .agents/skills/)"
+	case "opencode":
+		return "OpenCode (AGENTS.md, .opencode/skills/, .opencode/agents/)"
 	case "vibe":
 		return "Mistral Vibe CLI (.vibe/agents/, .vibe/prompts/)"
 	default:

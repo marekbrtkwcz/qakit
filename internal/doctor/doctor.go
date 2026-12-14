@@ -252,6 +252,28 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			Name:     "cursor",
+			Binary:   "cursor",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "winget install --id Anysphere.Cursor -e (or CLI: https://cursor.com/cli)",
+				"darwin":  "brew install --cask cursor (or CLI: curl https://cursor.com/install -fsSL | bash)",
+				"linux":   "curl https://cursor.com/install -fsSL | bash (or https://cursor.com/downloads)",
+			},
+		},
+		{
+			Name:     "opencode",
+			Binary:   "opencode",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "npm install -g opencode-ai",
+				"darwin":  "brew install anomalyco/tap/opencode",
+				"linux":   "curl -fsSL https://opencode.ai/install | bash",
+			},
+		},
+		{
 			Name:     "mcp",
 			Binary:   "qakit",
 			Category: "mcp",

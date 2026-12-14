@@ -50,6 +50,35 @@ func TestAdaptersFailClosedOnUnmappedToolsAndQuoteRoleDescriptions(t *testing.T)
 		}
 	}
 
+	cursorFiles, err := cursorAdapter{}.Render(bundle)
+	if err != nil {
+		t.Fatalf("cursor Render: %v", err)
+	}
+	for _, f := range cursorFiles {
+		text := string(f.Content)
+		if (strings.HasSuffix(f.Path, "restricted-role.md") || strings.HasSuffix(f.Path, "combo-role.md")) && !strings.Contains(text, "readonly: true\n") {
+			t.Fatalf("expected 'readonly: true' in cursor agent %s, got:\n%s", f.Path, text)
+		}
+	}
+
+	ocFiles, err := opencodeAdapter{}.Render(bundle)
+	if err != nil {
+		t.Fatalf("opencode Render: %v", err)
+	}
+	for _, f := range ocFiles {
+		text := string(f.Content)
+		if strings.HasSuffix(f.Path, "restricted-role.md") {
+			if !strings.Contains(text, "\"*\": deny\n") || strings.Contains(text, ": allow") {
+				t.Fatalf("expected fail-closed '\"*\": deny' without allow entries in opencode agent, got:\n%s", text)
+			}
+		}
+		if strings.HasSuffix(f.Path, "combo-role.md") {
+			if !strings.Contains(text, "\"*\": deny\n") || !strings.Contains(text, "  read: allow\n") || strings.Contains(text, "edit: allow") {
+				t.Fatalf("expected disallowedTools filtered from allowlist in opencode agent, got:\n%s", text)
+			}
+		}
+	}
+
 	skillText := string(roleSkillContent(bundle.Agents[0]))
 	if !strings.Contains(skillText, `description: "Invoke the restricted-role pipeline role. Strict role: do not edit files"`) {
 		t.Fatalf("expected YAML-quoted description in roleSkillContent, got:\n%s", skillText)
