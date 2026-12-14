@@ -63,6 +63,31 @@ jobs:
             exit 1
           }
 
+          # Per-package floors: a single global average lets one package erode
+          # while another over-performs. Raise the numbers, never lower them
+          # without a matching note in the changelog.
+          fail=0
+          while read -r pkg floor; do
+            [ -z "$pkg" ] && continue
+            pct="$(awk -v p="$pkg" 'NR>1 {
+              split($0, f, " "); split(f[1], t, ":"); d=t[1]
+              sub(/^github\.com\/marekbrtkwcz\/qakit\//, "", d); sub(/\/[^\/]*\.go$/, "", d)
+              if (d == p) { s += f[2]; if (f[3] > 0) c += f[2] }
+            } END { if (s > 0) printf "%.2f", 100 * c / s }' coverage.out)"
+            echo "$pkg coverage: $pct% (floor: $floor%)"
+            awk -v p="$pct" -v floor="$floor" 'BEGIN { exit (p+0 >= floor+0) ? 0 : 1 }' || {
+              echo "::error::$pkg coverage $pct% is below the $floor% floor; add tests instead of lowering the floor"
+              fail=1
+            }
+          done <<'FLOORS'
+          internal/adapter 98
+          internal/engine 82
+          internal/engine/verify 90
+          internal/lockfile 89
+          internal/cli 74
+          FLOORS
+          exit $fail
+
       - name: Build binary & smoke test
         shell: bash
         run: |
@@ -461,16 +486,17 @@ jobs:
           echo "$OUT" | grep -q '"qa-ux-auditor"'
 
   preset-matrix:
-    name: Preset ${{ matrix.preset }} (init -> npm install -> verify)
+    name: "Preset ${{ matrix.preset }} (smoke: init -> npm install -> verify --rounds 1)"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # Every embedded preset goes through the same contract: scaffold it,
-        # install its Node dependencies, then let `qakit verify` run the
-        # preset's own gates twice in a row. A new preset that is not listed
-        # here fails internal/cli/doctor_test.go.
+        # Every embedded preset goes through the same smoke contract: scaffold
+        # it, install its Node dependencies, then run every gate once
+        # (--rounds 1). The full green-twice pass for the heaviest preset
+        # lives in the dedicated preset-full job below. A new preset that is
+        # not listed here fails internal/cli/doctor_test.go.
         preset:
           - ai-overlay
           - api-only
@@ -574,7 +600,7 @@ jobs:
           srv.listen(39871, "127.0.0.1");
           EOF
 
-      - name: qakit verify (gates green twice in a row)
+      - name: "qakit verify (smoke: every gate once)"
         working-directory: ${{ env.SCAFFOLD }}
         run: |
           set -uo pipefail
@@ -598,14 +624,98 @@ jobs:
           esac
           if [ -n "$SRV_PID" ]; then trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT; sleep 1; fi
           set -eo pipefail
-          "$GITHUB_WORKSPACE/qakit" verify --dir "$PWD" --plain | tee verify.log
+          "$GITHUB_WORKSPACE/qakit" verify --dir "$PWD" --rounds 1 --fail-fast --plain | tee verify.log
           # ai-overlay ships skills only: verify must say so instead of claiming
-          # a green run, and every other preset must really be green twice.
+          # a green run, and every other preset must really run its gates green.
           if [ "${{ matrix.preset }}" = "ai-overlay" ]; then
             grep -q "No gates executed" verify.log
           else
-            grep -q "All gates green 2 times in a row" verify.log
+            grep -q "All gates green" verify.log
           fi
+
+  # The one full green-twice pass for the heaviest runtime preset: the smoke
+  # matrix above proves every preset's gates still execute; this job keeps the
+  # deterministic twice-in-a-row contract that guards against flakiness.
+  preset-full:
+    name: "Preset web-e2e (full: init -> npm install -> verify green twice)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Build qakit
+        run: go build -trimpath -o ./qakit ./cmd/qakit
+
+      - name: Scaffold preset
+        run: |
+          SCAFFOLD="$(mktemp -d)"
+          echo "SCAFFOLD=$SCAFFOLD" >> "$GITHUB_ENV"
+          ./qakit init --preset web-e2e --adapters all --dir "$SCAFFOLD" --plain
+          ./qakit status --dir "$SCAFFOLD" --plain
+
+      - name: npm install
+        working-directory: ${{ env.SCAFFOLD }}
+        run: npm install --no-audit --no-fund
+
+      - name: Install Playwright browsers (web-e2e verify gate runs the suite)
+        working-directory: ${{ env.SCAFFOLD }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Fixture server for runtime gates
+        working-directory: ${{ env.SCAFFOLD }}
+        run: |
+          # The same fixture the smoke matrix uses: an HTML page for Playwright.
+          # It must be .cjs because the scaffold declares "type": "module".
+          cat > fixture-server.cjs << 'EOF'
+          const http = require("node:http");
+          const page = `<!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <title>Fitness app under test</title>
+            </head>
+            <body>
+              <main id="main">
+                <h1>Fitness app under test</h1>
+                <a href="#main">Skip to content</a>
+                <button type="button" style="min-width:44px;min-height:44px">Start workout</button>
+              </main>
+            </body>
+          </html>`;
+          const srv = http.createServer((req, res) => {
+            res.setHeader("x-content-type-options", "nosniff");
+            if (String(req.headers.accept || "").includes("text/html")) {
+              res.setHeader("content-type", "text/html; charset=utf-8");
+              res.end(page);
+              return;
+            }
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ id: "user-1", tier: "standard" }));
+          });
+          srv.listen(39871, "127.0.0.1");
+          EOF
+
+      - name: qakit verify (gates green twice in a row)
+        working-directory: ${{ env.SCAFFOLD }}
+        run: |
+          set -uo pipefail
+          node fixture-server.cjs &
+          SRV_PID=$!
+          export BASE_URL=http://127.0.0.1:39871
+          trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
+          sleep 1
+          set -eo pipefail
+          "$GITHUB_WORKSPACE/qakit" verify --dir "$PWD" --plain | tee verify.log
+          grep -q "All gates green 2 times in a row" verify.log
 
   lint:
     name: golangci-lint

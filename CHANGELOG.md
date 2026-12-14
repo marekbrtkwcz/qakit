@@ -13,6 +13,10 @@ to semantic versioning.
 - **`--recursive` for `diff` and `report` (`internal/engine/recursive.go`):** the last two commands without monorepo support now aggregate the root and every workspace resolved like `status --recursive` does. `diff --recursive` exits clean even with drift — the entries themselves are the report, exactly like the single-repo preview — and a workspace that cannot load surfaces its own `error` entry instead of failing the run. `report --recursive` treats a workspace that never opted into recording as empty (`exists=false`), not an error. `remove` deliberately stays non-recursive.
 - **`qakit_report` MCP tool (`internal/mcp/`):** a read-only (`readOnlyHint: true`) tool exposing the local run-history trends — pass rate, flaky/failed/quarantined gates, waiver trend — over `qakit report`'s engine, with the optional `last` window (validated to `1..500`). History is local and offline, and calling the tool never records anything, so an agent can finally see flake/quarantine trends without gaining any way to change QA guardrails.
 
+### Changed
+- **Per-package coverage floors in CI (`.github/workflows/ci.yml`):** the single global 80% average let one package erode while another over-performed (the CLI could slide to ~60% and still pass). The `Coverage floor` step now also enforces per-package floors — `internal/adapter ≥ 98`, `internal/engine/verify ≥ 90`, `internal/lockfile ≥ 89`, `internal/engine ≥ 82`, `internal/cli ≥ 74` — computed from the same merged profile the global check reads, so it costs no extra test time. Raise the numbers, never lower them without a changelog note.
+- **Preset matrix runs smoke; one job keeps the full green-twice pass:** `preset-matrix` now runs every preset's gates once (`verify --rounds 1 --fail-fast`) instead of twice — the smoke proves each preset's gates still execute. The deterministic twice-in-a-row flakiness contract stays in a single dedicated `preset-full` job scaffolding `web-e2e` (the heaviest runtime preset: Playwright suite against the CI fixture server) with the full `verify` green-twice run.
+
 ## [1.5.0] — 2026-12-14
 
 ### Added
