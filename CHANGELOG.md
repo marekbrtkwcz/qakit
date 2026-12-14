@@ -18,6 +18,9 @@ to semantic versioning.
 - **Docs list every adapter:** `README.md`, `docs/CONTRACTS.md` and `docs/ROADMAP.md` document `cursor` and `opencode` next to the existing clients, and `docs/ROADMAP.md` carries the `v1.4.0`–`v1.5.0` releases. A new test (`internal/engine/docs_consistency_test.go`) fails when an adapter is missing from those documents or when the sample manifests drift from the released version.
 - **The repository's own linter is no longer skipped outside `go-api` (`internal/engine/verify/gates.go`):** any preset that ships code gates now gains `golangci-lint run ./...` when the repository has a `.golangci.yml` and the binary is on `PATH`, where previously only `go-api` did. A polyglot repository (a JS preset next to a Go service) runs the linter it committed instead of just the preset defaults. `python-pytest` keeps its ruff/mypy/pytest gates, and `ai-overlay` keeps declaring its gates explicitly in `.qakit.json` because it ships none.
 
+### Security
+- **`golang.org/x/text` bumped to `v0.45.0` (`go.mod`):** the indirect dependency (through `bubbletea` → `go-localereader`) carried `GO-2026-6629` and `GO-2026-5970` at `v0.23.0`. Neither was reachable from `qakit` code, so `govulncheck` already passed, but the advisories are now gone from the module graph instead of relying on reachability analysis. `golang.org/x/sync` follows to `v0.25.0`.
+
 ## [1.4.1] — 2026-12-13
 
 ### Added
