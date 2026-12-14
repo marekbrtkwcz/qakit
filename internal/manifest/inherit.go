@@ -2,13 +2,16 @@ package manifest
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 )
 
 // maxExtendsDepth bounds the `extends` chain: every link must point at a
 // strict ancestor directory, so a cycle is impossible, and the cap keeps a
-// malformed manifest from walking up forever.
+// malformed manifest from walking up forever. A chain longer than the cap is
+// an error, never a silent truncation that would drop the farthest
+// ancestors' gates and excludes.
 const maxExtendsDepth = 16
 
 // Inheritance reports the effective monorepo configuration of a workspace
@@ -39,8 +42,10 @@ type Inheritance struct {
 //
 //   - verify: the workspace's own gates win; an empty or absent verify block
 //     inherits the nearest ancestor that defines gates;
-//   - audit.exclude: the union of every chain member's excludes, ancestors
-//     first, deduplicated.
+//   - audit.exclude: the union of every chain member's excludes, the
+//     workspace's own first, deduplicated. An ancestor's entry is anchored
+//     at the ancestor's directory and rebased onto the workspace (see
+//     rebaseExclude); an entry outside the workspace is dropped.
 //
 // Every "extends" link must resolve to a strict ancestor directory holding a
 // .qakit.json; anything else is an error, never a silent skip.
@@ -83,7 +88,10 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 	}
 	cur := dir
 	curAbs := abs
-	for depth := 0; depth < maxExtendsDepth; depth++ {
+	for depth := 0; ; depth++ {
+		if depth == maxExtendsDepth {
+			return Inheritance{}, fmt.Errorf("\"extends\" chain from %s is too deep: more than %d links", dir, maxExtendsDepth)
+		}
 		parent, perr := extendsTarget(cur, m.Extends)
 		if perr != nil {
 			return Inheritance{}, perr
@@ -100,8 +108,13 @@ func ResolveInheritance(dir string) (Inheritance, error) {
 			return Inheritance{}, fmt.Errorf("load %s from %s (extends %q): %w", FileName, parent, m.Extends, lerr)
 		}
 		chain = append(chain, parent)
+		wsRel, rerr := filepath.Rel(parentAbs, abs)
+		if rerr != nil {
+			return Inheritance{}, fmt.Errorf("relate %s to %s: %w", dir, parent, rerr)
+		}
 		for _, ex := range normalizeExcludes(auditExcludesOf(pm)) {
-			if !excludeSeen(excludes, ex) {
+			ex, ok := rebaseExclude(ex, filepath.ToSlash(wsRel))
+			if ok && !excludeSeen(excludes, ex) {
 				excludes = append(excludes, ex)
 				auditFrom = append(auditFrom, parent)
 			}
@@ -144,7 +157,53 @@ func isStrictAncestor(parent, child string) bool {
 	if p == c {
 		return false
 	}
-	return strings.HasPrefix(c, p+string(filepath.Separator))
+	// A filesystem root ("/" or `C:\`) already ends with the separator.
+	prefix := p
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
+	return strings.HasPrefix(c, prefix)
+}
+
+// rebaseExclude translates an ancestor's normalized audit.exclude entry onto
+// a workspace at wsRel (slash path of the workspace relative to the
+// ancestor). The audit matches entries against workspace-relative paths, so:
+//
+//   - a single-segment entry ("node_modules", "*.gen.go") is a name match
+//     that applies at any depth and is kept as is;
+//   - a multi-segment entry is anchored at the ancestor: its leading
+//     segments are matched against the workspace path. Entries pointing
+//     inside the workspace lose that prefix ("api/gen" -> "gen"), entries
+//     covering the whole workspace become "*", and entries elsewhere in the
+//     monorepo are dropped (ok=false).
+func rebaseExclude(entry, wsRel string) (string, bool) {
+	if !strings.Contains(entry, "/") {
+		return entry, true
+	}
+	es := strings.Split(entry, "/")
+	ws := strings.Split(wsRel, "/")
+	for i, seg := range ws {
+		if i == len(es) {
+			// The entry names an ancestor of the workspace: all of it is excluded.
+			return "*", true
+		}
+		if !segmentMatches(es[i], seg) {
+			return "", false
+		}
+	}
+	if len(es) == len(ws) {
+		return "*", true
+	}
+	return strings.Join(es[len(ws):], "/"), true
+}
+
+// segmentMatches reports whether one exclude segment (literal or glob)
+// matches one path segment; a malformed glob compares literally.
+func segmentMatches(pattern, seg string) bool {
+	if ok, err := path.Match(pattern, seg); err == nil {
+		return ok
+	}
+	return pattern == seg
 }
 
 func auditExcludesOf(m Manifest) []string {

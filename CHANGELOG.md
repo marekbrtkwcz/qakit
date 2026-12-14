@@ -6,6 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **Ancestor `audit.exclude` entries are anchored at the manifest that declares them (`internal/manifest/inherit.go`):** with `"extends"`, a root entry such as `docs/legacy` used to be applied relative to the workspace, so it silently excluded `api/docs/legacy` instead of the root's `docs/legacy`. A multi-segment ancestor entry is now rebased onto the workspace — `api/gen` becomes `gen` for the `api` workspace, an entry covering the whole workspace (`packages/*`) becomes `*`, and an entry elsewhere in the monorepo (`web/dist`) no longer applies. Single-segment entries (`node_modules`, `*.gen.go`) keep matching names at any depth. `status --json` reports the rebased list in `inheritance.auditExclude`.
+- **An `"extends"` chain longer than 16 links is refused** instead of being truncated silently, which dropped the farthest ancestors' gates and excludes without a word.
+- **`"extends"` reaching a manifest at a filesystem root (`/`, `C:\`)** was rejected as "not a strict ancestor": the root path already ends with a separator, so no child matched.
+- **`qakit status` printed a blank `verify gates from ,`** for an extending workspace whose chain defines no gates; the inheritance line now reads `(none)` for a missing source and lists each audit-exclude source directory once.
+
 ## [1.6.0] — 2026-12-14
 
 ### Added

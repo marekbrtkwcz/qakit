@@ -151,3 +151,58 @@ func TestExtendsRequiresSchemaVersion2(t *testing.T) {
 		t.Fatalf("extends on schemaVersion 1 must be refused loudly, got %v", err)
 	}
 }
+
+// TestResolveInheritanceRebasesAncestorExcludes pins where an ancestor's
+// audit.exclude entries apply: relative to the directory whose manifest
+// declares them. A root entry "docs/legacy" means <root>/docs/legacy, so it
+// must not silently exclude <root>/api/docs/legacy in the workspace.
+func TestResolveInheritanceRebasesAncestorExcludes(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "api")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saveMinimal(t, root, func(m *manifest.Manifest) {
+		m.Audit = &manifest.AuditConfig{Exclude: []string{"docs/legacy", "api/gen/", "node_modules"}}
+	})
+	saveMinimal(t, ws, func(m *manifest.Manifest) {
+		m.Extends = ".."
+		m.Audit = &manifest.AuditConfig{Exclude: []string{"fixtures"}}
+	})
+
+	inh, err := manifest.ResolveInheritance(ws)
+	if err != nil {
+		t.Fatalf("ResolveInheritance: %v", err)
+	}
+	got := strings.Join(inh.AuditExclude, ",")
+	if got != "fixtures,gen,node_modules" {
+		t.Fatalf("ancestor excludes must be rebased onto the workspace, got %v", inh.AuditExclude)
+	}
+	if len(inh.AuditFrom) != 3 || inh.AuditFrom[0] != ws || inh.AuditFrom[1] != root {
+		t.Fatalf("provenance must follow the rebased entries, got %v", inh.AuditFrom)
+	}
+}
+
+// TestResolveInheritanceRejectsChainsDeeperThanTheCap pins that a chain past
+// maxExtendsDepth fails loudly: truncating it would silently drop the gates
+// and excludes of the farthest ancestors.
+func TestResolveInheritanceRejectsChainsDeeperThanTheCap(t *testing.T) {
+	dir := t.TempDir()
+	saveMinimal(t, dir, func(m *manifest.Manifest) {
+		m.Verify = &manifest.VerifyConfig{Gates: []manifest.VerifyGate{
+			{Name: "far", Command: []string{"true"}},
+		}}
+	})
+	for i := 0; i < 20; i++ {
+		dir = filepath.Join(dir, "d")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		saveMinimal(t, dir, func(m *manifest.Manifest) { m.Extends = ".." })
+	}
+
+	_, err := manifest.ResolveInheritance(dir)
+	if err == nil || !strings.Contains(err.Error(), "too deep") {
+		t.Fatalf("a chain past the depth cap must be refused, got %v", err)
+	}
+}

@@ -55,8 +55,7 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 				res.OK, res.Modified, res.Outdated, res.Missing, res.Orphaned)
 
 			if res.Inheritance != nil {
-				fmt.Fprintf(out, "Inheritance: extends=%s verify gates from %s, audit excludes from %s\n",
-					res.Inheritance.Extends, res.Inheritance.VerifyFrom, strings.Join(res.Inheritance.AuditFrom, ", "))
+				fmt.Fprintln(out, inheritanceLine(res.Inheritance.Extends, res.Inheritance.VerifyFrom, res.Inheritance.AuditFrom))
 			}
 
 			printWarnings(out, res.Warnings, plain, false)
@@ -103,8 +102,7 @@ func runStatusRecursive(cmd *cobra.Command, opts *globalOptions, dir string) err
 			fmt.Fprintf(out, "Summary: %d ok, %d modified, %d outdated, %d missing, %d orphaned\n",
 				w.Status.OK, w.Status.Modified, w.Status.Outdated, w.Status.Missing, w.Status.Orphaned)
 			if w.Status.Inheritance != nil {
-				fmt.Fprintf(out, "Inheritance: extends=%s verify gates from %s, audit excludes from %s\n",
-					w.Status.Inheritance.Extends, w.Status.Inheritance.VerifyFrom, strings.Join(w.Status.Inheritance.AuditFrom, ", "))
+				fmt.Fprintln(out, inheritanceLine(w.Status.Inheritance.Extends, w.Status.Inheritance.VerifyFrom, w.Status.Inheritance.AuditFrom))
 			}
 			printWarnings(out, w.Status.Warnings, plain, false)
 		}
@@ -114,4 +112,27 @@ func runStatusRecursive(cmd *cobra.Command, opts *globalOptions, dir string) err
 		return exitError(ExitCodeDrift, fmt.Errorf("drift detected across workspaces; run 'qakit sync' to reconcile"))
 	}
 	return nil
+}
+
+// inheritanceLine renders the provenance of an extending workspace; a source
+// no manifest on the chain provides reads "(none)" rather than a blank.
+func inheritanceLine(extends, verifyFrom string, auditFrom []string) string {
+	gates := verifyFrom
+	if gates == "" {
+		gates = "(none)"
+	}
+	excludes := "(none)"
+	if len(auditFrom) > 0 {
+		// The same directory can contribute several entries; list it once.
+		var dirs []string
+		seen := map[string]bool{}
+		for _, d := range auditFrom {
+			if !seen[d] {
+				seen[d] = true
+				dirs = append(dirs, d)
+			}
+		}
+		excludes = strings.Join(dirs, ", ")
+	}
+	return fmt.Sprintf("Inheritance: extends=%s verify gates from %s, audit excludes from %s", extends, gates, excludes)
 }
