@@ -719,3 +719,81 @@ func contains(values []string, want string) bool {
 	}
 	return false
 }
+
+// qakit_gen generates one convention-following test file inside the target
+// repository; the path cannot escape the repository and an existing file is
+// refused unless force=true.
+func TestMCPGenTest(t *testing.T) {
+	dir := t.TempDir()
+	payload := map[string]any{
+		"schemaVersion": 2,
+		"qakitVersion":  "0.9.9-test",
+		"preset":        "web-e2e",
+		"adapters":      []string{"agy"},
+		"files":         map[string]any{},
+	}
+	b, _ := json.MarshalIndent(payload, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	slash := filepath.ToSlash(dir)
+
+	client := newMCPClient(t, "0.3.0-test")
+	client.send(statelessToolCall(1, "qakit_gen", `{"dir":"`+slash+`","path":"tests/api/login.spec.ts"}`, "gen-1"))
+	resp := client.waitFrame(60*time.Second, "gen response", responseFor(1))
+	raw, _ := json.Marshal(resp["result"])
+	if strings.Contains(string(raw), `"isError":true`) {
+		t.Fatalf("gen must succeed, got %s", raw)
+	}
+	var genRes struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &genRes); err != nil || len(genRes.Content) == 0 {
+		t.Fatalf("cannot read the tool result text: %v\n%s", err, raw)
+	}
+	var gr struct {
+		Action   string `json:"action"`
+		Path     string `json:"path"`
+		TestName string `json:"testName"`
+		Preset   string `json:"preset"`
+	}
+	if err := json.Unmarshal([]byte(genRes.Content[0].Text), &gr); err != nil {
+		t.Fatalf("cannot parse the gen result: %v\n%s", err, genRes.Content[0].Text)
+	}
+	if gr.Action != "create" || gr.Path != "tests/api/login.spec.ts" || gr.TestName != "login" || gr.Preset != "web-e2e" {
+		t.Fatalf("unexpected gen result: %+v", gr)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "tests", "api", "login.spec.ts"))
+	if err != nil || !strings.Contains(string(data), "src/fixtures/test.js") {
+		t.Fatalf("generated file missing the fixture import: %v\n%s", err, data)
+	}
+
+	// Existing file without force -> tool error, file untouched.
+	client.send(statelessToolCall(2, "qakit_gen", `{"dir":"`+slash+`","path":"tests/api/login.spec.ts"}`, "gen-2"))
+	resp = client.waitFrame(60*time.Second, "gen response", responseFor(2))
+	raw, _ = json.Marshal(resp["result"])
+	if !strings.Contains(string(raw), `"isError":true`) || !strings.Contains(string(raw), "already exists") {
+		t.Fatalf("existing file must be refused without force, got %s", raw)
+	}
+
+	// Path escape is refused by the engine.
+	client.send(statelessToolCall(3, "qakit_gen", `{"dir":"`+slash+`","path":"../evil.spec.ts"}`, "gen-3"))
+	resp = client.waitFrame(60*time.Second, "gen response", responseFor(3))
+	raw, _ = json.Marshal(resp["result"])
+	if !strings.Contains(string(raw), `"isError":true`) || !strings.Contains(string(raw), "inside the repository") {
+		t.Fatalf("escaping path must be refused, got %s", raw)
+	}
+
+	// dry_run reports the plan without writing.
+	client.send(statelessToolCall(4, "qakit_gen", `{"dir":"`+slash+`","path":"tests/dry.spec.ts","dry_run":true}`, "gen-4"))
+	resp = client.waitFrame(60*time.Second, "gen response", responseFor(4))
+	raw, _ = json.Marshal(resp["result"])
+	if strings.Contains(string(raw), "isError") || !strings.Contains(string(raw), "dryRun") || !strings.Contains(string(raw), "true") {
+		t.Fatalf("dry-run must succeed in JSON, got %s", raw)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "tests", "dry.spec.ts")); !os.IsNotExist(statErr) {
+		t.Fatal("dry_run must not write the file")
+	}
+}

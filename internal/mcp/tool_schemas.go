@@ -306,6 +306,24 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_gen",
+			Description: "Generate a single test file following the active preset's conventions (web-e2e, api-only, vitest, python-pytest, go-api): runner imports, fixtures, and with the ci-diagnostics module attached, deterministic X-Request-ID/traceparent correlation headers. The path must be relative, stay inside the repository, and match the preset's test suffix; an existing file is refused unless force=true. The generated file is user code and is never tracked in .qakit.json.",
+			Annotations: mutatingAnnotations(false),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"required":             []string{"path"},
+				"properties": map[string]any{
+					"dir":     map[string]any{"type": "string", "description": "Target repository directory containing .qakit.json (defaults to '.')."},
+					"kind":    map[string]any{"type": "string", "enum": []string{"test"}, "description": "Artifact kind (default and only supported: \"test\")."},
+					"path":    map[string]any{"type": "string", "description": "Repository-relative target file, e.g. tests/api/login.spec.ts."},
+					"name":    map[string]any{"type": "string", "description": "Optional test title (defaults to a title derived from the file name)."},
+					"force":   map[string]any{"type": "boolean", "description": "Overwrite the target file if it already exists."},
+					"dry_run": map[string]any{"type": "boolean", "description": "Render the template and report the result without writing the file."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_add",
 			Description: "Attach one or more optional QA modules to an existing repository (.qakit.json).",
 			Annotations: mutatingAnnotations(true),

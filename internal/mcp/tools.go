@@ -375,6 +375,42 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		}
 		return toolJSON(res), nil
 
+	case "qakit_gen":
+		var args struct {
+			Dir    string `json:"dir"`
+			Kind   string `json:"kind"`
+			Path   string `json:"path"`
+			Name   string `json:"name"`
+			Force  bool   `json:"force"`
+			DryRun bool   `json:"dry_run"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		if strings.TrimSpace(args.Kind) == "" {
+			args.Kind = "test"
+		}
+		// The engine keeps the path inside the repository and refuses to
+		// overwrite without force, so an agent cannot write outside dir or
+		// clobber existing files through this tool.
+		res, err := engine.Gen(engine.GenOptions{
+			Dir:    args.Dir,
+			Kind:   args.Kind,
+			Path:   args.Path,
+			Name:   args.Name,
+			Force:  args.Force,
+			DryRun: args.DryRun,
+		})
+		if err != nil {
+			return toolError(err), nil
+		}
+		// Same contract as the CLI (exit 3): an existing target without
+		// force is an error, not a silent no-op.
+		if res.Action == engine.ActionSkipExists {
+			return toolError(fmt.Errorf("gen: %s already exists — not overwritten (pass force=true to replace it)", res.Path)), nil
+		}
+		return toolJSON(res), nil
+
 	case "qakit_add":
 		var args struct {
 			Dir     string   `json:"dir"`
