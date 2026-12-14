@@ -216,3 +216,24 @@ func TestVerifyGateValidateRejectsEmptyExecutable(t *testing.T) {
 		t.Fatal("expected Validate to reject a gate whose command[0] is blank")
 	}
 }
+
+func TestVerifyGateValidateTags(t *testing.T) {
+	valid := VerifyGate{Name: "tests", Command: []string{"true"}, Tags: []string{"smoke", "regression"}}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("single-word tags must validate, got %v", err)
+	}
+	// Tags are requested comma-separated on the CLI (--tags a,b), so a tag
+	// containing a comma or whitespace could never be matched exactly.
+	for name, tags := range map[string][]string{
+		"empty entry":  {"smoke", ""},
+		"blank entry":  {"   "},
+		"with comma":   {"smoke,fast"},
+		"with space":   {"slow api"},
+		"with tab":     {"slow\tapi"},
+	} {
+		g := VerifyGate{Name: "tests", Command: []string{"true"}, Tags: tags}
+		if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "tags") {
+			t.Errorf("%s: expected a tags validation error, got %v", name, err)
+		}
+	}
+}

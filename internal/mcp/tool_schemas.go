@@ -238,7 +238,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_verify",
-			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON. Narrow the run with `gates` or stop at the first failure with `fail_fast`. Long run: send a progressToken in `_meta` to receive notifications/progress per gate, and notifications/cancelled to stop it (the gate process tree is killed, result.cancelled=true). Custom verify.gates from .qakit.json run only when they match the version committed at HEAD; edited or uncommitted gates are refused.",
+			Description: "Run the active preset's quality gates twice in a row (green twice) and report every gate execution as JSON. Narrow the run with `gates` or `tags`, or stop at the first failure with `fail_fast`. Long run: send a progressToken in `_meta` to receive notifications/progress per gate, and notifications/cancelled to stop it (the gate process tree is killed, result.cancelled=true). Custom verify.gates from .qakit.json run only when they match the version committed at HEAD; edited or uncommitted gates are refused.",
 			Annotations: &ToolAnnotations{
 				ReadOnlyHint:    boolPtr(false),
 				DestructiveHint: boolPtr(false),
@@ -258,6 +258,11 @@ func (s *Server) listTools() []Tool {
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
 						"description": "Optional subset of gate names to run (unknown names are an error listing the available gates).",
+					},
+					"tags": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Optional tag selection: runs only gates tagged with any of these labels (declared as \"tags\" on verify.gates entries in .qakit.json) plus all untagged gates. A tag matching no gate is an error listing the available tags.",
 					},
 				},
 			},

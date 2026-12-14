@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"sort"
 	"strings"
 )
 
@@ -58,6 +59,70 @@ func applyChanged(gates []GateCommand, changed []string) (kept []GateCommand, sk
 		}
 	}
 	return kept, skipped
+}
+
+// normalizeTags trims, drops empties, and lowercases requested tags so
+// --tags SMOKE and a gate tag "smoke" match.
+func normalizeTags(tags []string) []string {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		if n := strings.ToLower(strings.TrimSpace(t)); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// applyTags keeps the gates selected by --tags: an untagged gate always runs
+// (lint, typecheck — infrastructure, not a test suite), a tagged gate runs
+// only when its tags intersect the requested set. A requested tag that matches
+// no gate at all is an error listing the available tags: a typo must never
+// silently run only the untagged gates and read as a green suite.
+func applyTags(gates []GateCommand, tags []string) (kept []GateCommand, skipped []string, err error) {
+	wanted := normalizeTags(tags)
+	if len(wanted) == 0 {
+		return gates, nil, nil
+	}
+	gateTags := make(map[string]bool, len(gates)) // all tags any gate declares
+	hit := make(map[string]bool, len(wanted))     // requested tags that matched at least one gate
+	for _, g := range gates {
+		for _, t := range g.Tags {
+			gateTags[strings.ToLower(strings.TrimSpace(t))] = true
+		}
+	}
+	for _, w := range wanted {
+		if !gateTags[w] {
+			if len(gateTags) == 0 {
+				return nil, nil, fmt.Errorf("no gates are tagged in this repository, so --tags %q cannot match anything (tag a verify.gates entry with \"tags\")", w)
+			}
+			avail := make([]string, 0, len(gateTags))
+			for t := range gateTags {
+				avail = append(avail, t)
+			}
+			sort.Strings(avail)
+			return nil, nil, fmt.Errorf("unknown tag %q (available: %s)", w, strings.Join(avail, ", "))
+		}
+		hit[w] = true
+	}
+	for _, g := range gates {
+		if len(g.Tags) == 0 {
+			kept = append(kept, g)
+			continue
+		}
+		match := false
+		for _, t := range g.Tags {
+			if hit[strings.ToLower(strings.TrimSpace(t))] {
+				match = true
+				break
+			}
+		}
+		if match {
+			kept = append(kept, g)
+		} else {
+			skipped = append(skipped, g.Name)
+		}
+	}
+	return kept, skipped, nil
 }
 
 // gatePathMatches reports whether a changed file (slash-separated, relative

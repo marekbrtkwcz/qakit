@@ -296,6 +296,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Dir      string   `json:"dir"`
 			FailFast bool     `json:"fail_fast"`
 			Gates    []string `json:"gates"`
+			Tags     []string `json:"tags"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -306,6 +307,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		res, err := engine.Verify(engine.VerifyOptions{
 			Dir:      args.Dir,
 			Gates:    args.Gates,
+			Tags:     args.Tags,
 			FailFast: args.FailFast,
 			Context:  ctx,
 			Hooks:    verifyHooks(newProgressReporter(ctx, sess, proto.progressToken)),

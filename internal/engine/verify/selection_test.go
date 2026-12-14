@@ -277,3 +277,58 @@ func TestVerifyRejectsInvalidGatePaths(t *testing.T) {
 		}
 	}
 }
+
+func gateNames(gates []GateCommand) []string {
+	out := make([]string, 0, len(gates))
+	for _, g := range gates {
+		out = append(out, g.Name)
+	}
+	return out
+}
+
+func TestApplyTags(t *testing.T) {
+	gates := []GateCommand{
+		{Name: "lint"}, // untagged infrastructure always runs
+		{Name: "tests-smoke", Tags: []string{"smoke"}},
+		{Name: "tests-regression", Tags: []string{"regression", "e2e"}},
+		{Name: "tests-api", Tags: []string{"API"}}, // matched case-insensitively
+	}
+
+	// Empty selection is a no-op.
+	kept, skipped, err := applyTags(gates, nil)
+	if err != nil || len(kept) != 4 || len(skipped) != 0 {
+		t.Fatalf("empty tags must be a no-op, got kept=%v skipped=%v err=%v", gateNames(kept), skipped, err)
+	}
+
+	// A single tag keeps untagged gates plus the tagged one; matching is
+	// case-insensitive and surrounding whitespace is ignored.
+	kept, skipped, err = applyTags(gates, []string{" SMOKE "})
+	if err != nil {
+		t.Fatalf("applyTags smoke: %v", err)
+	}
+	if strings.Join(gateNames(kept), ",") != "lint,tests-smoke" || strings.Join(skipped, ",") != "tests-regression,tests-api" {
+		t.Fatalf("smoke must keep lint+tests-smoke and skip the rest, got kept=%v skipped=%v", gateNames(kept), skipped)
+	}
+
+	// Several tags union their gates.
+	kept, skipped, err = applyTags(gates, []string{"smoke", "api"})
+	if err != nil {
+		t.Fatalf("applyTags smoke,api: %v", err)
+	}
+	if strings.Join(gateNames(kept), ",") != "lint,tests-smoke,tests-api" || strings.Join(skipped, ",") != "tests-regression" {
+		t.Fatalf("smoke+api must keep lint,tests-smoke,tests-api, got kept=%v skipped=%v", gateNames(kept), skipped)
+	}
+
+	// A typo must fail loudly and list the available tags.
+	_, _, err = applyTags(gates, []string{"smok"})
+	if err == nil || !strings.Contains(err.Error(), `unknown tag "smok"`) || !strings.Contains(err.Error(), "smoke") {
+		t.Fatalf("unknown tag must be an error listing available tags, got %v", err)
+	}
+
+	// A repository with no tagged gates at all must refuse the selection
+	// instead of silently running only the untagged gates.
+	_, _, err = applyTags([]GateCommand{{Name: "lint"}}, []string{"smoke"})
+	if err == nil || !strings.Contains(err.Error(), "no gates are tagged") {
+		t.Fatalf("untagged-only repo must refuse --tags, got %v", err)
+	}
+}

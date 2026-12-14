@@ -27,6 +27,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 		dir       string
 		failFast  bool
 		gates     []string
+		tags      []string
 		rounds    int
 		timeout   time.Duration
 		junitPath string
@@ -65,15 +66,15 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			}
 			// Selection shrinks what a run proves, so the flags that narrow a
 			// run explicitly or record trends refuse to combine with it.
-			if len(gates) > 0 && (shard != "" || changedBase != "") {
-				return fmt.Errorf("--gate cannot be combined with --shard or --since/--changed (both already narrow the run)")
+			if len(gates) > 0 && (shard != "" || changedBase != "" || len(tags) > 0) {
+				return fmt.Errorf("--gate cannot be combined with --shard, --since/--changed, or --tags (they already narrow the run)")
 			}
-			if record && (shard != "" || changedBase != "") {
-				return fmt.Errorf("--record cannot be combined with --shard or --since/--changed (a partial run must not enter the trend history)")
+			if record && (shard != "" || changedBase != "" || len(tags) > 0) {
+				return fmt.Errorf("--record cannot be combined with --shard, --since/--changed, or --tags (a partial run must not enter the trend history)")
 			}
 
 			if recursive {
-				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast, shardIndex, shardCount, changedBase, junitPath, sarifPath)
+				return runVerifyRecursive(cmd, opts, dir, gates, tags, rounds, timeout, failFast, shardIndex, shardCount, changedBase, junitPath, sarifPath)
 			}
 
 			// Live progress is stderr-only: stdout stays a clean result table (or
@@ -108,6 +109,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			res, err := engine.Verify(engine.VerifyOptions{
 				Dir:         dir,
 				Gates:       gates,
+				Tags:        tags,
 				ShardIndex:  shardIndex,
 				ShardCount:  shardCount,
 				ChangedBase: changedBase,
@@ -127,7 +129,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
 			}
-			if !res.Cancelled && len(res.Gates) > 0 && shard == "" && changedBase == "" && engine.ShouldRecordHistory(dir, record) {
+			if !res.Cancelled && len(res.Gates) > 0 && shard == "" && changedBase == "" && len(tags) == 0 && engine.ShouldRecordHistory(dir, record) {
 				if recErr := engine.RecordVerifyHistory(dir, res); recErr != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
 				}
@@ -177,8 +179,12 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if res.Shard != "" {
 				shardPart = " shard=" + res.Shard
 			}
-			fmt.Fprintf(out, "%sqakit verify preset=%s%s%s%s%s rounds=%d dir=%s\n\n",
-				headerPrefix("🏁", plain), res.Preset, modulesPart, scopePart, ffPart, shardPart, res.Rounds, res.Dir)
+			tagsPart := ""
+			if len(res.Tags) > 0 {
+				tagsPart = " tags=" + strings.Join(res.Tags, ",")
+			}
+			fmt.Fprintf(out, "%sqakit verify preset=%s%s%s%s%s%s rounds=%d dir=%s\n\n",
+				headerPrefix("🏁", plain), res.Preset, modulesPart, scopePart, ffPart, shardPart, tagsPart, res.Rounds, res.Dir)
 
 			if res.Note != "" {
 				fmt.Fprintf(out, "%s%s\n", headerPrefix("ℹ️", plain), res.Note)
@@ -267,6 +273,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&changed, "changed", "", "Alias for --since")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
+	cmd.Flags().StringSliceVar(&tags, "tags", nil, "Run only gates tagged with any of these labels plus all untagged gates (e.g. --tags smoke,regression; tags are declared per gate as \"tags\" in .qakit.json verify.gates; a tag matching no gate is an error)")
 	cmd.Flags().IntVar(&rounds, "rounds", 0, "Number of consecutive rounds to run (default 2 for 'green twice')")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout (Go duration, e.g. 5m; overrides QAKIT_VERIFY_TIMEOUT)")
 	cmd.Flags().StringVar(&junitPath, "junit", "", "Write a JUnit XML report to this path")
@@ -295,7 +302,7 @@ func parseShard(shard string) (index, count int, err error) {
 	return index, count, nil
 }
 
-func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gates []string, rounds int, timeout time.Duration, failFast bool, shardIndex, shardCount int, changedBase string, junitPath, sarifPath string) error {
+func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gates, tags []string, rounds int, timeout time.Duration, failFast bool, shardIndex, shardCount int, changedBase string, junitPath, sarifPath string) error {
 	plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -323,6 +330,7 @@ func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gat
 	res, err := engine.VerifyRecursive(engine.VerifyOptions{
 		Dir:         dir,
 		Gates:       gates,
+		Tags:        tags,
 		ShardIndex:  shardIndex,
 		ShardCount:  shardCount,
 		ChangedBase: changedBase,

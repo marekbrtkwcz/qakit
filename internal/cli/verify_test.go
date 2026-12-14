@@ -395,7 +395,7 @@ func TestCLIVerifyShardAndChangedSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify --shard 1/2: %v", err)
 	}
-	for _, want := range []string{"shard=1/2", "skipped by shard/changed selection: beta"} {
+	for _, want := range []string{"shard=1/2", "skipped by shard/changed/tags selection: beta"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("plain shard output is missing %q:\n%s", want, plain)
 		}
@@ -420,6 +420,71 @@ func TestCLIVerifyShardAndChangedSelection(t *testing.T) {
 	// nothing silently.
 	if _, _, cerr := runCLI("verify", "--dir", dir, "--changed", "HEAD"); cerr == nil || !strings.Contains(cerr.Error(), "git ") {
 		t.Fatalf("a non-git directory must fail loudly, got %v", cerr)
+	}
+}
+
+// --tags selects tagged gates (plus all untagged ones) from verify.gates in
+// .qakit.json: the plain header names the applied tags, the JSON result carries
+// them in "tags" with the skipped gates listed, and the combos that would fake
+// a full run or pollute the trend history are rejected.
+func TestCLIVerifyTagSelection(t *testing.T) {
+	dir := t.TempDir()
+	gate := func(name string, tags ...string) manifest.VerifyGate {
+		return manifest.VerifyGate{
+			Name:    name,
+			Command: []string{os.Args[0], "-test.run=TestVerifyPrintHelperProcess"},
+			Tags:    tags,
+		}
+	}
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{gate("lint"), gate("tests-smoke", "smoke"), gate("tests-regression", "regression")},
+		},
+		Files: map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatalf("save manifest: %v", err)
+	}
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	out, _, err := runCLI("verify", "--dir", dir, "--tags", "smoke", "--rounds", "1", "--json")
+	if err != nil {
+		t.Fatalf("verify --tags smoke --json: %v", err)
+	}
+	var res engine.VerifyResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a VerifyResult: %v\n%s", jerr, out)
+	}
+	if !res.Passed || len(res.Tags) != 1 || res.Tags[0] != "smoke" {
+		t.Fatalf("the result must carry tags=[smoke] and pass, got %+v", res)
+	}
+	if strings.Join(res.ConfiguredGates, ",") != "lint,tests-smoke" || len(res.SkippedGates) != 1 || res.SkippedGates[0] != "tests-regression" {
+		t.Fatalf("smoke must run lint+tests-smoke and name tests-regression as skipped, got %+v", res)
+	}
+
+	plain, _, err := runCLI("verify", "--dir", dir, "--tags", "smoke", "--rounds", "1", "--plain")
+	if err != nil {
+		t.Fatalf("verify --tags smoke --plain: %v", err)
+	}
+	for _, want := range []string{"tags=smoke", "tests-smoke", "tests-regression"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("plain tag output is missing %q:\n%s", want, plain)
+		}
+	}
+
+	for name, args := range map[string][]string{
+		"gate with tags":   {"verify", "--dir", dir, "--gate", "lint", "--tags", "smoke"},
+		"record with tags": {"verify", "--dir", dir, "--tags", "smoke", "--record"},
+		"unknown tag":      {"verify", "--dir", dir, "--tags", "smok"},
+	} {
+		_, _, cerr := runCLI(args...)
+		if cerr == nil {
+			t.Errorf("%s: expected an error, got none", name)
+		}
 	}
 }
 

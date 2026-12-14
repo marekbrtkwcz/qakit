@@ -836,3 +836,69 @@ func TestVerifyRunsInheritedGatesFromExtendsRoot(t *testing.T) {
 		t.Fatalf("own gates must win and GatesFrom stay empty, got %+v", res)
 	}
 }
+
+// --tags selects tagged gates (plus all untagged ones) declared in
+// .qakit.json verify.gates. The skipped gates must be named in the result, an
+// unknown tag must fail loudly, and a repo without any tagged gates must
+// refuse the selection instead of running only the untagged gates.
+func TestVerifyTagSelection(t *testing.T) {
+	helper := func(name, behavior string, tags ...string) manifest.VerifyGate {
+		return manifest.VerifyGate{
+			Name:    name,
+			Command: []string{os.Args[0], "-test.run=TestVerifyHelperProcess"},
+			Env:     []string{"QAKIT_VERIFY_HELPER_RUN=1", "QAKIT_VERIFY_HELPER=" + behavior},
+			Tags:    tags,
+		}
+	}
+	dir := t.TempDir()
+	if err := manifest.Save(dir, manifest.Manifest{
+		SchemaVersion: manifest.SchemaVersion,
+		QakitVersion:  "0.5.0",
+		Preset:        "ai-overlay",
+		Adapters:      []string{"agy"},
+		Verify: &manifest.VerifyConfig{
+			Gates: []manifest.VerifyGate{
+				helper("lint", "pass"),
+				helper("tests-smoke", "pass", "smoke"),
+				helper("tests-regression", "pass", "regression"),
+			},
+		},
+		Files: map[string]manifest.FileEntry{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Run(Options{Dir: dir, Tags: []string{"SMOKE"}, Rounds: 1})
+	if err != nil {
+		t.Fatalf("tagged run: %v", err)
+	}
+	if !res.Passed || len(res.Gates) != 2 {
+		t.Fatalf("smoke must run lint+tests-smoke once and pass, got %+v", res)
+	}
+	if strings.Join(res.ConfiguredGates, ",") != "lint,tests-smoke" {
+		t.Fatalf("unexpected configured gates: %v", res.ConfiguredGates)
+	}
+	if len(res.SkippedGates) != 1 || res.SkippedGates[0] != "tests-regression" {
+		t.Fatalf("the skipped gate must be named, got %v", res.SkippedGates)
+	}
+	if len(res.Tags) != 1 || res.Tags[0] != "smoke" {
+		t.Fatalf("the result must carry the normalized tags, got %v", res.Tags)
+	}
+	if !strings.Contains(res.Note, "tests-regression") {
+		t.Fatalf("the note must explain the skipped gate, got %q", res.Note)
+	}
+
+	// Unknown tag: an error naming the available tags, nothing runs.
+	if _, err := Run(Options{Dir: dir, Tags: []string{"smok"}, Rounds: 1}); err == nil ||
+		!strings.Contains(err.Error(), `unknown tag "smok"`) || !strings.Contains(err.Error(), "regression") {
+		t.Fatalf("unknown tag must fail with the available tags, got %v", err)
+	}
+
+	// A preset whose default gates carry no tags refuses the selection.
+	plain := t.TempDir()
+	verifyTestManifest(t, plain, "api-only")
+	if _, err := Run(Options{Dir: plain, Tags: []string{"smoke"}, Rounds: 1}); err == nil ||
+		!strings.Contains(err.Error(), "no gates are tagged") {
+		t.Fatalf("untagged preset must refuse --tags, got %v", err)
+	}
+}

@@ -33,6 +33,11 @@ type VerifyGate struct {
 	// the gate runs when any file changed relative to the given git revision
 	// matches. An empty list always runs (the gate is unscoped).
 	Paths []string `json:"paths,omitempty"`
+	// Tags labels the gate for `qakit verify --tags`: a tagged gate runs only
+	// when the requested tags intersect its own (compared case-insensitively);
+	// an untagged gate always runs. Tag a test-runner gate per suite, e.g.
+	// {"name": "tests-smoke", "command": ["npx", "playwright", "test", "--grep", "@smoke"], "tags": ["smoke"]}.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Validate checks that the gate's name, command, env entries, and path globs
@@ -59,6 +64,16 @@ func (g VerifyGate) Validate() error {
 		}
 		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "../") || p == ".." {
 			return fmt.Errorf("verify gate %q paths entry %q must stay inside the repository", g.Name, p)
+		}
+	}
+	for _, t := range g.Tags {
+		// Tags are matched comma-separated on the CLI (--tags a,b), so a tag
+		// containing a comma or whitespace could never be requested exactly.
+		if strings.TrimSpace(t) == "" {
+			return fmt.Errorf("verify gate %q has an empty tags entry", g.Name)
+		}
+		if strings.ContainsAny(t, ", \t") {
+			return fmt.Errorf("verify gate %q tags entry %q must be a single word without commas or whitespace", g.Name, t)
 		}
 	}
 	return nil

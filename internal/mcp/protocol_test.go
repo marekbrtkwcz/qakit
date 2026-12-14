@@ -505,6 +505,54 @@ func TestMCPVerifyRefusesUncommittedCustomGates(t *testing.T) {
 	}
 }
 
+// qakit_verify accepts a tags array for parity with the CLI --tags flag: only
+// gates tagged with any of the labels (plus all untagged gates) run, and an
+// unknown tag is a tool error listing the available tags.
+func TestMCPVerifyTagSelection(t *testing.T) {
+	smoke := helperGate(t, "tests-smoke", "pass")
+	smoke["tags"] = []string{"smoke"}
+	regression := helperGate(t, "tests-regression", "pass")
+	regression["tags"] = []string{"regression"}
+	dir := writeGatedRepo(t, helperGate(t, "lint", "pass"), smoke, regression)
+
+	client := newMCPClient(t, "0.3.0-test")
+	client.send(statelessToolCall(1, "qakit_verify", `{"dir":"`+dir+`","tags":["smoke"]}`, "verify-tags"))
+	resp := client.waitFrame(60*time.Second, "verify response", responseFor(1))
+	raw, _ := json.Marshal(resp["result"])
+	if strings.Contains(string(raw), `"isError":true`) {
+		t.Fatalf("tagged verify must succeed, got %s", raw)
+	}
+	var toolRes struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &toolRes); err != nil || len(toolRes.Content) == 0 {
+		t.Fatalf("cannot read the tool result text: %v\n%s", err, raw)
+	}
+	var vr struct {
+		Tags            []string `json:"tags"`
+		ConfiguredGates []string `json:"configuredGates"`
+		SkippedGates    []string `json:"skippedGates"`
+		Passed          bool     `json:"passed"`
+	}
+	if err := json.Unmarshal([]byte(toolRes.Content[0].Text), &vr); err != nil {
+		t.Fatalf("cannot parse the verify result: %v\n%s", err, toolRes.Content[0].Text)
+	}
+	if !vr.Passed || strings.Join(vr.Tags, ",") != "smoke" ||
+		strings.Join(vr.ConfiguredGates, ",") != "lint,tests-smoke" ||
+		strings.Join(vr.SkippedGates, ",") != "tests-regression" {
+		t.Fatalf("smoke selection must run lint+tests-smoke and skip tests-regression, got %+v", vr)
+	}
+
+	client.send(statelessToolCall(2, "qakit_verify", `{"dir":"`+dir+`","tags":["smok"]}`, "verify-badtag"))
+	resp = client.waitFrame(60*time.Second, "verify response", responseFor(2))
+	raw, _ = json.Marshal(resp["result"])
+	if !strings.Contains(string(raw), `"isError":true`) || !strings.Contains(string(raw), "unknown tag") || !strings.Contains(string(raw), "smok") {
+		t.Fatalf("unknown tag must be a tool error, got %s", raw)
+	}
+}
+
 // qakit_verify runs for minutes, so it must report progress instead of leaving the
 // client with a silent blocking call.
 func TestMCPVerifyStreamsProgress(t *testing.T) {

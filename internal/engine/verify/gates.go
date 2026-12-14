@@ -21,6 +21,8 @@ type GateCommand struct {
 	Env []string
 	// Paths scopes the gate for --changed runs (empty always runs).
 	Paths []string
+	// Tags labels the gate for --tags selection (empty always runs).
+	Tags []string
 }
 
 func defaultPresetGates(preset string) []GateCommand {
@@ -76,6 +78,7 @@ func resolveManifestGates(m manifest.Manifest, dir string, presetGatesFn func(st
 				Command: g.Command,
 				Env:     g.Env,
 				Paths:   g.Paths,
+				Tags:    g.Tags,
 			})
 		}
 		return out

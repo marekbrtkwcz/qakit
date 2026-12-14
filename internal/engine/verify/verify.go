@@ -31,6 +31,10 @@ type Options struct {
 	// Gates limits the run to the named gates (empty runs every resolved gate).
 	// Unknown names are an error, never a silent no-op.
 	Gates []string
+	// Tags narrows the run to gates tagged with any of these labels
+	// (case-insensitive, comma-separated on the CLI). Untagged gates always
+	// run; a tag matching no gate is an error, never a silent no-op.
+	Tags []string
 	// ShardIndex and ShardCount split the resolved gate list across CI jobs:
 	// shard i of n runs the gates at positions (index mod n) == i-1, so the
 	// union of shards 1..n is the full list (0/0 disables sharding).
@@ -136,6 +140,9 @@ type Result struct {
 	// Shard reports the applied shard selection ("i/n"), empty when off. A
 	// passing shard is not a passing suite: only the union of all shards is.
 	Shard string `json:"shard,omitempty"`
+	// Tags reports the applied --tags selection, empty when off. A tagged run
+	// is not a full-suite run: SkippedGates names the gates left out.
+	Tags []string `json:"tags,omitempty"`
 	// SkippedGates lists gates dropped from the run by --shard or --changed
 	// selection, so a green run never implies they were verified.
 	SkippedGates []string `json:"skippedGates,omitempty"`
@@ -257,6 +264,15 @@ func Run(opts Options) (Result, error) {
 		gates, skippedChanged = applyChanged(gates, changed)
 		skipped = append(skipped, skippedChanged...)
 	}
+	if len(normalizeTags(opts.Tags)) > 0 {
+		var skippedTags []string
+		var terr error
+		gates, skippedTags, terr = applyTags(gates, opts.Tags)
+		if terr != nil {
+			return Result{}, terr
+		}
+		skipped = append(skipped, skippedTags...)
+	}
 	qf, err := LoadQuarantine(opts.Dir)
 	if err != nil {
 		return Result{}, err
@@ -277,6 +293,7 @@ func Run(opts Options) (Result, error) {
 		Rounds:            rounds,
 		FailFast:          opts.FailFast,
 		Shard:             shard,
+		Tags:              normalizeTags(opts.Tags),
 		GatesFrom:         gatesFrom,
 		Passed:            len(expiredQuarantine) == 0,
 		ExpiredQuarantine: expiredQuarantine,
@@ -299,7 +316,7 @@ func Run(opts Options) (Result, error) {
 	}
 	if len(skipped) > 0 {
 		res.SkippedGates = skipped
-		res.Note = fmt.Sprintf("%d gate(s) skipped by shard/changed selection: %s", len(skipped), strings.Join(skipped, ", "))
+		res.Note = fmt.Sprintf("%d gate(s) skipped by shard/changed/tags selection: %s", len(skipped), strings.Join(skipped, ", "))
 	}
 	for _, g := range gates {
 		res.ConfiguredGates = append(res.ConfiguredGates, g.Name)

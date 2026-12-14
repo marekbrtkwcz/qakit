@@ -236,6 +236,7 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 | --- | --- |
 | *(default)* | Runs every gate twice; progress (gate start, live output, badge) streams to **stderr**, the result table to **stdout** |
 | `--gate <name>` | Runs only the named gate, repeatable; an unknown name fails with the available gates listed |
+| `--tags <a,b>` | Runs only gates tagged with any of these labels (declared as `"tags"` on the gate in `.qakit.json`) **plus all untagged gates** (lint, typecheck — infrastructure, not a test suite); a tag matching no gate fails with the available tags listed. The result carries `tags` and `skippedGates` in JSON — a tagged run is not a full-suite run. Refuses to combine with `--gate` and `--record` |
 | `--shard <i>/<n>` | Runs only the i-th of n shards of the gate list (positional split, so the union of shards 1..n is the full list); the result carries `shard` and `skippedGates` in JSON — a green shard is not a green suite |
 | `--since <rev>` (alias `--changed`) | Runs only gates whose `paths` globs match files changed relative to the given git revision (`git diff` scope: committed + uncommitted, not untracked); gates without `paths` always run, and zero matches exits 0 with a note. With `--recursive`, each changed file belongs to its deepest workspace: a workspace runs only when it owns a change or when a manifest it `extends` does (root changes reach root-inheriting workspaces), and untouched workspaces are reported as `skipped` |
 | `--fail-fast` | Stops at the first failing run — later gates and the second round never start (`aborted: true` in JSON) |
@@ -246,6 +247,22 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 **Flaky gates:** because every gate runs twice, a gate that passes in one round and fails in the other is reported as flaky (`flakyGates` in JSON, a `Flaky:` line in the summary). That is a nondeterministic test to stabilize (timing, ordering, shared state), not product logic to change.
 
 **Scoping gates with `paths`:** an optional `"paths"` array on a gate (slash-separated globs such as `src/` or `docs/*.md`) scopes it for `qakit verify --since <rev>` (alias `--changed`, the same base-revision concept `qakit audit`/`qakit check` express with `--since`) — the gate runs only when a changed file matches. A gate without `paths` always runs. `--shard` and `--since` refuse to combine with `--gate` (both already narrow the run) and with `--record` (a partial run must not enter the trend history). `qakit check --since <rev>` scopes both stages at once: the audit (and ratchet base) only looks at changes since the ref, and the verify stage applies the same selection; `check` also takes `--gate`, `--shard i/n`, and `--junit <path>` for the verify stage.
+
+**Selecting suites with `tags`:** tag a test-runner gate per suite and pick the suite at run time — `qakit verify --tags smoke` before a commit, `--tags regression` in CI. Tags are single words (no commas/spaces), matched case-insensitively, and compose with `--shard`/`--since`:
+
+```json
+{
+  "verify": {
+    "gates": [
+      { "name": "lint", "command": ["npm", "run", "lint"] },
+      { "name": "tests-smoke", "command": ["npx", "playwright", "test", "--grep", "@smoke"], "tags": ["smoke"] },
+      { "name": "tests", "command": ["npx", "playwright", "test"], "tags": ["regression"] }
+    ]
+  }
+}
+```
+
+An untagged gate always runs; a tagged gate runs only when its tags intersect `--tags`. The same `tags` array is accepted by the MCP `qakit_verify` tool.
 
 **Flaky-gate quarantine (`.qakit.quarantine.json`, `flaky-quarantine` module):** a known-flaky gate can be made non-blocking for a bounded time while it is stabilized. The gate still runs on every `qakit verify`; its failures are reported in `quarantinedGates` instead of failing the run, and once `expires` passes the entry itself fails the run (`expiredQuarantine`) until it is removed.
 
