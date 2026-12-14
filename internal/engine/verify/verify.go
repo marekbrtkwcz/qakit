@@ -142,7 +142,11 @@ type Result struct {
 	// GatesFrom names the manifest directory the effective verify block was
 	// inherited from via "extends" (empty when the gates are the repo's own).
 	GatesFrom string `json:"gatesFrom,omitempty"`
-	Note      string `json:"note,omitempty"`
+	// Skipped reports that selection removed this entire run — a workspace
+	// untouched by `verify --recursive --changed`: nothing was executed and
+	// nothing was verified, so Passed stays false and Note explains why.
+	Skipped bool   `json:"skipped,omitempty"`
+	Note    string `json:"note,omitempty"`
 }
 
 // Run executes the active preset's quality gates twice in a row ("green twice")
@@ -242,7 +246,10 @@ func Run(opts Options) (Result, error) {
 		shard = fmt.Sprintf("%d/%d", opts.ShardIndex, opts.ShardCount)
 	}
 	if opts.ChangedBase != "" {
-		changed, cerr := changedFiles(opts.Dir, opts.ChangedBase)
+		// Paths are resolved relative to this directory: git reports
+		// repository-root-relative paths, gate "paths" globs are written
+		// relative to the workspace.
+		changed, cerr := ChangedFilesIn(opts.Dir, opts.ChangedBase)
 		if cerr != nil {
 			return Result{}, cerr
 		}

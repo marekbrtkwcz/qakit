@@ -417,7 +417,7 @@ func TestCLIVerifyShardAndChangedSelection(t *testing.T) {
 
 	// --changed outside a git repository fails loudly instead of selecting
 	// nothing silently.
-	if _, _, cerr := runCLI("verify", "--dir", dir, "--changed", "HEAD"); cerr == nil || !strings.Contains(cerr.Error(), "git diff") {
+	if _, _, cerr := runCLI("verify", "--dir", dir, "--changed", "HEAD"); cerr == nil || !strings.Contains(cerr.Error(), "git ") {
 		t.Fatalf("a non-git directory must fail loudly, got %v", cerr)
 	}
 }

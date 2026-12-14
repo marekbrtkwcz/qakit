@@ -197,7 +197,7 @@ func TestVerifyChangedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Run(Options{Dir: plain, ChangedBase: "HEAD"}); err == nil ||
-		!strings.Contains(err.Error(), "git diff") {
+		!strings.Contains(err.Error(), "git ") {
 		t.Fatalf("a non-git directory must fail loudly, got %v", err)
 	}
 }

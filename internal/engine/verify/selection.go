@@ -102,3 +102,46 @@ func changedFiles(dir, base string) ([]string, error) {
 	}
 	return files, nil
 }
+
+// ChangedFiles is changedFiles exported for the recursive runner, which
+// resolves the monorepo change set once at the root.
+func ChangedFiles(dir, base string) ([]string, error) {
+	return changedFiles(dir, base)
+}
+
+// ChangedFilesIn lists the changed files relative to dir itself: git reports
+// repository-root-relative paths while gate "paths" globs are written
+// relative to the workspace, and a recursive run needs root-relative paths
+// to decide whether a workspace is touched at all. Files outside dir are
+// dropped — a gate glob cannot escape the workspace, so they can never
+// match anything.
+func ChangedFilesIn(dir, base string) ([]string, error) {
+	prefix, err := gitShowPrefix(dir)
+	if err != nil {
+		return nil, err
+	}
+	all, err := changedFiles(dir, base)
+	if err != nil {
+		return nil, err
+	}
+	if prefix == "" {
+		return all, nil
+	}
+	out := make([]string, 0, len(all))
+	for _, f := range all {
+		if strings.HasPrefix(f, prefix) {
+			out = append(out, strings.TrimPrefix(f, prefix))
+		}
+	}
+	return out, nil
+}
+
+// gitShowPrefix returns dir's path relative to its Git repository root
+// ("" at the root itself), with forward slashes and a trailing slash.
+func gitShowPrefix(dir string) (string, error) {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix").Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse in %s failed: %w", dir, err)
+	}
+	return strings.TrimSpace(strings.ReplaceAll(string(out), `\`, "/")), nil
+}

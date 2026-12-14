@@ -102,7 +102,7 @@ func newQuarantineAddCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&gate, "gate", "", "Verify gate to quarantine (e.g. tests, lint, smoke)")
 	cmd.Flags().StringVar(&owner, "owner", "", "Who will stabilize the gate (e.g. @team-handle or an email)")
 	cmd.Flags().StringVar(&expires, "expires", "", fmt.Sprintf("Expiry date (YYYY-MM-DD, at most %d days ahead)", verify.MaxQuarantineDays))
-	cmd.Flags().StringVar(&reason, "reason", "", "Why the gate is known-flaky (printed by `qakit quarantine list`)")
+	cmd.Flags().StringVar(&reason, "reason", "", "Why the gate is known-flaky (printed by 'qakit quarantine list')")
 	return cmd
 }
 

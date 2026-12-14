@@ -252,7 +252,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 	cmd.Flags().StringVar(&shard, "shard", "", "Run only the i-th of n shards of the gate list (e.g. --shard 2/3): every gate runs on exactly one shard, so CI runs all n shards as parallel jobs")
-	cmd.Flags().StringVar(&changed, "changed", "", "Run only gates whose \"paths\" globs match files changed relative to the given git revision (e.g. origin/main or HEAD~1); gates without \"paths\" always run")
+	cmd.Flags().StringVar(&changed, "changed", "", "Run only gates whose \"paths\" globs match files changed relative to the given git revision (e.g. origin/main or HEAD~1); gates without \"paths\" always run; with --recursive, a workspace runs only when it (or a manifest it extends) owns a changed file")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
 	cmd.Flags().IntVar(&rounds, "rounds", 0, "Number of consecutive rounds to run (default 2 for 'green twice')")
@@ -337,6 +337,10 @@ func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gat
 			fmt.Fprintf(out, "\n== %s ==\n", w.Dir)
 			if w.Err != "" {
 				fmt.Fprintf(out, "  error: %s\n", w.Err)
+				continue
+			}
+			if w.Verify.Skipped {
+				fmt.Fprintf(out, "  -> skipped: %s\n", w.Verify.Note)
 				continue
 			}
 			for _, g := range w.Verify.Gates {

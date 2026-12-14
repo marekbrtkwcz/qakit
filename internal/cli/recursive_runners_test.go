@@ -3,6 +3,7 @@ package cli_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -418,5 +419,86 @@ func TestReportRecursiveAggregatesWorkspaceHistory(t *testing.T) {
 	}
 	if !strings.Contains(plain, "No local history recorded yet at") {
 		t.Errorf("the root without history must be announced, not skipped:\n%s", plain)
+	}
+}
+
+func runGitCLI(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=qakit-test", "GIT_AUTHOR_EMAIL=qakit-test@example.com",
+		"GIT_COMMITTER_NAME=qakit-test", "GIT_COMMITTER_EMAIL=qakit-test@example.com",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// `verify --recursive --changed` must be honest on both output channels:
+// --json reports skipped workspaces explicitly (skipped + note), and the
+// plain report prints a "-> skipped:" line instead of implying a green run.
+func TestCLIVerifyRecursiveChangedSkipsUntouchedWorkspaces(t *testing.T) {
+	root := newMonorepoRoot(t, "api", "util")
+	api := filepath.Join(root, "api")
+	util := filepath.Join(root, "util")
+	for _, d := range []string{api, util} {
+		initWorkspaceRepo(t, d)
+	}
+	setWorkspaceGate(t, api, false)
+	runGitCLI(t, root, "init", "-q", "-b", "main")
+	// Track the files before committing so later modifications are visible
+	// to git diff (--changed never sees untracked files).
+	for path, content := range map[string]string{
+		filepath.Join(api, "src.ts"):  "src\n",
+		filepath.Join(util, "lib.ts"): "lib\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitCLI(t, root, "add", ".")
+	runGitCLI(t, root, "commit", "-q", "-m", "initial")
+	if err := os.WriteFile(filepath.Join(api, "src.ts"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := runCLI("verify", "--recursive", "--changed", "HEAD", "--rounds", "1", "--dir", root, "--json")
+	if err != nil {
+		t.Fatalf("verify --recursive --changed --json: %v", err)
+	}
+	var res engine.RecursiveVerifyResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a RecursiveVerifyResult: %v\n%s", jerr, out)
+	}
+	if len(res.Workspaces) != 3 {
+		t.Fatalf("expected root plus two workspaces, got %+v", res)
+	}
+	for _, w := range res.Workspaces {
+		if w.Dir == api {
+			if w.Verify.Skipped || w.Err != "" || len(w.Verify.Gates) == 0 {
+				t.Fatalf("api owns the change and must run its gates, got %+v", w)
+			}
+			continue
+		}
+		if !w.Verify.Skipped || w.Verify.Note == "" {
+			t.Fatalf("%s must be reported as skipped with a note, got %+v", w.Dir, w)
+		}
+	}
+
+	plain, _, err := runCLI("verify", "--recursive", "--changed", "HEAD", "--rounds", "1", "--dir", root)
+	if err != nil {
+		t.Fatalf("verify --recursive --changed: %v", err)
+	}
+	for _, want := range []string{
+		"qakit verify --recursive root=" + root,
+		"== " + api + " ==",
+		"-> skipped: skipped by --changed HEAD",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("plain recursive verify output is missing %q:\n%s", want, plain)
+		}
 	}
 }

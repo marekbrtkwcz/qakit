@@ -2,7 +2,10 @@ package engine
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 
+	"github.com/marekbrtkwcz/qakit/internal/engine/verify"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
@@ -401,9 +404,38 @@ func VerifyRecursive(opts VerifyOptions) (RecursiveVerifyResult, error) {
 	}
 
 	res := RecursiveVerifyResult{Root: opts.Dir, Workspaces: make([]WorkspaceVerify, 0, len(dirs))}
+
+	// `--changed` in recursive mode resolves the change set once at the root
+	// and selects whole workspaces. Every changed file belongs to its
+	// DEEPEST workspace (the root owns files no workspace covers), and a
+	// workspace runs when it owns a changed file or when one of its
+	// inheritance-chain manifests does — so a change in the monorepo root
+	// reaches every workspace that extends the root, while a change inside
+	// one workspace never wakes another.
+	var changedOwners []string
+	if opts.ChangedBase != "" {
+		rel, cerr := verify.ChangedFilesIn(opts.Dir, opts.ChangedBase)
+		if cerr != nil {
+			return RecursiveVerifyResult{}, cerr
+		}
+		for _, f := range rel {
+			abs := filepath.Join(opts.Dir, filepath.FromSlash(f))
+			changedOwners = append(changedOwners, deepestWorkspace(dirs, abs))
+		}
+	}
+
 	for _, ws := range dirs {
 		wsOpts := opts
 		wsOpts.Dir = ws
+		if opts.ChangedBase != "" && !verifyChangedTouched(ws, changedOwners) {
+			res.Workspaces = append(res.Workspaces, WorkspaceVerify{Dir: ws, Verify: verify.Result{
+				Dir:     ws,
+				Skipped: true,
+				Note: fmt.Sprintf("skipped by --changed %s: no changed file in this workspace or its inheritance chain",
+					opts.ChangedBase),
+			}})
+			continue
+		}
 		vr, err := Verify(wsOpts)
 		wsRes := WorkspaceVerify{Dir: ws, Verify: vr}
 		if err != nil {
@@ -412,6 +444,60 @@ func VerifyRecursive(opts VerifyOptions) (RecursiveVerifyResult, error) {
 		res.Workspaces = append(res.Workspaces, wsRes)
 	}
 	return res, nil
+}
+
+// deepestWorkspace returns the workspace directory that owns an absolute
+// changed file: the deepest one containing it, "" when none does.
+func deepestWorkspace(dirs []string, file string) string {
+	owner := ""
+	for _, ws := range dirs {
+		if isAbsPathInside(ws, file) && (owner == "" || len(ws) > len(owner)) {
+			owner = ws
+		}
+	}
+	return owner
+}
+
+// verifyChangedTouched reports whether a workspace must run under
+// `verify --recursive --changed`: it owns a changed file, or a manifest
+// directory on its "extends" chain owns one — so a change in the monorepo
+// root reaches every workspace extending the root, but a change inside one
+// workspace never wakes another. A broken inheritance chain counts as
+// touched: the actual verify run then surfaces the load error instead of
+// the workspace silently vanishing.
+func verifyChangedTouched(ws string, owners []string) bool {
+	for _, owner := range owners {
+		if owner == ws {
+			return true
+		}
+	}
+	inh, err := manifest.ResolveInheritance(ws)
+	if err != nil {
+		return true
+	}
+	for _, owner := range owners {
+		if owner == "" {
+			continue
+		}
+		for _, d := range inh.Chain { // includes ws itself, already checked
+			if d == owner {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isAbsPathInside reports whether file (an absolute path) lies strictly
+// below dir on cleaned paths.
+func isAbsPathInside(dir, file string) bool {
+	d, err1 := filepath.Abs(dir)
+	f, err2 := filepath.Abs(file)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	d, f = filepath.Clean(d), filepath.Clean(f)
+	return strings.HasPrefix(f, d+string(filepath.Separator))
 }
 
 // WorkspaceDiff is the per-workspace outcome of a recursive diff run.
