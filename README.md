@@ -122,6 +122,8 @@ qakit audit --dir ./path/to/repo --write-baseline   # legacy repo: accept existi
 qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code scanning (findings + waived/baselined as suppressed)
 qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
+qakit explain web-e2e                                # what a preset installs and which tools it requires
+qakit explain ci-diagnostics                         # what a module adds (skills, files) and which presets it supports
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
 qakit report --compare 20                            # latest 20 runs vs the 20 before: pass-rate delta, new flaky gates, new failures (release review)
 qakit report --github-summary                        # append the flaky/quarantine trends to $GITHUB_STEP_SUMMARY (--summary writes a Markdown file)

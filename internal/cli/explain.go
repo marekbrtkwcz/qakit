@@ -10,8 +10,8 @@ import (
 
 func newExplainCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "explain [rule]",
-		Short: "Explain a qakit audit rule: why it exists, how to fix it, and valid waiver/opt-in syntax",
+		Use:   "explain [rule|preset|module]",
+		Short: "Explain an audit rule (why/fix/waiver), a preset, or a module (what it installs and requires)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
@@ -26,31 +26,91 @@ func newExplainCmd(opts *globalOptions) *cobra.Command {
 				for _, exp := range all {
 					fmt.Fprintf(out, "  %-22s %s\n", string(exp.Rule), exp.Summary)
 				}
+				fmt.Fprintf(out, "\nPresets and modules: 'qakit list' — 'qakit explain web-e2e' / 'qakit explain mutation' explains those too.\n")
 				return nil
 			}
 
-			exp, err := engine.ExplainAuditRule(args[0])
+			res, err := engine.Explain(args[0])
 			if err != nil {
 				return err
 			}
 			if opts.json {
-				return writeJSON(out, exp)
+				return writeJSON(out, res)
 			}
 
-			fmt.Fprintf(out, "%s%s\n\n", headerPrefix("📖", plain), exp.Rule)
-			fmt.Fprintf(out, "Summary: %s\n", exp.Summary)
-			fmt.Fprintf(out, "Why:     %s\n", exp.Why)
-			fmt.Fprintf(out, "Fix:     %s\n\n", exp.Fix)
-			fmt.Fprintf(out, "Before (flagged):\n  %s\n\n", exp.BadExample)
-			fmt.Fprintf(out, "After (clean):\n  %s\n", exp.GoodExample)
-			if exp.WaiverExample != "" {
-				fmt.Fprintf(out, "\nTemporary waiver:\n  %s\n", exp.WaiverExample)
-			}
-			if exp.OptInExample != "" {
-				fmt.Fprintf(out, "\nConfig-gated opt-in:\n  %s\n", exp.OptInExample)
+			switch res.Kind {
+			case engine.ExplainKindAuditRule:
+				exp := res.AuditRule
+				fmt.Fprintf(out, "%s%s\n\n", headerPrefix("📖", plain), exp.Rule)
+				fmt.Fprintf(out, "Summary: %s\n", exp.Summary)
+				fmt.Fprintf(out, "Why:     %s\n", exp.Why)
+				fmt.Fprintf(out, "Fix:     %s\n\n", exp.Fix)
+				fmt.Fprintf(out, "Before (flagged):\n  %s\n\n", exp.BadExample)
+				fmt.Fprintf(out, "After (clean):\n  %s\n", exp.GoodExample)
+				if exp.WaiverExample != "" {
+					fmt.Fprintf(out, "\nTemporary waiver:\n  %s\n", exp.WaiverExample)
+				}
+				if exp.OptInExample != "" {
+					fmt.Fprintf(out, "\nConfig-gated opt-in:\n  %s\n", exp.OptInExample)
+				}
+			case engine.ExplainKindPreset:
+				p := res.Preset
+				fmt.Fprintf(out, "%spreset %s\n\n", headerPrefix("📖", plain), p.Name)
+				fmt.Fprintf(out, "Description: %s\n", p.Description)
+				printList := func(label string, items []string) {
+					if len(items) == 0 {
+						return
+					}
+					fmt.Fprintf(out, "%s:\n", label)
+					for _, it := range items {
+						fmt.Fprintf(out, "  %s\n", it)
+					}
+				}
+				printList("Installs files", p.Files)
+				printList("Bundles skills", p.Skills)
+				printList("Requires tools", p.Requires)
+				if len(p.MinVersions) > 0 {
+					fmt.Fprintf(out, "Min versions:\n")
+					for _, t := range p.Requires {
+						if v, ok := p.MinVersions[t]; ok {
+							fmt.Fprintf(out, "  %s >= %s\n", t, v)
+						}
+					}
+				}
+			case engine.ExplainKindModule:
+				m := res.Module
+				fmt.Fprintf(out, "%smodule %s\n\n", headerPrefix("📖", plain), m.Name)
+				fmt.Fprintf(out, "Description: %s\n", m.Description)
+				if len(m.Presets) > 0 {
+					fmt.Fprintf(out, "Presets: %s\n", joinComma(m.Presets))
+				}
+				printList := func(label string, items []string) {
+					if len(items) == 0 {
+						return
+					}
+					fmt.Fprintf(out, "%s:\n", label)
+					for _, it := range items {
+						fmt.Fprintf(out, "  %s\n", it)
+					}
+				}
+				printList("Adds skills", m.Skills)
+				printList("Adds agent roles", m.Agents)
+				printList("qakit-managed files", m.ManagedFiles)
+				printList("starter files (repo-owned)", m.UnmanagedFiles)
 			}
 			return nil
 		},
 	}
 	return cmd
+}
+
+func joinComma(items []string) string {
+	out := ""
+	for i, it := range items {
+		if i > 0 {
+			out += ", "
+		}
+		out += it
+	}
+	return out
 }

@@ -171,7 +171,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_explain",
-			Description: "Explain a qakit audit rule (why it exists, how to fix it with before/after examples, and valid qakit-waiver / qakit-optin syntax). Omit rule to list all rules.",
+			Description: "Explain a qakit audit rule (why it exists, how to fix it with before/after examples, and valid qakit-waiver / qakit-optin syntax), an embedded preset, or an attachable module (what it installs and which tools it requires). Omit rule to list all audit rules.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
@@ -179,7 +179,7 @@ func (s *Server) listTools() []Tool {
 				"properties": map[string]any{
 					"rule": map[string]any{
 						"type":        "string",
-						"description": "Audit rule name (e.g. 'skip-test', 'tautology-assert', 'empty-catch', 'ratchet-regression'). Omit to list every rule.",
+						"description": "Audit rule name (e.g. 'skip-test', 'tautology-assert', 'empty-catch', 'ratchet-regression'), preset name (e.g. 'web-e2e'), or module name (e.g. 'mutation'). Omit to list every audit rule.",
 					},
 				},
 			},

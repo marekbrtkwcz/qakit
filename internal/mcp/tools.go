@@ -219,11 +219,11 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		if strings.TrimSpace(args.Rule) == "" {
 			return toolJSON(map[string]any{"rules": engine.ExplainAllAuditRules()}), nil
 		}
-		exp, err := engine.ExplainAuditRule(args.Rule)
+		res, err := engine.Explain(args.Rule)
 		if err != nil {
 			return toolError(err), nil
 		}
-		return toolJSON(exp), nil
+		return toolJSON(res), nil
 
 	case "qakit_overlay_status":
 		var args struct {
