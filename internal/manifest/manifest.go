@@ -87,6 +87,32 @@ type VerifyConfig struct {
 	Gates []VerifyGate `json:"gates,omitempty"`
 }
 
+// PyramidConfig holds optional thresholds for the `report --pyramid`
+// inverted-pyramid warning. Percentages are shares of total test cases.
+type PyramidConfig struct {
+	// MinUnitPct warns when the unit layer's case share falls below this
+	// percentage (0-100).
+	MinUnitPct *float64 `json:"minUnitPct,omitempty"`
+	// MaxE2ePct warns when the e2e layer's case share exceeds this
+	// percentage (0-100).
+	MaxE2ePct *float64 `json:"maxE2ePct,omitempty"`
+}
+
+// Validate checks that the configured percentages are within 0-100.
+func (c PyramidConfig) Validate() error {
+	for name, v := range map[string]*float64{"minUnitPct": c.MinUnitPct, "maxE2ePct": c.MaxE2ePct} {
+		if v != nil && (*v < 0 || *v > 100) {
+			return fmt.Errorf("report.pyramid.%s must be between 0 and 100, got %v", name, *v)
+		}
+	}
+	return nil
+}
+
+// ReportConfig holds repository-level settings for `qakit report` in .qakit.json.
+type ReportConfig struct {
+	Pyramid *PyramidConfig `json:"pyramid,omitempty"`
+}
+
 // AuditConfig holds repository-level settings for `qakit audit` in .qakit.json.
 // Excluded paths/globs are merged with CLI `--exclude` flags so local runs, CI,
 // and MCP `qakit_audit` share one source of truth. Disable selectively turns off
@@ -113,6 +139,8 @@ type Manifest struct {
 	Adapters             []string             `json:"adapters"`
 	Verify               *VerifyConfig        `json:"verify,omitempty"`
 	Audit                *AuditConfig         `json:"audit,omitempty"`
+	// Report holds optional report settings (currently: pyramid thresholds).
+	Report *ReportConfig `json:"report,omitempty"`
 	Files                map[string]FileEntry `json:"files"`
 	// Workspaces lists glob patterns (relative to the repository root) that
 	// resolve to workspace directories, each with its own .qakit.json. Used by

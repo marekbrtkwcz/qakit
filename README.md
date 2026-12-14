@@ -123,6 +123,7 @@ qakit explain skip-test                              # why a rule exists, before
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
 qakit report --github-summary                        # append the flaky/quarantine trends to $GITHUB_STEP_SUMMARY (--summary writes a Markdown file)
 qakit report --pyramid                               # add the static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning
+                                                         # thresholds are configurable in .qakit.json, e.g. "report": {"pyramid": {"minUnitPct": 50, "maxE2ePct": 10}}
 qakit upgrade --check --dir ./path/to/repo           # offline binary vs .qakit.json version check (exit 2 if sync/upgrade needed)
 qakit overlay status --dir ./path/to/repo --check   # read-only upstream pin check (exit 2 if outdated)
 qakit quarantine list --dir ./path/to/repo          # bounded flaky-gate quarantine: entries, expiry, days left (max 30 days)

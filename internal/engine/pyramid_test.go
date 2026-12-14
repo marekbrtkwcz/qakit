@@ -56,6 +56,78 @@ test("flow 5", async () => {});
 	}
 }
 
+// report.pyramid thresholds in .qakit.json replace the built-in inverted-
+// pyramid rule: each configured percentage is checked against the layer's
+// share of all cases, every violation lands in the warning, and an
+// out-of-range percentage is an error.
+func TestAnalyzePyramidConfigurableThresholds(t *testing.T) {
+	files := map[string]string{
+		"src/math.test.ts": `test("adds", () => {});`,
+		"e2e/checkout.spec.ts": `import { test } from "@playwright/test";
+test("flow 1", async () => {});
+test("flow 2", async () => {});
+test("flow 3", async () => {});
+`,
+	}
+	writeManifest := func(t *testing.T, dir, reportJSON string) {
+		t.Helper()
+		raw := `{"schemaVersion":2,"qakitVersion":"1.7.0","preset":"web-e2e","adapters":["agy"],"files":{}`
+		if reportJSON != "" {
+			raw += `,"report":` + reportJSON
+		}
+		raw += `}`
+		if err := os.WriteFile(filepath.Join(dir, ".qakit.json"), []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1 unit + 3 e2e = 25% unit / 75% e2e.
+	mk := func(t *testing.T, reportJSON string) PyramidSummary {
+		t.Helper()
+		dir := t.TempDir()
+		for rel, content := range files {
+			writePyramidFile(t, dir, rel, content)
+		}
+		writeManifest(t, dir, reportJSON)
+		res, err := Report(ReportOptions{Dir: dir, Pyramid: true})
+		if err != nil {
+			t.Fatalf("Report: %v", err)
+		}
+		return *res.Pyramid
+	}
+
+	py := mk(t, `{"pyramid":{"minUnitPct":50,"maxE2ePct":20}}`)
+	if !py.InvertedPyramid || !strings.Contains(py.Warning, "minUnitPct") || !strings.Contains(py.Warning, "maxE2ePct") {
+		t.Fatalf("expected both threshold violations, got %+v", py)
+	}
+	if py.Thresholds == nil || py.Thresholds.MinUnitPct == nil || *py.Thresholds.MinUnitPct != 50 {
+		t.Fatalf("the applied thresholds must be echoed in the summary, got %+v", py.Thresholds)
+	}
+
+	// Satisfied thresholds -> no warning even though e2e outnumbers unit
+	// (the built-in count rule is replaced, not stacked).
+	py = mk(t, `{"pyramid":{"minUnitPct":10,"maxE2ePct":90}}`)
+	if py.InvertedPyramid || py.Warning != "" {
+		t.Fatalf("satisfied thresholds must not warn, got %+v", py)
+	}
+
+	// Only one threshold configured: only that one is checked.
+	py = mk(t, `{"pyramid":{"maxE2ePct":20}}`)
+	if !py.InvertedPyramid || !strings.Contains(py.Warning, "maxE2ePct") || strings.Contains(py.Warning, "minUnitPct") {
+		t.Fatalf("expected only the maxE2ePct violation, got %+v", py)
+	}
+
+	// Out-of-range percentage is an error, not a silent ignore.
+	dir := t.TempDir()
+	for rel, content := range files {
+		writePyramidFile(t, dir, rel, content)
+	}
+	writeManifest(t, dir, `{"pyramid":{"minUnitPct":150}}`)
+	if _, err := Report(ReportOptions{Dir: dir, Pyramid: true}); err == nil || !strings.Contains(err.Error(), "minUnitPct") {
+		t.Fatalf("expected a threshold validation error, got %v", err)
+	}
+}
+
 func writePyramidFile(t *testing.T, dir, rel, content string) {
 	t.Helper()
 	full := filepath.Join(dir, filepath.FromSlash(rel))

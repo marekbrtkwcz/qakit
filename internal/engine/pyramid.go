@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
 // PyramidLayer holds static file and test-case counts for one test-pyramid layer.
@@ -26,6 +29,8 @@ type PyramidSummary struct {
 	Layers          []PyramidLayer `json:"layers"`
 	InvertedPyramid bool           `json:"invertedPyramid"`
 	Warning         string         `json:"warning,omitempty"`
+	// Thresholds echoes the applied report.pyramid config (nil = built-in rule).
+	Thresholds *manifest.PyramidConfig `json:"thresholds,omitempty"`
 }
 
 var (
@@ -125,11 +130,67 @@ func AnalyzePyramid(dir string) (PyramidSummary, error) {
 		}
 		res.Layers = append(res.Layers, l)
 	}
-	if layers["e2e"].Cases > layers["unit"].Cases && layers["e2e"].Cases >= 5 {
-		res.InvertedPyramid = true
-		res.Warning = fmt.Sprintf("inverted test pyramid detected: %d e2e case(s) outnumber %d unit case(s)", layers["e2e"].Cases, layers["unit"].Cases)
+	cfg, cerr := loadPyramidConfig(dir)
+	if cerr != nil {
+		return PyramidSummary{}, cerr
 	}
+	res.Thresholds = cfg
+	res.InvertedPyramid, res.Warning = evaluatePyramid(layers, res.TotalCases, cfg)
 	return res, nil
+}
+
+// loadPyramidConfig reads the optional report.pyramid thresholds from
+// <dir>/.qakit.json. A missing manifest means the built-in rule; a malformed
+// threshold is an error, never silently ignored.
+func loadPyramidConfig(dir string) (*manifest.PyramidConfig, error) {
+	m, err := manifest.Load(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load %s: %w", manifest.FileName, err)
+	}
+	if m.Report == nil || m.Report.Pyramid == nil {
+		return nil, nil
+	}
+	if err := m.Report.Pyramid.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", manifest.FileName, err)
+	}
+	return m.Report.Pyramid, nil
+}
+
+// evaluatePyramid applies the pyramid warning rule. Without a configured
+// report.pyramid block the built-in rule fires (e2e cases outnumber unit
+// cases with at least 5 e2e cases); with one, each configured percentage
+// threshold is checked against the layer's share of all cases and every
+// violation lands in the warning.
+func evaluatePyramid(layers map[string]*PyramidLayer, totalCases int, cfg *manifest.PyramidConfig) (bool, string) {
+	unit, e2e := layers["unit"], layers["e2e"]
+	if cfg == nil || (cfg.MinUnitPct == nil && cfg.MaxE2ePct == nil) {
+		if e2e.Cases > unit.Cases && e2e.Cases >= 5 {
+			return true, fmt.Sprintf("inverted test pyramid detected: %d e2e case(s) outnumber %d unit case(s)", e2e.Cases, unit.Cases)
+		}
+		return false, ""
+	}
+	var violations []string
+	if totalCases > 0 {
+		unitPct := round1(float64(unit.Cases) / float64(totalCases) * 100)
+		e2ePct := round1(float64(e2e.Cases) / float64(totalCases) * 100)
+		if cfg.MinUnitPct != nil && unitPct < *cfg.MinUnitPct {
+			violations = append(violations, fmt.Sprintf("unit layer at %.1f%% of cases is below minUnitPct %.1f%%", unitPct, *cfg.MinUnitPct))
+		}
+		if cfg.MaxE2ePct != nil && e2ePct > *cfg.MaxE2ePct {
+			violations = append(violations, fmt.Sprintf("e2e layer at %.1f%% of cases is above maxE2ePct %.1f%%", e2ePct, *cfg.MaxE2ePct))
+		}
+	}
+	if len(violations) == 0 {
+		return false, ""
+	}
+	return true, "test pyramid threshold(s) violated: " + strings.Join(violations, "; ")
+}
+
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }
 
 func isPerfFile(relSlash string) bool {

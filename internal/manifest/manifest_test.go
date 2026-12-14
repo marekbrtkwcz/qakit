@@ -237,3 +237,22 @@ func TestVerifyGateValidateTags(t *testing.T) {
 		}
 	}
 }
+
+func TestPyramidConfigValidate(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	if err := (PyramidConfig{MinUnitPct: f(50), MaxE2ePct: f(10)}).Validate(); err != nil {
+		t.Fatalf("valid thresholds must pass, got %v", err)
+	}
+	for name, c := range map[string]PyramidConfig{
+		"negative minUnitPct": {MinUnitPct: f(-1)},
+		"over 100 maxE2ePct":  {MaxE2ePct: f(100.5)},
+		"over 100 minUnitPct": {MinUnitPct: f(150)},
+	} {
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: expected a validation error", name)
+		}
+	}
+	if err := (PyramidConfig{}).Validate(); err != nil {
+		t.Fatalf("empty config must pass, got %v", err)
+	}
+}
