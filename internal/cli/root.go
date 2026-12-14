@@ -76,6 +76,7 @@ func NewRootCmd() *cobra.Command {
 		newInitCmd(opts),
 		newListCmd(opts),
 		newMCPCmd(),
+		newMutationCmd(opts),
 		newOverlayCmd(opts),
 		newQuarantineCmd(opts),
 		newRemoveCmd(opts),

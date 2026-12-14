@@ -381,6 +381,26 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		}
 		return toolJSON(res), nil
 
+	case "qakit_mutation":
+		var args struct {
+			Dir       string  `json:"dir"`
+			Threshold float64 `json:"threshold"`
+			Command   string  `json:"command"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		res, err := engine.MutationRun(engine.MutationOptions{
+			Dir:       args.Dir,
+			Threshold: args.Threshold,
+			Command:   args.Command,
+			Context:   ctx,
+		})
+		if err != nil {
+			return toolError(err), nil
+		}
+		return toolJSON(res), nil
+
 	case "qakit_gen":
 		var args struct {
 			Dir    string `json:"dir"`

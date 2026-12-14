@@ -332,6 +332,25 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_mutation",
+			Description: "Run the mutation-testing runner for the active preset (stryker for vitest/web-e2e, mutmut for python-pytest, gremlins for go-api) and report the mutation score. With threshold > 0 the result fails when the score is below it. Requires the mutation module attached. Long run: honor notifications/cancelled. An unparseable score is an error, never a silent pass.",
+			Annotations: &ToolAnnotations{
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir":       map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"threshold": map[string]any{"type": "number", "minimum": 0, "maximum": 100, "description": "Minimum mutation score in percent (default 0: report only)."},
+					"command":   map[string]any{"type": "string", "description": "Optional shell-split override of the mutation runner command."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_add",
 			Description: "Attach one or more optional QA modules to an existing repository (.qakit.json).",
 			Annotations: mutatingAnnotations(true),

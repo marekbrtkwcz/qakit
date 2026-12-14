@@ -17,6 +17,10 @@ const ExitCodeVerifyFailed = 4
 // Ctrl-C/SIGTERM (128 + SIGINT by convention), distinct from a failing gate.
 const ExitCodeVerifyCancelled = 130
 
+// ExitCodeMutationLow is returned when `qakit mutation run` finishes below the
+// --threshold mutation score.
+const ExitCodeMutationLow = 5
+
 // ExitError wraps an error with a dedicated process exit code so CI scripts
 // can distinguish drift (2) and conflicts (3) from runtime errors (1).
 type ExitError struct {

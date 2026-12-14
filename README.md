@@ -137,8 +137,11 @@ qakit quarantine add --dir ./path/to/repo --gate tests --owner @you --expires 20
 # Local dev loop: re-run the affected gates whenever files change (same --since selection as verify)
 qakit watch --dir ./path/to/repo                    # Ctrl-C stops; --tags smoke narrows like verify --tags
 qakit watch --max-runs 1                             # run once and exit (CI smoke)
+
+# Mutation testing gate (needs the mutation module: qakit add mutation)
+qakit mutation run --dir ./path/to/repo --threshold 80   # exit 5 when the score is below 80%
 qakit quarantine remove --gate tests                # release a gate so its failures block again (prune drops expired entries)
-# Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 1 = runtime error
+# Exit codes: 0 = clean, 2 = drift/findings (status / audit / overlay status --check), 3 = sync conflicts, 4 = verify failed, 5 = mutation score below threshold, 1 = runtime error
 
 # Run the preset's quality gates twice in a row ("green twice")
 qakit verify --dir ./path/to/repo
