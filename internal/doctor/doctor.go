@@ -317,6 +317,74 @@ func DefaultTools() []ToolSpec {
 				"linux":   "go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest (ensure qakit is in PATH for .mcp.json)",
 			},
 		},
+		{
+			// Required by the pact preset: the Pact CLI verifies provider
+			// contracts (pact verify) and publishes to a broker.
+			Name:           "pact",
+			Binary:         "pact",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "npm install -g @pact-foundation/pact-cli",
+				"darwin":  "npm install -g @pact-foundation/pact-cli",
+				"linux":   "npm install -g @pact-foundation/pact-cli",
+			},
+		},
+		{
+			// Required with the mutation module on JS/TS presets:
+			// `qakit mutation run` shells out to stryker.
+			Name:           "stryker",
+			Binary:         "stryker",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "npm install -g @stryker-mutator/core-cli (or: npx stryker run)",
+				"darwin":  "npm install -g @stryker-mutator/core-cli (or: npx stryker run)",
+				"linux":   "npm install -g @stryker-mutator/core-cli (or: npx stryker run)",
+			},
+		},
+		{
+			// Required with the mutation module on python-pytest.
+			Name:           "mutmut",
+			Binary:         "mutmut",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "pipx install mutmut",
+				"darwin":  "pipx install mutmut",
+				"linux":   "pipx install mutmut",
+			},
+		},
+		{
+			// Required with the mutation module on go-api.
+			Name:           "gremlins",
+			Binary:         "gremlins",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "go install github.com/go-gremlins/gremlins/cmd/gremlins@latest",
+				"darwin":  "go install github.com/go-gremlins/gremlins/cmd/gremlins@latest",
+				"linux":   "go install github.com/go-gremlins/gremlins/cmd/gremlins@latest",
+			},
+		},
+		{
+			// Optional renderer for `qakit report --allure`: turns the exported
+			// Allure 2 result files into HTML (allure serve/ generate).
+			Name:           "allure",
+			Binary:         "allure",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "scoop install allure",
+				"darwin":  "brew install allure",
+				"linux":   "See https://allurereport.org/docs/install/",
+			},
+		},
 	}
 }
 
@@ -375,6 +443,17 @@ func requiredToolsForManifest(m manifest.Manifest) (map[string]bool, map[string]
 		switch strings.ToLower(strings.TrimSpace(mod)) {
 		case "mcp-config":
 			req["mcp"] = true
+		case "mutation":
+			// `qakit mutation run` needs the runner the module configures
+			// for this preset, so promote it from optional to required.
+			switch strings.ToLower(strings.TrimSpace(m.Preset)) {
+			case "vitest", "web-e2e":
+				req["stryker"] = true
+			case "python-pytest":
+				req["mutmut"] = true
+			case "go-api":
+				req["gremlins"] = true
+			}
 		case "git-hooks", "hooks":
 			// The git hooks (.githooks/) and the Claude Stop hook shell out to
 			// qakit and block when it is missing, so a checkout without the
@@ -404,7 +483,9 @@ func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
 		// Only api-only runs native TypeScript test files (node --test *.ts),
 		// which needs Node 23.6+. The other Node presets stay on the 20.19 floor.
 		minOverrides = map[string]string{"node": "23.6"}
-	case "web-e2e", "vitest", "pact", "llm-evals", "qa-tooling":
+	case "pact":
+		tools = append(tools, "node", "pact")
+	case "web-e2e", "vitest", "llm-evals", "qa-tooling":
 		tools = append(tools, "node")
 	case "perf-k6":
 		tools = append(tools, "k6", "node")

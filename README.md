@@ -79,7 +79,8 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 # Check local environment (runtimes + AI CLIs + MCP stdio check; a managed repo treats a missing `qakit` on PATH as an error)
 qakit doctor
 qakit doctor --dir ./path/to/repo
-qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,mcp
+qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,pact,stryker,mutmut,gremlins,allure,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,mcp
+                                                         # pact preset requires the pact CLI; the mutation module requires the preset's runner (stryker/mutmut/gremlins)
 qakit doctor --env                                     # verify every .env.example variable is set in env or local .env (values are never printed; placeholder values like changeme/xxx/TODO count as missing)
 
 # Browse available presets, modules, and adapters
