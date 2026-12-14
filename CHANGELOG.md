@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-14
+
 ### Added
 - **Four more client adapters (`internal/adapter/`):** `zed`, `windsurf`, `cline`, and `aider`. `zed`, `windsurf`, and `cline` read `AGENTS.md` natively (Zed takes the first match of `.rules`/`.cursorrules`/`.windsurfrules`/`.clinerules`/`copilot-instructions.md`/`AGENT.md`/`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`; Windsurf loads a root `AGENTS.md` as always-on context; Cline merges `.clinerules/` and `AGENTS.md`), so those adapters ship no client-specific rule file — a second copy would shadow or duplicate the single source and spend the client's context budget. Zed additionally gets the pipeline roles as invocable skills. `aider` has no `AGENTS.md` support, so it gets `CONVENTIONS.md` plus an unmanaged `.aider.conf.yml` whose `read:` list loads `AGENTS.md` and the conventions file into every session. `qakit doctor` gains `zed`, `windsurf`, and `aider` probes; Cline is an extension with no reliable CLI binary, so it is not probed.
 

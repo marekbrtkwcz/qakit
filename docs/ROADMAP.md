@@ -22,7 +22,7 @@ flowchart LR
     V130["v1.3.0 ✅<br/>qakit check, ratchet, explain, report,<br/>quarantine, uninstall, nowe moduły"]
     V140["v1.4.0–1.4.1 ✅<br/>monorepo (--recursive),<br/>hooki fail-closed, .env w presetach"]
     V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
-    V160["v1.6.0 🚧<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
+    V160["v1.6.0 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
 
     V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160
 ```
@@ -69,10 +69,10 @@ flowchart LR
 | **`copilot`** (GitHub Copilot) | ✅ v0.4 | `.github/copilot-instructions.md` | `.agents/skills/<name>/SKILL.md` | `.github/agents/*.agent.md` |
 | **`cursor`** (Cursor) | ✅ v1.5.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.cursor/agents/<name>.md` (`readonly: true` dla ról tylko do odczytu) |
 | **`opencode`** (OpenCode) | ✅ v1.5.0 | `AGENTS.md` | `.opencode/skills/<name>/SKILL.md` | `.opencode/agents/<name>.md` (`mode: subagent` + blok `permission`) |
-| **`zed`** (Zed) | 🚧 v1.6.0 | `AGENTS.md` (pierwszy trafiony plik z listy Zed, dlatego bez `.rules`) | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
-| **`windsurf`** (Windsurf/Cascade) | 🚧 v1.6.0 | `AGENTS.md` (root, always-on) | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; bez duplikatu w `.windsurf/rules/` |
-| **`cline`** (Cline) | 🚧 v1.6.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; istniejący `.clinerules/` nietknięty |
-| **`aider`** (Aider) | 🚧 v1.6.0 | `CONVENTIONS.md` + `.aider.conf.yml` (`read:` → `AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | brak natywnego mechanizmu ról — wiedza w `AGENTS.md` |
+| **`zed`** (Zed) | ✅ v1.6.0 | `AGENTS.md` (pierwszy trafiony plik z listy Zed, dlatego bez `.rules`) | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
+| **`windsurf`** (Windsurf/Cascade) | ✅ v1.6.0 | `AGENTS.md` (root, always-on) | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; bez duplikatu w `.windsurf/rules/` |
+| **`cline`** (Cline) | ✅ v1.6.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; istniejący `.clinerules/` nietknięty |
+| **`aider`** (Aider) | ✅ v1.6.0 | `CONVENTIONS.md` + `.aider.conf.yml` (`read:` → `AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | brak natywnego mechanizmu ról — wiedza w `AGENTS.md` |
 
 ---
 
@@ -81,7 +81,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.5.0",
+  "qakitVersion": "1.6.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -330,7 +330,7 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Ujednolicone presety JS/TS:** `scripts/menu.ts` (`npm run menu`) i `scripts/clean.ts` (`npm run clean`) z `tsx` jako devDependency w `api-only`, `llm-evals`, `pact`, `perf-k6`, `qa-tooling`, `vitest`, `web-e2e`; kompletne szablony `.gitignore` (w tym `go-api` i `python-pytest`) ignorują artefakty QA.
 * [x] **Jakość i dokumentacja:** bramka 80% pokrycia w CI bez dodatkowego czasu (profil jedzie na istniejącym przebiegu), `golangci-lint` dla każdego presety z bramkami kodu gdy repo ma `.golangci.yml`, test kontraktu dokumentacji (adaptery + wersja), naprawa `verify --recursive` dla workspace'ów bez bramek (`-> nothing verified`).
 
-### Wydanie `v1.6.0` — 🚧 *(w przygotowaniu — szczegóły w sekcji `[Unreleased]` CHANGELOG.md)*
+### Wydanie `v1.6.0` — 12 klientów, quarantine, extends (schema v2), --since/--shard ✅ *(zrealizowane)*
 * [x] **Adaptery `zed`, `windsurf`, `cline`, `aider`:** 12 klientów łącznie; `zed`/`windsurf`/`cline` czytają `AGENTS.md` natywnie (bez duplikatu pliku reguł), `aider` dostaje `CONVENTIONS.md` + `.aider.conf.yml`; sondy `doctor` dla `zed`, `windsurf`, `aider`.
 * [x] **`qakit quarantine`:** `list`/`add`/`remove`/`prune` dla `.qakit.quarantine.json` (walidacja jak `verify`, `--yes` poza TTY, celowo poza MCP).
 * [x] **`--recursive` dla `diff` i `report`:** pełna parytetność monorepo (`diff` wychodzi 0 przy drifcie jak single-repo; `report` traktuje brak historii jako `exists=false`); narzędzie MCP `qakit_report` (read-only, `last` 1..500) odsłania trendy flaky/kwarantanny agentom.
