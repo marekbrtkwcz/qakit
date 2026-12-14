@@ -6,6 +6,37 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-14
+
+### Added
+- **7 new `qakit audit` rules for flaky-by-design & test-hygiene antipatterns (`internal/engine/audit/`):**
+  - `hard-sleep`: flags `.waitForTimeout(...)`, `new Promise((r) => setTimeout(...))`, `cy.wait(<ms>)`, `time.sleep(...)`, `asyncio.sleep(...)`, and `time.Sleep(...)` in test files (while ignoring `cy.wait("@alias")`, mock server timers, and production code).
+  - `forced-action`: flags `force: true` / `force=True` on Playwright UI interaction methods (ignoring `fs.rmSync(..., { force: true })`).
+  - `fragile-selector`: flags positional `.nth(<N>)` and raw XPath `locator("xpath=...")` / `locator("//...")` in JS/TS and Python tests.
+  - `debug-leftover`: flags `page.pause()`, `frame.pause()`, `debugger;`, `breakpoint()`, and `pdb.set_trace()`.
+  - `insecure-client`: flags `ignoreHTTPSErrors: true`, `rejectUnauthorized: false`, `verify=False`, `ignore_https_errors=True`, and `InsecureSkipVerify: true`.
+  - `hardcoded-secret` & `prod-url-in-test`: flag hardcoded JWT bearer tokens, provider API keys (`AKIA...`, `ghp_...`, `sk-proj-...`, `glpat-...`, `xox...`), private key blocks, and production hostnames (`https://prod.*`, `https://*.production.*`, excluding RFC 2606 `*.example.*` and `localhost`) in test files.
+  - Every new rule ships with full SARIF 2.1.0 metadata and `qakit explain <rule>` guidance.
+- **`qakit audit --explain`:** prints a one-line fix instruction from `qakit explain` inline beneath each finding in standard, `--prune-baseline`, and `--recursive` output.
+- **Test-count ratchet & `audit.disable` toggle (`internal/engine/audit/ratchet.go`, `internal/manifest/`):**
+  - `qakit audit --ratchet` now compares test-definition counts (`test(`, `it(`, `def test_`, `func Test`) in modified or deleted test files against `HEAD`/`--since`, failing with `ratchet-regression` if tests were silently deleted.
+  - `.qakit.json` supports `audit.disable` (inherited and deduplicated through `extends`, preserved by `sync`) to selectively disable individual rules on legacy repositories. `ratchet-regression` can never be disabled, unknown rule names fail loudly, and `--ratchet` blocks adding new rules to `audit.disable` (only removing entries is permitted).
+- **`qakit trace` & MCP `qakit_trace` + `qakit check --trace`:** verifies traceability between markdown test plans (`docs/test-plans/**/*.md`, excluding `TEMPLATE.md`) carrying `CP-*`, `NB-*`, and `SD-*` scenario IDs and test files across JS/TS, Go, Python, Java, C#, and `.feature`. Uncovered `CP-*` scenarios exit `2`; `--strict` / `--trace-strict` also fails on uncovered `NB-*`/`SD-*` and orphaned test IDs.
+- **SDET diagnostics in `qakit report` & MCP `qakit_report`:**
+  - **Gate duration drift:** `.qakit/history.jsonl` records per-gate `gateDurationsMs`; `qakit report` computes `p50Ms`, `p95Ms`, `latestMs`, `driftPct`, and flags `regression: true` when a gate slows by `> +30%` over `p50` (with `>= 3` samples).
+  - **Per-test-case JUnit XML parser (`--junit` / MCP `junitPaths`):** parses standard JUnit XML files or directories (Playwright, pytest, Vitest, Go, JUnit 5) to identify individual flaky test cases (`flakyCases`) and the top 10 slowest cases (`slowestCases`).
+  - **Test pyramid health (`--pyramid` / MCP `pyramid`):** statically classifies test files and test cases across `unit`, `api`, `e2e`, and `perf` layers and warns on inverted pyramids ("ice-cream cones").
+- **`qakit doctor --env` (`internal/doctor/env.go`):** verifies that every variable declared in `.env.example` (respecting standard dotenv inline `#` comments) has a non-empty value in the process environment or local `.env` without ever storing or printing secret values.
+- **Aggregated SARIF & JUnit in `--recursive` mode (`internal/engine/recursive_reports.go`):** `audit --recursive --sarif`, `verify --recursive --junit/--sarif`, and `check --recursive --sarif/--junit` now emit a single monorepo-wide report with workspace-prefixed paths and gate names.
+- **Three new attachable modules (14 total):**
+  - `visual-regression` (`ai-overlay`, `web-e2e`): `qa-visual-regression` skill enforcing deterministic Playwright `toHaveScreenshot` checks + opt-in `tests/visual.spec.ts` starter.
+  - `network-mocking` (all presets): `qa-network-mocking` skill for MSW / Playwright `page.route` / Python `respx` + starter helpers for `web-e2e`, `vitest`, and `python-pytest`.
+  - `ci-diagnostics` (all presets): `qa-ci-diagnostics` skill for Playwright `trace: "retain-on-failure"`, console/pageerror guards, `X-Request-ID`/`traceparent` correlation, and PII scrubbing + starter helpers for `web-e2e`, `api-only`, and `python-pytest`.
+- **Extended `test-data` & `bug-triage`:** `qa-test-data` now covers deterministic clock control (`page.clock`, `vi.useFakeTimers`, `freezegun`) and parallel worker isolation (`--workers > 1`); `qa-triage` and `qa-bug-triage` add the fail-closed **Bug vs. Spec/UI Change Gate** requiring production diff/spec proof before updating a failing test's assertions or selectors.
+
+### Changed
+- **Dedicated macOS CI workflow (`.github/workflows/ci-macos.yml`):** moved the `macos-latest` test job out of `ci.yml` into its own workflow so GitHub hosted macOS arm64 runner capacity shortages no longer block `CI` or `Release` (whose `darwin/amd64` and `darwin/arm64` binaries are cross-compiled on `ubuntu-latest`), while real macOS test failures still report on PRs and `main`.
+
 ## [1.6.1] — 2026-12-14
 
 ### Fixed

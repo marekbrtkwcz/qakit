@@ -23,8 +23,9 @@ flowchart LR
     V140["v1.4.0–1.4.1 ✅<br/>monorepo (--recursive),<br/>hooki fail-closed, .env w presetach"]
     V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
     V160["v1.6.0–1.6.1 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
+    V170["v1.7.0 ✅<br/>7 reguł audit + --explain + disable,<br/>test-count ratchet, qakit trace,<br/>JUnit/duration/pyramid, doctor --env,<br/>3 moduły + recursive SARIF/JUnit"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170
 ```
 
 ---
@@ -81,7 +82,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.6.1",
+  "qakitVersion": "1.7.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -343,8 +344,14 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`audit.exclude` przodka zakotwiczone w jego katalogu:** wpisy wielosegmentowe są przeliczane na workspace (`api/gen` → `gen`, `packages/*` → `*`) albo pomijane, gdy wskazują inne miejsce monorepo; nazwy jednosegmentowe bez zmian.
 * [x] **Łańcuch `extends` dłuższy niż 16 ogniw to błąd** (zamiast cichego obcięcia); przodek w katalogu głównym systemu plików (`/`, `C:\`) akceptowany; `status` pokazuje `(none)` zamiast pustego źródła.
 
+### Wydanie `v1.7.0` — SDET workflow, anty-wzorce E2E, `qakit trace` i zbiorcze raporty monorepo ✅ *(zrealizowane)*
+* [x] **7 nowych reguł `qakit audit` + `--explain` + `audit.disable`:** `hard-sleep`, `forced-action`, `fragile-selector`, `debug-leftover`, `insecure-client`, `hardcoded-secret`, `prod-url-in-test` z pełnym `qakit explain`, jednolinijkowym `--explain`, selektywnym wyłączaniem w `.qakit.json` (`audit.disable`, dziedziczonym przez `extends`) oraz ochroną w `--ratchet` (w tym **test-count ratchet** wykrywający ciche usuwanie testów).
+* [x] **Traceability (`qakit trace` + MCP `qakit_trace` + `qakit check --trace`):** weryfikacja pokrycia scenariuszy `CP-*`/`NB-*`/`SD-*` między `docs/test-plans/` a kodem testów (wykrywanie brakujących i osieroconych ID).
+* [x] **Diagnostyka SDET w `qakit report` & `qakit doctor --env`:** trend czasu wykonania per gate (`p50`/`p95`/regresja `> +30%`), parser JUnit XML dla granularnych flaky/najwolniejszych test case'ów (`--junit` / MCP `junitPaths`), statyczna piramida testów (`--pyramid` / MCP `pyramid`) oraz walidacja `.env.example` bez wypisywania wartości (`doctor --env`).
+* [x] **Zbiorczy SARIF / JUnit w trybie `--recursive`:** pojedynczy raport dla całego monorepo w `audit --recursive --sarif`, `verify --recursive --junit/--sarif` i `check --recursive --sarif/--junit`.
+* [x] **Nowe moduły i higiena:** `visual-regression`, `network-mocking`, `ci-diagnostics` (14 modułów), rozszerzony `test-data` (kontrola czasu i izolacja workerów), protokół **Bug vs. Spec/UI Change Gate** w `qa-triage`/`qa-bug-triage` oraz osobny workflow `.github/workflows/ci-macos.yml`.
+
 ---
 
-### Backlog (na później — `v1.4.0+`)
-* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `mobile-maestro`.
-* [ ] **SARIF/JUnit per workspace w trybie `--recursive`:** raporty dla wielu workspace'ów w jednym pliku (obecnie dostępne tylko dla pojedynczego repo).
+### Backlog (na później — `v1.8.0+`)
+* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured), `dotnet-playwright` oraz `mobile-maestro`.
