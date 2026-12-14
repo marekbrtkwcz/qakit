@@ -72,12 +72,16 @@ func PruneIdle() {
 	})
 }
 
-// ResetForTest clears all locks. Test-only: production code never calls it.
+// ResetForTest clears all locks and the prune interval so a test can observe
+// MaybePrune on its first call. Test-only: production code never calls it.
 func ResetForTest() {
 	dirLocks.Range(func(k, _ any) bool {
 		dirLocks.Delete(k)
 		return true
 	})
+	pruneMu.Lock()
+	lastPrune = time.Time{}
+	pruneMu.Unlock()
 }
 
 // maxPruneInterval bounds how often the MCP server prunes idle locks.
