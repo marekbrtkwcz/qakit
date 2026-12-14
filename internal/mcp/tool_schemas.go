@@ -320,9 +320,11 @@ func (s *Server) listTools() []Tool {
 				"required":             []string{"path"},
 				"properties": map[string]any{
 					"dir":     map[string]any{"type": "string", "description": "Target repository directory containing .qakit.json (defaults to '.')."},
-					"kind":    map[string]any{"type": "string", "enum": []string{"test"}, "description": "Artifact kind (default and only supported: \"test\")."},
-					"path":    map[string]any{"type": "string", "description": "Repository-relative target file, e.g. tests/api/login.spec.ts."},
+					"kind":    map[string]any{"type": "string", "enum": []string{"test", "page", "fixture", "data"}, "description": "Artifact kind (default \"test\"). page/fixture require the web-e2e preset; page takes a PascalCase class name as path."},
+					"path":    map[string]any{"type": "string", "description": "Repository-relative target file, e.g. tests/api/login.spec.ts (for kind=page: the PascalCase class name, e.g. LoginPage)."},
 					"name":    map[string]any{"type": "string", "description": "Optional test title (defaults to a title derived from the file name)."},
+					"seed":    map[string]any{"type": "integer", "description": "Seed for kind=data (default 1; same seed produces byte-identical JSON)."},
+					"count":   map[string]any{"type": "integer", "description": "Number of records for kind=data (default 3)."},
 					"force":   map[string]any{"type": "boolean", "description": "Overwrite the target file if it already exists."},
 					"dry_run": map[string]any{"type": "boolean", "description": "Render the template and report the result without writing the file."},
 				},

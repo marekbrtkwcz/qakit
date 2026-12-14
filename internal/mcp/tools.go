@@ -383,6 +383,8 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Kind   string `json:"kind"`
 			Path   string `json:"path"`
 			Name   string `json:"name"`
+			Seed   int64  `json:"seed"`
+			Count  int    `json:"count"`
 			Force  bool   `json:"force"`
 			DryRun bool   `json:"dry_run"`
 		}
@@ -400,6 +402,8 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Kind:   args.Kind,
 			Path:   args.Path,
 			Name:   args.Name,
+			Seed:   args.Seed,
+			Count:  args.Count,
 			Force:  args.Force,
 			DryRun: args.DryRun,
 		})

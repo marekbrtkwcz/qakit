@@ -137,3 +137,62 @@ func TestGenTestGuards(t *testing.T) {
 		t.Error("missing .qakit.json must be an error")
 	}
 }
+
+func TestGenPageFixtureData(t *testing.T) {
+	dir := genTestRepo(t, "web-e2e", nil)
+
+	// page: derived path src/pages/LoginPage.ts, PascalCase enforced.
+	res, err := Gen(GenOptions{Dir: dir, Kind: "page", Path: "LoginPage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Path != "src/pages/LoginPage.ts" || res.Kind != "page" {
+		t.Fatalf("unexpected page result: %+v", res)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "src", "pages", "LoginPage.ts"))
+	if !strings.Contains(string(data), "export class LoginPage") || !strings.Contains(string(data), `page.goto("/login")`) || !strings.Contains(string(data), "loginHeading") {
+		t.Fatalf("page template wrong:\n%s", data)
+	}
+	if _, err := Gen(GenOptions{Dir: dir, Kind: "page", Path: "login-page"}); err == nil {
+		t.Fatal("non-PascalCase page name must be rejected")
+	}
+
+	// fixture: explicit .ts path.
+	res, err = Gen(GenOptions{Dir: dir, Kind: "fixture", Path: "tests/fixtures/api.ts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(filepath.Join(dir, "tests", "fixtures", "api.ts"))
+	if !strings.Contains(string(data), "base.extend") || !strings.Contains(string(data), `export { expect }`) {
+		t.Fatalf("fixture template wrong:\n%s", data)
+	}
+
+	// data: deterministic JSON, same seed => identical bytes.
+	res, err = Gen(GenOptions{Dir: dir, Kind: "data", Path: "tests/data/users.json", Seed: 42, Count: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(filepath.Join(dir, "tests", "data", "users.json"))
+	if !strings.Contains(string(first), `"email"`) || !strings.HasPrefix(string(first), "[") {
+		t.Fatalf("data template must be a JSON array:\n%s", first)
+	}
+	if err := os.Remove(filepath.Join(dir, "tests", "data", "users.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Gen(GenOptions{Dir: dir, Kind: "data", Path: "tests/data/users.json", Seed: 42, Count: 5}); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := os.ReadFile(filepath.Join(dir, "tests", "data", "users.json"))
+	if string(first) != string(second) {
+		t.Fatal("same seed must produce byte-identical data")
+	}
+	if _, err := Gen(GenOptions{Dir: dir, Kind: "data", Path: "tests/data/users.txt", Seed: 1}); err == nil {
+		t.Fatal("data target must be .json")
+	}
+
+	// page/fixture are web-e2e only.
+	other := genTestRepo(t, "vitest", nil)
+	if _, err := Gen(GenOptions{Dir: other, Kind: "page", Path: "LoginPage"}); err == nil {
+		t.Fatal("gen page on vitest must be rejected")
+	}
+}

@@ -12,16 +12,21 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 	var (
 		dir    string
 		name   string
+		seed   int64
+		count  int
 		force  bool
 		dryRun bool
 	)
 
 	cmd := &cobra.Command{
-		Use:   "gen test <path>",
-		Short: "Generate a single test file following the active preset's conventions",
-		Long: "Generate a single test file at <path> (e.g. tests/api/login.spec.ts) following the\n" +
-			"active preset's conventions — runner imports, fixtures, and, when the ci-diagnostics\n" +
-			"module is attached, deterministic X-Request-ID/traceparent correlation headers.\n\n" +
+		Use:   "gen <kind> <target>",
+		Short: "Generate a single file following the active preset's conventions (test | page | fixture | data)",
+		Long: "Generate a single file following the active preset's conventions.\n\n" +
+			"  gen test tests/api/login.spec.ts   test file (runner imports, fixtures, correlation headers\n" +
+			"                                     with the ci-diagnostics module)\n" +
+			"  gen page LoginPage                 web-e2e page object at src/pages/LoginPage.ts\n" +
+			"  gen fixture tests/fixtures/api.ts  web-e2e Playwright fixture (test.extend)\n" +
+			"  gen data tests/data/users.json --seed 42 --count 5   deterministic JSON test data\n\n" +
 			"The test title is derived from the file name unless --name is given. The file is user\n" +
 			"code: it is not tracked in .qakit.json. An existing file is never overwritten without\n" +
 			"--force.",
@@ -32,6 +37,8 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 				Kind:   args[0],
 				Path:   args[1],
 				Name:   name,
+				Seed:   seed,
+				Count:  count,
 				Force:  force,
 				DryRun: dryRun,
 			})
@@ -66,6 +73,8 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit.json")
 	cmd.Flags().StringVar(&name, "name", "", "Test title (defaults to a title derived from the file name)")
+	cmd.Flags().Int64Var(&seed, "seed", 1, "Seed for gen data (same seed produces byte-identical JSON)")
+	cmd.Flags().IntVar(&count, "count", 3, "Number of records for gen data")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite the target file if it already exists")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Render the template and report the result without writing the file")
 

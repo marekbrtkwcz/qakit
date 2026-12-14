@@ -99,11 +99,13 @@ qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#
 qakit init --dir ./path/to/repo
 qakit init --dir ./path/to/repo --no-detect   # keep the ai-overlay default
 
-# Generate a single test file following the active preset's conventions
-# (runner imports, fixtures, correlation headers with the ci-diagnostics module;
-#  never overwrites an existing file without --force, never tracked in .qakit.json)
-qakit gen test tests/api/login.spec.ts
+# Generate a single file following the active preset's conventions
+# (never overwrites an existing file without --force, never tracked in .qakit.json)
+qakit gen test tests/api/login.spec.ts          # test file (correlation headers with ci-diagnostics)
 qakit gen test tests/test_login.py --name "login rejects wrong password" --dry-run
+qakit gen page LoginPage                          # web-e2e page object at src/pages/LoginPage.ts
+qakit gen fixture tests/fixtures/api.ts           # web-e2e Playwright fixture (test.extend)
+qakit gen data tests/data/users.json --seed 42 --count 5   # deterministic JSON test data
 
 # Attach or detach optional modules (with or without leading '+')
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run

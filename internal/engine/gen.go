@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path"
@@ -10,15 +11,21 @@ import (
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
 )
 
-// GenOptions configures the single-file generator (`qakit gen test <path>`).
+// GenOptions configures the single-file generator (`qakit gen <kind> <target>`).
 type GenOptions struct {
 	Dir string
-	// Kind is the artifact kind; only "test" is supported today.
+	// Kind is the artifact kind: test | page | fixture | data.
 	Kind string
-	// Path is the repository-relative target file (e.g. tests/api/login.spec.ts).
+	// Path is the repository-relative target file for test/fixture/data
+	// (e.g. tests/api/login.spec.ts). For kind=page the argument is the class
+	// name and Path is derived as src/pages/<Name>.ts.
 	Path string
 	// Name optionally overrides the test title derived from the file name.
 	Name string
+	// Seed makes kind=data deterministic (default 1).
+	Seed int64
+	// Count is the number of records for kind=data (default 3).
+	Count int
 	// Force overwrites an existing target file.
 	Force bool
 	// DryRun renders the template without writing anything.
@@ -43,16 +50,20 @@ var genPresets = map[string]bool{
 	"python-pytest": true, "go-api": true,
 }
 
-// Gen renders one test file following the active preset's conventions and
-// writes it into the repository. The file is never tracked in .qakit.json —
-// it is user code, not a managed qakit file.
+// genKinds lists the supported artifact kinds.
+var genKinds = map[string]bool{"test": true, "page": true, "fixture": true, "data": true}
+
+// Gen renders one file following the active preset's conventions and writes it
+// into the repository. The file is never tracked in .qakit.json — it is user
+// code, not a managed qakit file.
 func Gen(opts GenOptions) (GenResult, error) {
 	dir := strings.TrimSpace(opts.Dir)
 	if dir == "" {
 		dir = "."
 	}
-	if strings.ToLower(strings.TrimSpace(opts.Kind)) != "test" {
-		return GenResult{}, fmt.Errorf("gen: unsupported kind %q (supported: test)", opts.Kind)
+	kind := strings.ToLower(strings.TrimSpace(opts.Kind))
+	if !genKinds[kind] {
+		return GenResult{}, fmt.Errorf("gen: unsupported kind %q (supported: test, page, fixture, data)", opts.Kind)
 	}
 
 	m, err := manifest.Load(dir)
@@ -60,24 +71,8 @@ func Gen(opts GenOptions) (GenResult, error) {
 		return GenResult{}, fmt.Errorf("load %s (run 'qakit init' first): %w", manifest.FileName, err)
 	}
 	preset := strings.ToLower(strings.TrimSpace(m.Preset))
-	if !genPresets[preset] {
-		return GenResult{}, fmt.Errorf("gen: preset %q has no test template (supported: api-only, go-api, python-pytest, vitest, web-e2e)", m.Preset)
-	}
 
-	rel, err := cleanGenPath(opts.Path)
-	if err != nil {
-		return GenResult{}, err
-	}
-	if err := validateGenSuffix(preset, rel); err != nil {
-		return GenResult{}, err
-	}
-
-	title := strings.TrimSpace(opts.Name)
-	if title == "" {
-		title = titleFromFileName(rel)
-	}
-	suite := suiteFromTitle(title)
-	content, err := renderTestTemplate(preset, rel, title, suite, m.Modules, dir)
+	rel, title, content, err := renderGenArtifact(kind, preset, opts, m.Modules, dir)
 	if err != nil {
 		return GenResult{}, err
 	}
@@ -85,7 +80,7 @@ func Gen(opts GenOptions) (GenResult, error) {
 	res := GenResult{
 		Dir:      dir,
 		Preset:   m.Preset,
-		Kind:     "test",
+		Kind:     kind,
 		Path:     rel,
 		TestName: title,
 		Bytes:    len(content),
@@ -362,4 +357,181 @@ func goPascal(title string) string {
 		}
 	}
 	return strings.Join(words, "")
+}
+
+// renderGenArtifact dispatches per kind and returns (relPath, title, content).
+func renderGenArtifact(kind, preset string, opts GenOptions, modules []string, dir string) (string, string, string, error) {
+	switch kind {
+	case "test":
+		if !genPresets[preset] {
+			return "", "", "", fmt.Errorf("gen: preset %q has no test template (supported: api-only, go-api, python-pytest, vitest, web-e2e)", preset)
+		}
+		rel, err := cleanGenPath(opts.Path)
+		if err != nil {
+			return "", "", "", err
+		}
+		if err := validateGenSuffix(preset, rel); err != nil {
+			return "", "", "", err
+		}
+		title := strings.TrimSpace(opts.Name)
+		if title == "" {
+			title = titleFromFileName(rel)
+		}
+		content, err := renderTestTemplate(preset, rel, title, suiteFromTitle(title), modules, dir)
+		if err != nil {
+			return "", "", "", err
+		}
+		return rel, title, content, nil
+
+	case "page":
+		if preset != "web-e2e" {
+			return "", "", "", fmt.Errorf("gen page: only the web-e2e preset has page objects (current preset: %q)", preset)
+		}
+		name := strings.TrimSpace(opts.Path) // for page the target argument is the class name
+		if !isPascalName(name) {
+			return "", "", "", fmt.Errorf("gen page: %q must be a PascalCase class name (e.g. LoginPage)", name)
+		}
+		rel := "src/pages/" + name + ".ts"
+		return rel, name, renderPageTemplate(name), nil
+
+	case "fixture":
+		if preset != "web-e2e" {
+			return "", "", "", fmt.Errorf("gen fixture: only the web-e2e preset has Playwright fixtures (current preset: %q)", preset)
+		}
+		rel, err := cleanGenPath(opts.Path)
+		if err != nil {
+			return "", "", "", err
+		}
+		if !strings.HasSuffix(rel, ".ts") {
+			return "", "", "", fmt.Errorf("gen fixture: target %q must be a .ts file (e.g. tests/fixtures/api.ts)", rel)
+		}
+		name := titleFromFileName(rel)
+		return rel, name, renderFixtureTemplate(name), nil
+
+	case "data":
+		rel, err := cleanGenPath(opts.Path)
+		if err != nil {
+			return "", "", "", err
+		}
+		if !strings.HasSuffix(rel, ".json") {
+			return "", "", "", fmt.Errorf("gen data: target %q must be a .json file (e.g. tests/data/users.json)", rel)
+		}
+		seed := opts.Seed
+		if seed == 0 {
+			seed = 1
+		}
+		count := opts.Count
+		if count <= 0 {
+			count = 3
+		}
+		name := titleFromFileName(rel)
+		content, err := renderDataTemplate(seed, count)
+		if err != nil {
+			return "", "", "", err
+		}
+		return rel, name, content, nil
+	}
+	return "", "", "", fmt.Errorf("gen: unsupported kind %q", kind)
+}
+
+// isPascalName requires an UpperCamelCase identifier.
+func isPascalName(s string) bool {
+	if s == "" || s[0] < 'A' || s[0] > 'Z' {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// renderPageTemplate follows the preset's HomePage page-object convention.
+func renderPageTemplate(name string) string {
+	base := strings.TrimSuffix(name, "Page")
+	if base == name {
+		base = name + "Page" // ensure a *Page member name even for e.g. "Home"
+	}
+	camel := strings.ToLower(base[:1]) + base[1:]
+	route := "/" + slug(strings.TrimSuffix(name, "Page"))
+	var b strings.Builder
+	b.WriteString("import type { Locator, Page } from \"@playwright/test\";\n\n")
+	fmt.Fprintf(&b, "export class %s {\n", name)
+	fmt.Fprintf(&b, "  readonly %sHeading: Locator;\n\n", camel)
+	b.WriteString("  constructor(private readonly page: Page) {\n")
+	fmt.Fprintf(&b, "    this.%sHeading = page.getByRole(\"heading\").first();\n", camel)
+	b.WriteString("  }\n\n")
+	b.WriteString("  async goto(): Promise<void> {\n")
+	fmt.Fprintf(&b, "    await this.page.goto(%q);\n", route)
+	b.WriteString("  }\n")
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// renderFixtureTemplate follows the preset's test.extend fixture convention.
+func renderFixtureTemplate(name string) string {
+	var b strings.Builder
+	b.WriteString("import { test as base } from \"@playwright/test\";\n\n")
+	fmt.Fprintf(&b, "// Custom fixture for %q — extend and use it in specs via the local test import.\n", name)
+	b.WriteString("export const test = base.extend({\n")
+	fmt.Fprintf(&b, "  // %s: async ({}, use) => { await use(value); },\n", slugSnake(name))
+	b.WriteString("});\n\n")
+	b.WriteString("export { expect } from \"@playwright/test\";\n")
+	return b.String()
+}
+
+// tiny deterministic PRNG (xorshift64*) — no dependency, stable across runs.
+type genRNG struct{ state uint64 }
+
+func (r *genRNG) next() uint64 {
+	x := r.state
+	x ^= x << 13
+	x ^= x >> 7
+	x ^= x << 17
+	r.state = x
+	return x * 2685821657736338717
+}
+
+func (r *genRNG) intn(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return int(r.next() % uint64(n))
+}
+
+var (
+	genFirstNames = []string{"Ada", "Grace", "Linus", "Edsger", "Margaret", "Alan", "Barbara", "Donald"}
+	genLastNames  = []string{"Lovelace", "Hopper", "Torvalds", "Dijkstra", "Hamilton", "Turing", "Liskov", "Knuth"}
+	genDomains    = []string{"example.test", "mail.example.test", "qa.example.test"}
+)
+
+// renderDataTemplate emits a deterministic JSON array of fake records.
+// Same seed + count => byte-identical file.
+func renderDataTemplate(seed int64, count int) (string, error) {
+	r := &genRNG{state: uint64(seed) | 1}
+	type record struct {
+		ID    int    `json:"id"`
+		Name  string `json:"name"`
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	roles := []string{"admin", "editor", "viewer"}
+	records := make([]record, 0, count)
+	for i := 0; i < count; i++ {
+		first := genFirstNames[r.intn(len(genFirstNames))]
+		last := genLastNames[r.intn(len(genLastNames))]
+		domain := genDomains[r.intn(len(genDomains))]
+		records = append(records, record{
+			ID:    i + 1,
+			Name:  first + " " + last,
+			Email: strings.ToLower(first + "." + last + "@" + domain),
+			Role:  roles[r.intn(len(roles))],
+		})
+	}
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(data) + "\n", nil
 }
