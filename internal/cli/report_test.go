@@ -116,3 +116,64 @@ func TestReportCLISummaryAndGitHubSummary(t *testing.T) {
 		t.Errorf("a repository without history must render the explicit section (err: %v):\n%s", err, empty)
 	}
 }
+
+// `report --junit ... --allure <dir>` exports Allure 2 result files (one per
+// unique test case) from the JUnit input; --allure without --junit is an error.
+func TestReportCLIAllureExport(t *testing.T) {
+	dir := t.TempDir()
+	junit := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="run1" tests="2">
+  <testcase classname="LoginSpec" name="valid login" time="1.5"/>
+  <testcase classname="LoginSpec" name="wrong password" time="0.2">
+    <failure message="expected 200, got 401"/>
+  </testcase>
+</testsuite>
+`
+	junitPath := filepath.Join(dir, "run1.xml")
+	if err := os.WriteFile(junitPath, []byte(junit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	allureDir := filepath.Join(dir, "allure-results")
+
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"report", "--dir", dir, "--junit", junitPath, "--allure", allureDir, "--plain"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("report --allure: %v", err)
+	}
+	if !strings.Contains(out.String(), "Allure results: 2 result file(s)") {
+		t.Fatalf("plain output must report the export:\n%s", out.String())
+	}
+	entries, err := os.ReadDir(allureDir)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("expected 2 Allure result files, got %d err=%v", len(entries), err)
+	}
+
+	// JSON mode carries the export in the payload.
+	cmd2 := NewRootCmd()
+	out.Reset()
+	cmd2.SetOut(&out)
+	cmd2.SetErr(&bytes.Buffer{})
+	cmd2.SetArgs([]string{"report", "--dir", dir, "--junit", junitPath, "--allure", allureDir, "--json"})
+	if err := cmd2.Execute(); err != nil {
+		t.Fatalf("report --allure --json: %v", err)
+	}
+	var res engine.ReportResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, out.String())
+	}
+	if res.Allure == nil || res.Allure.Results != 2 || res.Allure.Dir != allureDir {
+		t.Fatalf("unexpected allure payload: %+v", res.Allure)
+	}
+
+	// --allure without --junit fails loudly.
+	cmd3 := NewRootCmd()
+	cmd3.SetOut(&bytes.Buffer{})
+	cmd3.SetErr(&bytes.Buffer{})
+	cmd3.SetArgs([]string{"report", "--dir", dir, "--allure", allureDir})
+	if err := cmd3.Execute(); err == nil || !strings.Contains(err.Error(), "--allure requires --junit") {
+		t.Fatalf("expected the requires-junit error, got %v", err)
+	}
+}

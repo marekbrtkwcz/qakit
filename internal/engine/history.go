@@ -186,6 +186,16 @@ type ReportOptions struct {
 	Last       int      // <= 0 uses DefaultReportWindow
 	JUnitPaths []string // optional JUnit XML files or directories for per-test flakiness & latency analysis
 	Pyramid    bool     // include static test-pyramid layer distribution (unit / api / e2e / perf)
+	// AllureDir, when set, writes Allure 2 result files (one per unique test
+	// case) into this directory from the JUnitPaths input, ready for
+	// `allure serve`/`allure generate`. Requires JUnitPaths.
+	AllureDir string
+}
+
+// AllureExport summarizes a written Allure results directory.
+type AllureExport struct {
+	Dir     string `json:"dir"`
+	Results int    `json:"results"`
 }
 
 // GateDurationTrend tracks latency drift for one gate across recorded runs.
@@ -230,6 +240,7 @@ type ReportResult struct {
 	Waivers        WaiverTrend         `json:"waivers"`
 	JUnit          *JUnitAnalysis      `json:"junit,omitempty"`
 	Pyramid        *PyramidSummary     `json:"pyramid,omitempty"`
+	Allure         *AllureExport       `json:"allure,omitempty"`
 	Recent         []HistoryEntry      `json:"recent,omitempty"`
 }
 
@@ -263,6 +274,16 @@ func Report(opts ReportOptions) (ReportResult, error) {
 			return ReportResult{}, perr
 		}
 		res.Pyramid = &py
+	}
+	if opts.AllureDir != "" {
+		if len(opts.JUnitPaths) == 0 {
+			return ReportResult{}, fmt.Errorf("--allure requires --junit input (the Allure results are built from JUnit XML)")
+		}
+		n, aerr := WriteAllureResults(opts.JUnitPaths, opts.AllureDir)
+		if aerr != nil {
+			return ReportResult{}, aerr
+		}
+		res.Allure = &AllureExport{Dir: opts.AllureDir, Results: n}
 	}
 
 	f, err := os.Open(path)
