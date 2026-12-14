@@ -19,6 +19,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 		recursive     bool
 		summaryPath   string
 		githubSummary bool
+		junitPaths    []string
 	)
 
 	cmd := &cobra.Command{
@@ -33,8 +34,9 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 				return runReportRecursive(cmd, opts, dir, last)
 			}
 			res, err := engine.Report(engine.ReportOptions{
-				Dir:  dir,
-				Last: last,
+				Dir:        dir,
+				Last:       last,
+				JUnitPaths: junitPaths,
 			})
 			if err != nil {
 				return err
@@ -81,9 +83,11 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().IntVar(&last, "last", engine.DefaultReportWindow, "Number of most recent runs to aggregate")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
+	cmd.Flags().StringSliceVar(&junitPaths, "junit", nil, "JUnit XML file(s) or directory(ies) to analyze for per-test-case flakiness and slowest cases (repeatable)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Report the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories); a workspace without recorded history reports as empty")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
 	return cmd
 }
 
@@ -117,14 +121,16 @@ func runReportRecursive(cmd *cobra.Command, opts *globalOptions, dir string, las
 // never opted into recording is reported as such, not as an error.
 func printReport(out io.Writer, res engine.ReportResult, plain bool) {
 	fmt.Fprintf(out, "%sqakit report dir=%s\n\n", headerPrefix("📊", plain), res.Dir)
-	if !res.Exists || res.TotalRuns == 0 {
+	if (!res.Exists || res.TotalRuns == 0) && res.JUnit == nil {
 		fmt.Fprintf(out, "%sNo local history recorded yet at %s.\n", headerPrefix("ℹ️", plain), res.HistoryPath)
 		fmt.Fprintln(out, "Opt in locally (zero network) by running: qakit check --record  (or verify/audit --record)")
 		return
 	}
 
-	fmt.Fprintf(out, "  Runs:       %d shown (of %d total) — %d passed, %d failed (%.1f%% pass rate)\n",
-		res.WindowRuns, res.TotalRuns, res.PassedRuns, res.FailedRuns, res.PassRate)
+	if res.Exists && res.TotalRuns > 0 {
+		fmt.Fprintf(out, "  Runs:       %d shown (of %d total) — %d passed, %d failed (%.1f%% pass rate)\n",
+			res.WindowRuns, res.TotalRuns, res.PassedRuns, res.FailedRuns, res.PassRate)
+	}
 	if res.Waivers.Samples > 0 {
 		fmt.Fprintf(out, "  Waivers:    %d -> %d (%+d across %d audit/check run(s))\n",
 			res.Waivers.First, res.Waivers.Latest, res.Waivers.Delta, res.Waivers.Samples)
@@ -138,7 +144,44 @@ func printReport(out io.Writer, res engine.ReportResult, plain bool) {
 	if len(res.TopQuarantined) > 0 {
 		fmt.Fprintf(out, "  Quarantine: %s\n", formatGateCounts(res.TopQuarantined))
 	}
+	if len(res.GateDurations) > 0 {
+		fmt.Fprintln(out, "\nGate duration trends:")
+		for _, d := range res.GateDurations {
+			flag := ""
+			if d.Regression {
+				if plain {
+					flag = " [REGRESSION]"
+				} else {
+					flag = " ⚠️ REGRESSION"
+				}
+			}
+			fmt.Fprintf(out, "  %-16s p50=%dms  p95=%dms  latest=%dms (%+.1f%%, n=%d)%s\n",
+				d.Gate, d.P50Ms, d.P95Ms, d.LatestMs, d.DriftPct, d.Samples, flag)
+		}
+	}
+	if res.JUnit != nil {
+		fmt.Fprintf(out, "\nJUnit diagnostics (%d file(s), %d case run(s), %d unique, %d flaky):\n",
+			len(res.JUnit.Files), res.JUnit.TotalCases, res.JUnit.UniqueCases, len(res.JUnit.FlakyCases))
+		for _, fc := range res.JUnit.FlakyCases {
+			fmt.Fprintf(out, "  FLAKY  %s  (%d passed, %d failed, max %.3fs)\n",
+				fc.ID, fc.Passes, fc.Failures, fc.MaxDurationSec)
+		}
+		if len(res.JUnit.SlowestCases) > 0 {
+			limit := len(res.JUnit.SlowestCases)
+			if limit > 5 {
+				limit = 5
+			}
+			fmt.Fprintln(out, "  Slowest cases:")
+			for _, sc := range res.JUnit.SlowestCases[:limit] {
+				fmt.Fprintf(out, "    %.3fs max (avg %.3fs, n=%d)  %s\n",
+					sc.MaxDurationSec, sc.AvgDurationSec, sc.Runs, sc.ID)
+			}
+		}
+	}
 
+	if len(res.Recent) == 0 {
+		return
+	}
 	fmt.Fprintln(out, "\nRecent runs:")
 	for _, e := range res.Recent {
 		status := "✅ pass"

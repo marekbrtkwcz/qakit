@@ -73,7 +73,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if recursive {
-				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast, shardIndex, shardCount, changedBase)
+				return runVerifyRecursive(cmd, opts, dir, gates, rounds, timeout, failFast, shardIndex, shardCount, changedBase, junitPath, sarifPath)
 			}
 
 			// Live progress is stderr-only: stdout stays a clean result table (or
@@ -273,8 +273,6 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a SARIF 2.1.0 report to this path")
 	cmd.Flags().BoolVar(&record, "record", false, "Append run metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Run gates in the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
-	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
-	cmd.MarkFlagsMutuallyExclusive("recursive", "sarif")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
 
 	return cmd
@@ -297,7 +295,7 @@ func parseShard(shard string) (index, count int, err error) {
 	return index, count, nil
 }
 
-func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gates []string, rounds int, timeout time.Duration, failFast bool, shardIndex, shardCount int, changedBase string) error {
+func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gates []string, rounds int, timeout time.Duration, failFast bool, shardIndex, shardCount int, changedBase string, junitPath, sarifPath string) error {
 	plain := isPlainMode(opts.plain, cmd.OutOrStdout())
 	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -336,6 +334,21 @@ func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gat
 	})
 	if err != nil {
 		return err
+	}
+
+	if junitPath != "" {
+		if err := writeReportFile(junitPath, func(w io.Writer) error {
+			return engine.WriteVerifyRecursiveJUnit(w, res)
+		}); err != nil {
+			return fmt.Errorf("write JUnit report %s: %w", junitPath, err)
+		}
+	}
+	if sarifPath != "" {
+		if err := writeReportFile(sarifPath, func(w io.Writer) error {
+			return engine.WriteVerifyRecursiveSARIF(w, res, resolvedVersion())
+		}); err != nil {
+			return fmt.Errorf("write SARIF report %s: %w", sarifPath, err)
+		}
 	}
 
 	out := cmd.OutOrStdout()

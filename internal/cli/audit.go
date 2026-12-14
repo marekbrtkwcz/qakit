@@ -25,6 +25,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 		expiringWithin string
 		record         bool
 		recursive      bool
+		explain        bool
 	)
 
 	cmd := &cobra.Command{
@@ -50,7 +51,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 				return err
 			}
 			if recursive {
-				return runAuditRecursive(cmd, opts, dir, excludes, since, ratchet, expiringDays)
+				return runAuditRecursive(cmd, opts, dir, excludes, since, ratchet, expiringDays, sarifPath, explain)
 			}
 			res, err := engine.Audit(engine.AuditOptions{
 				Dir:                dir,
@@ -103,7 +104,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 					if !res.Passed {
 						fmt.Fprintf(out, "%s%d new finding(s) remain unbaselined and were NOT added to the baseline:\n\n",
 							headerPrefix("❌", plain), len(res.Findings))
-						printAuditFindings(out, res.Findings, plain)
+						printAuditFindings(out, res.Findings, plain, explain)
 					}
 				}
 				if !res.Passed {
@@ -147,7 +148,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "%sqakit audit dir=%s scanned=%d%s\n\n", headerPrefix("🔎", plain), res.Dir, res.ScannedFiles, sinceNote)
 
-			printAuditFindings(out, res.Findings, plain)
+			printAuditFindings(out, res.Findings, plain, explain)
 
 			if len(res.Findings) > 0 {
 				fmt.Fprintln(out)
@@ -197,14 +198,15 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&ratchet, "ratchet", false, "Fail if coverage thresholds (fail_under / coverageThreshold), baseline debt, or active waivers regressed vs HEAD (or --since)")
 	cmd.Flags().StringVar(&expiringWithin, "expiring-within", "", "Warn (non-blocking) about active waivers expiring within this window, e.g. 14d or 14")
 	cmd.Flags().BoolVar(&record, "record", false, "Append audit metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
+	cmd.Flags().BoolVar(&explain, "explain", false, "Print a one-line fix instruction next to each finding (same guidance as `qakit explain <rule>`)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Scan the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
 	cmd.MarkFlagsMutuallyExclusive("since", "write-baseline", "prune-baseline")
 	cmd.MarkFlagsMutuallyExclusive("sarif", "write-baseline", "prune-baseline")
-	cmd.MarkFlagsMutuallyExclusive("recursive", "write-baseline", "prune-baseline", "sarif")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "write-baseline", "prune-baseline")
 	return cmd
 }
 
-func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excludes []string, since string, ratchet bool, expiringDays int) error {
+func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excludes []string, since string, ratchet bool, expiringDays int, sarifPath string, explain bool) error {
 	res, err := engine.AuditRecursive(engine.AuditOptions{
 		Dir:                dir,
 		Exclude:            excludes,
@@ -214,6 +216,14 @@ func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excl
 	})
 	if err != nil {
 		return err
+	}
+
+	if sarifPath != "" {
+		if err := writeReportFile(sarifPath, func(w io.Writer) error {
+			return engine.WriteAuditRecursiveSARIF(w, res, resolvedVersion())
+		}); err != nil {
+			return fmt.Errorf("write SARIF report %s: %w", sarifPath, err)
+		}
 	}
 
 	out := cmd.OutOrStdout()
@@ -231,7 +241,7 @@ func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excl
 				continue
 			}
 			fmt.Fprintf(out, "scanned=%d\n", w.Audit.ScannedFiles)
-			printAuditFindings(out, w.Audit.Findings, plain)
+			printAuditFindings(out, w.Audit.Findings, plain, explain)
 			fmt.Fprintf(out, "Summary: %d unwaived, %d invalid-waiver, %d expired-waiver, %d active-waiver(s), %d opt-in(s)\n",
 				w.Audit.Unwaived, w.Audit.Invalid, w.Audit.Expired, w.Audit.Waived, w.Audit.OptedIn)
 		}
@@ -250,13 +260,18 @@ func runAuditRecursive(cmd *cobra.Command, opts *globalOptions, dir string, excl
 	return nil
 }
 
-func printAuditFindings(out io.Writer, findings []engine.AuditFinding, plain bool) {
+func printAuditFindings(out io.Writer, findings []engine.AuditFinding, plain, explain bool) {
 	for _, f := range findings {
 		badge := auditStatusBadge(f.Status, plain)
 		fmt.Fprintf(out, "  %s %-22s %s:%d\n", padRight(badge, auditColumnWidth), string(f.Rule), f.Path, f.Line)
 		fmt.Fprintf(out, "      %s\n", f.Snippet)
 		if f.Waiver != nil && f.Waiver.Error != "" {
 			fmt.Fprintf(out, "      waiver: %s\n", f.Waiver.Error)
+		}
+		if explain {
+			if exp, err := engine.ExplainAuditRule(string(f.Rule)); err == nil && exp.Fix != "" {
+				fmt.Fprintf(out, "      fix: %s\n", exp.Fix)
+			}
 		}
 	}
 }

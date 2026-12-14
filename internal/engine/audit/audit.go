@@ -43,6 +43,11 @@ const (
 	RuleEmptyTest         Rule = "empty-test"
 	RuleRunnerWeakening   Rule = "runner-weakening"
 	RuleRatchetRegression Rule = "ratchet-regression"
+	RuleHardSleep         Rule = "hard-sleep"
+	RuleForcedAction      Rule = "forced-action"
+	RuleFragileSelector   Rule = "fragile-selector"
+	RuleDebugLeftover     Rule = "debug-leftover"
+	RuleInsecureClient    Rule = "insecure-client"
 )
 
 // Options configures a silent-skip and waiver audit.
@@ -154,6 +159,10 @@ type rulePattern struct {
 	re   *regexp.Regexp
 	// unless, when set, cancels a match of re on the same line.
 	unless *regexp.Regexp
+	// matchStrings matches against noCommentLine (comments stripped, string
+	// literals intact) instead of codeLine — needed for locator string
+	// arguments such as `page.locator("xpath=//div[3]")`.
+	matchStrings bool
 }
 
 var (
@@ -173,12 +182,20 @@ var (
 		},
 		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*(?:eslint-disable(?:-next-line|-line)?|biome-ignore)\b`)},
 		{rule: RuleSuppressType, re: regexp.MustCompile(`(?://|/\*)\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
+		{rule: RuleDebugLeftover, re: regexp.MustCompile(`\b(?:page|frame)\.pause\s*\(\s*\)|\bdebugger\s*(?:;|$)`)},
+		{rule: RuleInsecureClient, re: regexp.MustCompile(`\bignoreHTTPSErrors\s*:\s*true\b|\brejectUnauthorized\s*:\s*false\b`)},
 	}
 	goTestSkipRule = rulePattern{
 		rule: RuleSkipTest, re: regexp.MustCompile(`\b(?:[tbf]|tb)\.Skip(?:f|Now)?\s*\(`),
 	}
+	goTestSleepRule = rulePattern{
+		rule: RuleHardSleep, re: regexp.MustCompile(`\btime\.Sleep\s*\(`),
+	}
 	goLintRule = rulePattern{
 		rule: RuleSuppressLint, re: regexp.MustCompile(`//\s*nolint(?::|$|\s)`),
+	}
+	goInsecureRule = rulePattern{
+		rule: RuleInsecureClient, re: regexp.MustCompile(`\bInsecureSkipVerify\s*:\s*true\b`),
 	}
 	// Python rules are tried in order and the first match wins (one finding
 	// per line). "# type: ignore" stays under suppress-lint, where it has
@@ -195,6 +212,8 @@ var (
 			`|#\s*pylint\s*:\s*disable\b`)},
 		{rule: RuleSuppressType, re: regexp.MustCompile(`#\s*pyright\s*:\s*ignore\b` +
 			`|#\s*mypy\s*:\s*(?:ignore-errors|disable-error-code)\b`)},
+		{rule: RuleDebugLeftover, re: regexp.MustCompile(`\bbreakpoint\s*\(\s*\)|\bpdb\.set_trace\s*\(\s*\)|\b(?:page|frame)\.pause\s*\(\s*\)`)},
+		{rule: RuleInsecureClient, re: regexp.MustCompile(`\bverify\s*=\s*False\b|\bignore_https_errors\s*=\s*True\b`)},
 	}
 	ciWorkflowRules = []rulePattern{
 		{rule: RuleCIContinueOnError, re: regexp.MustCompile(`^\s*(?:-\s+)?continue-on-error\s*:\s*true\b`)},
@@ -204,11 +223,19 @@ var (
 		{rule: RuleTautologyAssert, re: regexp.MustCompile(`\bexpect\s*\(\s*(?:true\s*\)\s*\.\s*(?:toBe\s*\(\s*true\s*\)|toEqual\s*\(\s*true\s*\)|toStrictEqual\s*\(\s*true\s*\)|toBeTruthy\s*\(\s*\))|false\s*\)\s*\.\s*(?:toBe\s*\(\s*false\s*\)|toEqual\s*\(\s*false\s*\)|toBeFalsy\s*\(\s*\))|1\s*\)\s*\.\s*toBe\s*\(\s*1\s*\))|\bassert\.(?:ok\s*\(\s*true\s*\)|(?:strictEqual|equal)\s*\(\s*true\s*,\s*true\s*\))`)},
 		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}`)},
 		{rule: RuleEmptyTest, re: regexp.MustCompile(`\b(?:it|test)\s*\([^)]*,\s*(?:async\s*)?(?:\([^)]*\)\s*=>|function\s*\([^)]*\))\s*\{\s*\}\s*\)`)},
+		{rule: RuleHardSleep, re: regexp.MustCompile(`\.waitForTimeout\s*\(|\bnew\s+Promise\s*\(\s*(?:\([^)]*\)|\w+)\s*=>\s*\{?\s*setTimeout\s*\(|\bcy\.wait\s*\(\s*\d`)},
+		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|selectOption|dragTo|setInputFiles|dispatchEvent)\s*\([^)]*[{,]\s*force\s*:\s*true\b`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*['"\x60](?:xpath=|//)`), matchStrings: true},
 	}
 	pyTestExtraRules = []rulePattern{
 		{rule: RuleTautologyAssert, re: regexp.MustCompile(`^\s*assert\s+True(?:\s*(?:,|$))|\bassert(?:Equal\s*\(\s*True\s*,\s*True\s*\)|True\s*\(\s*True\s*\))`)},
 		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bexcept\b[^:]*:\s*pass\b`)},
 		{rule: RuleEmptyTest, re: regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\([^)]*\)\s*:\s*(?:pass|\.\.\.)\s*$`)},
+		{rule: RuleHardSleep, re: regexp.MustCompile(`\b(?:time|asyncio)\.sleep\s*\(`)},
+		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|select_option|drag_to|set_input_files|dispatch_event)\s*\([^)]*\bforce\s*=\s*True\b`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*r?['"](?:xpath=|//)`), matchStrings: true},
 	}
 	runnerConfigRules = []rulePattern{
 		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))`)},
@@ -471,9 +498,9 @@ func rulesForFile(relSlash string) []rulePattern {
 		return jsRules
 	case ".go":
 		if strings.HasSuffix(lower, "_test.go") {
-			return []rulePattern{goTestSkipRule, goLintRule}
+			return []rulePattern{goTestSkipRule, goTestSleepRule, goLintRule, goInsecureRule}
 		}
-		return []rulePattern{goLintRule}
+		return []rulePattern{goLintRule, goInsecureRule}
 	case ".py":
 		if isPyTestFile(lower) {
 			return append(append([]rulePattern(nil), pyRules...), pyTestExtraRules...)
@@ -545,16 +572,23 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			// (only comment text preserved) so string literals never trigger
 			// false positives; CI YAML rules match against the raw line.
 			target := line
+			isCodeRule := false
 			switch rp.rule {
-			case RuleSkipTest, RuleTautologyAssert, RuleEmptyCatch, RuleEmptyTest:
-				target = codeLine
+			case RuleSkipTest, RuleTautologyAssert, RuleEmptyCatch, RuleEmptyTest,
+				RuleHardSleep, RuleForcedAction, RuleFragileSelector, RuleDebugLeftover, RuleInsecureClient:
+				isCodeRule = true
+				if rp.matchStrings {
+					target = noCommentLine
+				} else {
+					target = codeLine
+				}
 			case RuleSuppressLint, RuleSuppressType:
 				target = commentLine
 			}
 			if !rp.re.MatchString(target) || (rp.unless != nil && rp.unless.MatchString(target)) {
 				continue
 			}
-			if (rp.rule == RuleSkipTest || rp.rule == RuleTautologyAssert || rp.rule == RuleEmptyCatch || rp.rule == RuleEmptyTest) && isCommentOnlyLineAt(lines, noCommentLines, i, lang) {
+			if isCodeRule && isCommentOnlyLineAt(lines, noCommentLines, i, lang) {
 				continue
 			}
 			matchedRules[rp.rule] = true

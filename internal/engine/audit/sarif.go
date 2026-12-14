@@ -87,6 +87,11 @@ var ruleDescriptions = map[Rule]string{
 	RuleEmptyTest:         "Empty test body with no assertions without a valid qakit-waiver",
 	RuleRunnerWeakening:   "Test runner configured to pass with no tests or deselect tests (--passWithNoTests, -k not, --deselect)",
 	RuleRatchetRegression: "Quality gate ratchet regressed (coverage threshold lowered or waiver/baseline debt increased)",
+	RuleHardSleep:         "Arbitrary fixed sleep in a test (waitForTimeout, time.sleep, time.Sleep, cy.wait(ms)) without a valid qakit-waiver",
+	RuleForcedAction:      "Forced UI action (force: true / force=True) bypassing actionability checks without a valid qakit-waiver",
+	RuleFragileSelector:   "Fragile positional or XPath selector (.nth(N), locator(\"xpath=...\")) without a valid qakit-waiver",
+	RuleDebugLeftover:     "Interactive debug leftover (page.pause, debugger, breakpoint, pdb.set_trace) without a valid qakit-waiver",
+	RuleInsecureClient:    "TLS verification disabled (verify=False, InsecureSkipVerify: true, ignoreHTTPSErrors: true) without a valid qakit-waiver",
 }
 
 var allSARIFRules = []Rule{
@@ -99,6 +104,11 @@ var allSARIFRules = []Rule{
 	RuleEmptyTest,
 	RuleRunnerWeakening,
 	RuleRatchetRegression,
+	RuleHardSleep,
+	RuleForcedAction,
+	RuleFragileSelector,
+	RuleDebugLeftover,
+	RuleInsecureClient,
 }
 
 // WriteSARIF renders an audit as SARIF 2.1.0 for code scanning: every

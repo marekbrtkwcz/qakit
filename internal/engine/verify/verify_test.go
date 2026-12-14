@@ -38,6 +38,7 @@ func TestVerifyHelperProcess(t *testing.T) {
 		os.Exit(0)
 	case "hang":
 		// Killed by the gate timeout in TestVerifyGateTimesOut.
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="helper subprocess intentionally hangs to test gate timeout"
 		time.Sleep(60 * time.Second)
 		os.Exit(0)
 	case "hang-tree":
@@ -50,6 +51,7 @@ func TestVerifyHelperProcess(t *testing.T) {
 		if err := child.Start(); err != nil {
 			os.Exit(3)
 		}
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="helper subprocess intentionally hangs with child process for tree-kill test"
 		time.Sleep(60 * time.Second)
 		os.Exit(0)
 	case "bg-child":
@@ -484,6 +486,7 @@ func TestVerifyCancelledContextStopsRun(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="allow helper gate subprocess to start before cancelling context"
 		time.Sleep(300 * time.Millisecond)
 		cancel()
 	}()

@@ -40,6 +40,7 @@ func TestLockSerializesSameDirectoryAndNormalizesPath(t *testing.T) {
 					break
 				}
 			}
+			// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hold dirlock briefly so concurrent goroutines contend on the same key"
 			time.Sleep(5 * time.Millisecond)
 			active.Add(-1)
 		}(target)
@@ -96,6 +97,7 @@ func TestLockPruneIdleRace(t *testing.T) {
 					break
 				}
 			}
+			// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hold dirlock briefly while PruneIdle runs concurrently"
 			time.Sleep(time.Millisecond)
 			active.Add(-1)
 			unlock()

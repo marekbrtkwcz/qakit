@@ -27,6 +27,7 @@ func TestMCPVerifyGateHelper(t *testing.T) {
 	case "pass":
 		// exit 0
 	case "sleep":
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="MCP gate helper subprocess intentionally blocks for cancellation tests"
 		time.Sleep(60 * time.Second)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown gate helper mode %q\n", mode)
@@ -620,6 +621,7 @@ func TestMCPVerifyDoesNotBlockServerAndHonoursCancellation(t *testing.T) {
 	client.send(`{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"` + mcp.ProtocolVersion + `","io.modelcontextprotocol/clientCapabilities":{}}}}`)
 	client.waitFrame(30*time.Second, "post-cancel tools/list", responseFor(3))
 
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="observe quiet window to verify cancelled MCP request emits no late response"
 	time.Sleep(500 * time.Millisecond)
 	for _, frame := range client.frames() {
 		if frameMethod(frame) == "" && frameID(frame) == "1" {
@@ -638,6 +640,7 @@ func TestMCPCancelledRequestWithoutProgressToken(t *testing.T) {
 	// No progress token: the client cannot watch the gate, so cancellation is its
 	// only escape hatch.
 	client.send(statelessToolCall(1, "qakit_verify", `{"dir":"`+dir+`"}`, ""))
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="allow stateless MCP verify gate to start before sending cancellation"
 	time.Sleep(700 * time.Millisecond)
 	client.send(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"1"}}`)
 	client.send(`{"jsonrpc":"2.0","id":2,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"` + mcp.ProtocolVersion + `","io.modelcontextprotocol/clientCapabilities":{}}}}`)

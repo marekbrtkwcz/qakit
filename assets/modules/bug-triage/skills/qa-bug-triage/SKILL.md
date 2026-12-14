@@ -7,6 +7,12 @@ description: Disciplined bug-triage and root-cause analysis (RCA) workflow conne
 
 Use this skill when investigating a bug report, a failing CI gate, a production incident, or a flaky test.
 
+## Bug vs. Spec/UI Change Gate (Test Maintenance)
+Before changing any failing test's assertion, snapshot, or selector:
+1. Inspect the production diff (`git diff` / `git log`) and contract/requirements (OpenAPI, PRD, test plan).
+2. Cite the exact commit or spec proving the UI/API change was intentional.
+3. **Fail closed:** Without proof of an intentional spec/UI change, treat the red test as a **Product Defect** — never rewrite assertions or selectors to make a broken app look green.
+
 ## 5-Step Bugfix Loop
 1. **Triage & RCA (`qa-triage`, read-only):**
    - Run `qakit doctor` / `qakit status` if environment or config drift is plausible.

@@ -85,3 +85,120 @@ addopts = "-q -k 'not slow'"
 		}
 	}
 }
+
+func TestAuditDetectsFlakyByDesignRulesAndAvoidsFalsePositives(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"e2e/checkout.spec.ts": `import { test } from "@playwright/test";
+import fs from "node:fs";
+test("flaky patterns", async ({ page }) => {
+  await page.waitForTimeout(1500);
+  await new Promise((r) => setTimeout(r, 250));
+  cy.wait(3000);
+  await page.getByRole("button", { name: "Pay" }).click({ force: true });
+  await page.locator("xpath=//div[3]/button").click();
+  await page.locator(".row").nth(2).click();
+  await page.pause();
+  debugger;
+  // False-positive guards:
+  fs.rmSync("/tmp/x", { recursive: true, force: true });
+  cy.wait("@getUsers");
+  const timer = setTimeout(() => {}, 100);
+  const note = "page.waitForTimeout(999) page.pause() InsecureSkipVerify: true";
+  // page.locator("xpath=//comment-only")
+  void timer;
+  void note;
+});
+`,
+		"playwright.config.ts": `export default {
+  use: {
+    ignoreHTTPSErrors: true,
+  },
+};
+`,
+		"tests/test_e2e.py": `import time, asyncio, httpx, pdb
+
+async def test_flaky_py(page):
+    time.sleep(1)
+    await asyncio.sleep(0.5)
+    page.locator("#pay").click(force=True)
+    page.locator("xpath=//div[2]/span").click()
+    page.locator(".item").nth(0).click()
+    breakpoint()
+    pdb.set_trace()
+    httpx.get("https://example.test", verify=False)
+`,
+		"src/retry.py": `import time
+def backoff():
+    # Production sleep must not trigger test-only hard-sleep.
+    time.sleep(0.1)
+`,
+		"pkg/client_test.go": `package pkg
+import (
+	"crypto/tls"
+	"testing"
+	"time"
+)
+func TestClient(t *testing.T) {
+	time.Sleep(10 * time.Millisecond)
+	_ = &tls.Config{InsecureSkipVerify: true}
+	// qakit-waiver: owner=@alice expires=2027-01-01 reason="intentional subprocess hang"
+	time.Sleep(time.Second)
+}
+`,
+		"pkg/retry.go": `package pkg
+import "time"
+// Production sleep must not trigger test-only hard-sleep.
+func RetryWait() { time.Sleep(time.Millisecond) }
+`,
+	}
+
+	for rel, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	counts := map[string]int{}
+	for _, f := range res.Findings {
+		if f.Path == "src/retry.py" || f.Path == "pkg/retry.go" {
+			t.Fatalf("unexpected finding in non-test file %s: %+v", f.Path, f)
+		}
+		counts[f.Path+":"+string(f.Rule)]++
+	}
+
+	wantCounts := map[string]int{
+		"e2e/checkout.spec.ts:hard-sleep":       3,
+		"e2e/checkout.spec.ts:forced-action":    1,
+		"e2e/checkout.spec.ts:fragile-selector": 2,
+		"e2e/checkout.spec.ts:debug-leftover":   2,
+		"playwright.config.ts:insecure-client":  1,
+		"tests/test_e2e.py:hard-sleep":          2,
+		"tests/test_e2e.py:forced-action":       1,
+		"tests/test_e2e.py:fragile-selector":    2,
+		"tests/test_e2e.py:debug-leftover":      2,
+		"tests/test_e2e.py:insecure-client":     1,
+		"pkg/client_test.go:hard-sleep":         1,
+		"pkg/client_test.go:insecure-client":    1,
+	}
+	for key, want := range wantCounts {
+		if counts[key] != want {
+			t.Errorf("%s count = %d, want %d (all findings: %+v)", key, counts[key], want, res.Findings)
+		}
+	}
+	if len(res.Findings) != 19 {
+		t.Errorf("total findings = %d, want 19: %+v", len(res.Findings), res.Findings)
+	}
+	if res.Waived != 1 {
+		t.Errorf("Waived = %d, want 1 (waived time.Sleep in pkg/client_test.go)", res.Waived)
+	}
+}

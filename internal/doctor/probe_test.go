@@ -45,6 +45,7 @@ func runHelper(mode string) int {
 		fmt.Fprint(os.Stderr, os.Getenv(helperOutputEnv))
 		return 3
 	case "hang":
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="helper subprocess intentionally hangs to test probe timeout"
 		time.Sleep(time.Minute)
 		return 0
 	case "mcp":

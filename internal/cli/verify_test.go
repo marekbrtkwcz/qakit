@@ -39,6 +39,7 @@ func TestVerifyPrintHelperProcess(t *testing.T) {
 		fmt.Fprintln(os.Stderr, "cli helper gate failure")
 		os.Exit(7)
 	case "sleep":
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="helper subprocess intentionally blocks to test cancellation"
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	case "flip":

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "qakitVersion": "1.6.1",
   "preset": "ai-overlay",
   "modules": [
@@ -55,7 +55,7 @@
   },
   "files": {
     ".agents/skills/qa-bug-triage/SKILL.md": {
-      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
+      "sha256": "8696cb00ddae5030ec02588e347868471f65a2a48263f83050d9f6627d2dcdf8",
       "managed": true
     },
     ".agents/skills/qa-flaky-hunter/SKILL.md": {
@@ -83,7 +83,7 @@
       "managed": true
     },
     ".agents/skills/qa-triage/SKILL.md": {
-      "sha256": "f792b3303b253ed8f5863193e7c06023baf35409436df06e3521ef828611bf79",
+      "sha256": "d8589e64d27b9b809332353460ae57424a725d844354bb484f97498467e46cd2",
       "managed": true
     },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
@@ -119,7 +119,7 @@
       "managed": true
     },
     ".claude/agents/qa-triage.md": {
-      "sha256": "a32605a8fcb0a648e26964f7982b5f6e2e6252edbb17c73ea41bfa151753b30f",
+      "sha256": "e7fc983fe98d482c5d807f5a05664ef81a45a914049ff6ae1d05da5dfc5744f8",
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
@@ -127,7 +127,7 @@
       "managed": true
     },
     ".claude/skills/qa-bug-triage/SKILL.md": {
-      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
+      "sha256": "8696cb00ddae5030ec02588e347868471f65a2a48263f83050d9f6627d2dcdf8",
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
@@ -159,7 +159,7 @@
       "managed": true
     },
     ".cursor/agents/qa-triage.md": {
-      "sha256": "86134ca2e21f5224b8f1712e8b826f532ab0a675cc182bddb63ddc75b09213b5",
+      "sha256": "7be54a3e7e0ff1796e30337fe5236b62363311372a2dfdfe7447d43537bb8d67",
       "managed": true
     },
     ".cursor/agents/qa-writer.md": {
@@ -187,7 +187,7 @@
       "managed": true
     },
     ".github/agents/qa-triage.agent.md": {
-      "sha256": "315dc0ca8802ae30b6f36477ca2747cea3ca4e7b92fc97c18faf04a4d330a57b",
+      "sha256": "680376e309e49f850ae2ffaed5b1ec575a05dc9eb139aa9f4d56cc02ee4e7070",
       "managed": true
     },
     ".github/agents/qa-writer.agent.md": {
@@ -219,7 +219,7 @@
       "managed": true
     },
     ".opencode/agents/qa-triage.md": {
-      "sha256": "ca815df0261d2dabab0337580e26baf291b087c10d71cf9fa2f47a54cc496838",
+      "sha256": "60489504c80d43709fe41c6b3d0da4443d4de0d1fa10b826d14d69407531f079",
       "managed": true
     },
     ".opencode/agents/qa-writer.md": {
@@ -227,7 +227,7 @@
       "managed": true
     },
     ".opencode/skills/qa-bug-triage/SKILL.md": {
-      "sha256": "c35e7105ec75fe48004199af0dd0ab23dc150e39b9cc6e9cb4a24720caa42ad4",
+      "sha256": "8696cb00ddae5030ec02588e347868471f65a2a48263f83050d9f6627d2dcdf8",
       "managed": true
     },
     ".opencode/skills/qa-quality-gates/SKILL.md": {
@@ -287,7 +287,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-triage.md": {
-      "sha256": "8ac7836e9b6baeb7b0dd793cc014b06a7756da7a2a52e095e8f87cda50418b98",
+      "sha256": "b2078b1abd699892759bfca8af8d45d6f8208db962b59134f163046c51192f38",
       "managed": true
     },
     ".vibe/prompts/qa-writer.md": {
@@ -295,7 +295,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "9eb0954608cfec0158f99a6c0dd91161bc45f400a235fb95a7f304f99d7b44e1",
+      "sha256": "bd297f62f3c28da319f9601df15f51d15b7befb1382384c7f700d4fce11f7ad2",
       "managed": false
     },
     "CLAUDE.md": {

@@ -35,17 +35,18 @@ func HistoryFilePath(dir string) string {
 // HistoryEntry records one local CLI run of verify, audit, or check.
 // No network calls are ever made; entries live solely in <repo>/.qakit/history.jsonl.
 type HistoryEntry struct {
-	Timestamp        string   `json:"timestamp"`
-	Command          string   `json:"command"` // verify | audit | check
-	Passed           bool     `json:"passed"`
-	Preset           string   `json:"preset,omitempty"`
-	FailedGates      []string `json:"failedGates,omitempty"`
-	FlakyGates       []string `json:"flakyGates,omitempty"`
-	QuarantinedGates []string `json:"quarantinedGates,omitempty"`
-	AuditFindings    int      `json:"auditFindings,omitempty"`
-	Waived           int      `json:"waived,omitempty"`
-	Expired          int      `json:"expired,omitempty"`
-	DurationMs       int64    `json:"durationMs,omitempty"`
+	Timestamp        string           `json:"timestamp"`
+	Command          string           `json:"command"` // verify | audit | check
+	Passed           bool             `json:"passed"`
+	Preset           string           `json:"preset,omitempty"`
+	FailedGates      []string         `json:"failedGates,omitempty"`
+	FlakyGates       []string         `json:"flakyGates,omitempty"`
+	QuarantinedGates []string         `json:"quarantinedGates,omitempty"`
+	AuditFindings    int              `json:"auditFindings,omitempty"`
+	Waived           int              `json:"waived,omitempty"`
+	Expired          int              `json:"expired,omitempty"`
+	DurationMs       int64            `json:"durationMs,omitempty"`
+	GateDurationsMs  map[string]int64 `json:"gateDurationsMs,omitempty"`
 }
 
 // ShouldRecordHistory reports whether a CLI command should append to
@@ -101,12 +102,19 @@ func RecordVerifyHistory(dir string, res VerifyResult) error {
 	var totalMs int64
 	failedSeen := map[string]bool{}
 	var failed []string
+	gateDurations := map[string]int64{}
 	for _, g := range res.Gates {
 		totalMs += g.DurationMs
+		if g.DurationMs >= 0 && !g.Cancelled {
+			gateDurations[g.Gate] += g.DurationMs
+		}
 		if g.ExitCode != 0 && !g.Quarantined && !g.Cancelled && !failedSeen[g.Gate] {
 			failedSeen[g.Gate] = true
 			failed = append(failed, g.Gate)
 		}
+	}
+	if len(gateDurations) == 0 {
+		gateDurations = nil
 	}
 	sort.Strings(failed)
 	return AppendHistory(dir, HistoryEntry{
@@ -117,6 +125,7 @@ func RecordVerifyHistory(dir string, res VerifyResult) error {
 		FlakyGates:       append([]string(nil), res.FlakyGates...),
 		QuarantinedGates: append([]string(nil), res.QuarantinedGates...),
 		DurationMs:       totalMs,
+		GateDurationsMs:  gateDurations,
 	})
 }
 
@@ -150,12 +159,19 @@ func RecordCheckHistory(dir string, res CheckResult) error {
 			entry.Preset = res.Verify.Preset
 		}
 		failedSeen := map[string]bool{}
+		gateDurations := map[string]int64{}
 		for _, g := range res.Verify.Gates {
 			entry.DurationMs += g.DurationMs
+			if g.DurationMs >= 0 && !g.Cancelled {
+				gateDurations[g.Gate] += g.DurationMs
+			}
 			if g.ExitCode != 0 && !g.Quarantined && !g.Cancelled && !failedSeen[g.Gate] {
 				failedSeen[g.Gate] = true
 				entry.FailedGates = append(entry.FailedGates, g.Gate)
 			}
+		}
+		if len(gateDurations) > 0 {
+			entry.GateDurationsMs = gateDurations
 		}
 		sort.Strings(entry.FailedGates)
 		entry.FlakyGates = append([]string(nil), res.Verify.FlakyGates...)
@@ -166,8 +182,20 @@ func RecordCheckHistory(dir string, res CheckResult) error {
 
 // ReportOptions configures `qakit report`.
 type ReportOptions struct {
-	Dir  string
-	Last int // <= 0 uses DefaultReportWindow
+	Dir        string
+	Last       int      // <= 0 uses DefaultReportWindow
+	JUnitPaths []string // optional JUnit XML files or directories for per-test flakiness & latency analysis
+}
+
+// GateDurationTrend tracks latency drift for one gate across recorded runs.
+type GateDurationTrend struct {
+	Gate       string  `json:"gate"`
+	Samples    int     `json:"samples"`
+	P50Ms      int64   `json:"p50Ms"`
+	P95Ms      int64   `json:"p95Ms"`
+	LatestMs   int64   `json:"latestMs"`
+	DriftPct   float64 `json:"driftPct"`
+	Regression bool    `json:"regression"`
 }
 
 // GateCount counts how many runs in the report window hit a given gate status.
@@ -186,19 +214,21 @@ type WaiverTrend struct {
 
 // ReportResult aggregates local run trends from <dir>/.qakit/history.jsonl.
 type ReportResult struct {
-	Dir            string         `json:"dir"`
-	HistoryPath    string         `json:"historyPath"`
-	Exists         bool           `json:"exists"`
-	TotalRuns      int            `json:"totalRuns"`
-	WindowRuns     int            `json:"windowRuns"`
-	PassedRuns     int            `json:"passedRuns"`
-	FailedRuns     int            `json:"failedRuns"`
-	PassRate       float64        `json:"passRate"`
-	TopFlakyGates  []GateCount    `json:"topFlakyGates,omitempty"`
-	TopFailedGates []GateCount    `json:"topFailedGates,omitempty"`
-	TopQuarantined []GateCount    `json:"topQuarantined,omitempty"`
-	Waivers        WaiverTrend    `json:"waivers"`
-	Recent         []HistoryEntry `json:"recent,omitempty"`
+	Dir            string              `json:"dir"`
+	HistoryPath    string              `json:"historyPath"`
+	Exists         bool                `json:"exists"`
+	TotalRuns      int                 `json:"totalRuns"`
+	WindowRuns     int                 `json:"windowRuns"`
+	PassedRuns     int                 `json:"passedRuns"`
+	FailedRuns     int                 `json:"failedRuns"`
+	PassRate       float64             `json:"passRate"`
+	TopFlakyGates  []GateCount         `json:"topFlakyGates,omitempty"`
+	TopFailedGates []GateCount         `json:"topFailedGates,omitempty"`
+	TopQuarantined []GateCount         `json:"topQuarantined,omitempty"`
+	GateDurations  []GateDurationTrend `json:"gateDurations,omitempty"`
+	Waivers        WaiverTrend         `json:"waivers"`
+	JUnit          *JUnitAnalysis      `json:"junit,omitempty"`
+	Recent         []HistoryEntry      `json:"recent,omitempty"`
 }
 
 // Report reads <dir>/.qakit/history.jsonl and summarizes pass rate, flaky/failed
@@ -216,6 +246,14 @@ func Report(opts ReportOptions) (ReportResult, error) {
 	res := ReportResult{
 		Dir:         dir,
 		HistoryPath: path,
+	}
+
+	if len(opts.JUnitPaths) > 0 {
+		ja, jerr := AnalyzeJUnit(opts.JUnitPaths)
+		if jerr != nil {
+			return ReportResult{}, jerr
+		}
+		res.JUnit = &ja
 	}
 
 	f, err := os.Open(path)
@@ -263,6 +301,7 @@ func Report(opts ReportOptions) (ReportResult, error) {
 	flakyCounts := map[string]int{}
 	failedCounts := map[string]int{}
 	quarCounts := map[string]int{}
+	gateDurs := map[string][]int64{}
 	var waiverSamples []int
 
 	for _, e := range slice {
@@ -280,6 +319,11 @@ func Report(opts ReportOptions) (ReportResult, error) {
 		for _, g := range e.QuarantinedGates {
 			quarCounts[g]++
 		}
+		for g, ms := range e.GateDurationsMs {
+			if ms >= 0 {
+				gateDurs[g] = append(gateDurs[g], ms)
+			}
+		}
 		if e.Command == "audit" || e.Command == "check" {
 			waiverSamples = append(waiverSamples, e.Waived)
 		}
@@ -289,6 +333,7 @@ func Report(opts ReportOptions) (ReportResult, error) {
 	res.TopFlakyGates = sortGateCounts(flakyCounts)
 	res.TopFailedGates = sortGateCounts(failedCounts)
 	res.TopQuarantined = sortGateCounts(quarCounts)
+	res.GateDurations = computeGateDurationTrends(gateDurs)
 	if len(waiverSamples) > 0 {
 		res.Waivers = WaiverTrend{
 			Samples: len(waiverSamples),
@@ -298,6 +343,60 @@ func Report(opts ReportOptions) (ReportResult, error) {
 		}
 	}
 	return res, nil
+}
+
+func computeGateDurationTrends(samples map[string][]int64) []GateDurationTrend {
+	if len(samples) == 0 {
+		return nil
+	}
+	out := make([]GateDurationTrend, 0, len(samples))
+	for gate, vals := range samples {
+		if len(vals) == 0 {
+			continue
+		}
+		latest := vals[len(vals)-1]
+		sorted := append([]int64(nil), vals...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+		p50 := percentileInt64(sorted, 0.50)
+		p95 := percentileInt64(sorted, 0.95)
+		var driftPct float64
+		if p50 > 0 {
+			driftPct = math.Round((float64(latest-p50)/float64(p50))*1000) / 10
+		}
+		out = append(out, GateDurationTrend{
+			Gate:       gate,
+			Samples:    len(vals),
+			P50Ms:      p50,
+			P95Ms:      p95,
+			LatestMs:   latest,
+			DriftPct:   driftPct,
+			Regression: len(vals) >= 3 && p50 > 0 && driftPct > 30.0,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Regression != out[j].Regression {
+			return out[i].Regression
+		}
+		if out[i].P95Ms != out[j].P95Ms {
+			return out[i].P95Ms > out[j].P95Ms
+		}
+		return out[i].Gate < out[j].Gate
+	})
+	return out
+}
+
+func percentileInt64(sorted []int64, p float64) int64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	idx := int(math.Ceil(p*float64(len(sorted)))) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(sorted) {
+		idx = len(sorted) - 1
+	}
+	return sorted[idx]
 }
 
 func sortGateCounts(m map[string]int) []GateCount {

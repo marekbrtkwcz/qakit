@@ -61,7 +61,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if recursive {
-				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, ctx)
+				return runCheckRecursive(cmd, opts, dir, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet, since, gates, shardIndex, shardCount, excludes, rounds, timeout, sarifPath, junitPath, ctx)
 			}
 			res, err := engine.Check(engine.CheckOptions{
 				Dir:             dir,
@@ -184,11 +184,9 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().BoolVar(&record, "record", false, "Append check metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Run the full check pipeline in the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
-	cmd.MarkFlagsMutuallyExclusive("recursive", "sarif")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
-	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
 
 	return cmd
 }
@@ -207,7 +205,7 @@ func checkStageBadge(status string, plain bool) string {
 	}
 }
 
-func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, ctx context.Context) error {
+func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skipDoctor, skipStatus, skipAudit, skipVerify, failFast, ratchet bool, since string, gates []string, shardIndex, shardCount int, excludes []string, rounds int, timeout time.Duration, sarifPath, junitPath string, ctx context.Context) error {
 	res, err := engine.CheckRecursive(engine.CheckOptions{
 		Dir:             dir,
 		QakitVersion:    resolvedVersion(),
@@ -229,6 +227,21 @@ func runCheckRecursive(cmd *cobra.Command, opts *globalOptions, dir string, skip
 	})
 	if err != nil {
 		return err
+	}
+
+	if sarifPath != "" {
+		if err := writeReportFile(sarifPath, func(w io.Writer) error {
+			return engine.WriteCheckRecursiveSARIF(w, res, resolvedVersion())
+		}); err != nil {
+			return fmt.Errorf("write SARIF report %s: %w", sarifPath, err)
+		}
+	}
+	if junitPath != "" {
+		if err := writeReportFile(junitPath, func(w io.Writer) error {
+			return engine.WriteCheckRecursiveJUnit(w, res)
+		}); err != nil {
+			return fmt.Errorf("write JUnit report %s: %w", junitPath, err)
+		}
 	}
 
 	out := cmd.OutOrStdout()

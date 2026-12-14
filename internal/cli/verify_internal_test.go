@@ -50,6 +50,7 @@ func TestVerifyCommandContextCancelsRun(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Execute() }()
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="allow slow helper gate subprocess to start before triggering cancel"
 	time.Sleep(300 * time.Millisecond) // let the slow gate start
 	cancel()
 
