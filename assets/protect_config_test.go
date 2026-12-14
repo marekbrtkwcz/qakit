@@ -10,6 +10,7 @@ import (
 )
 
 func TestProtectQAConfigHook(t *testing.T) {
+	t.Parallel()
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (bash not on PATH); hook script tested on Linux/macOS/Git Bash CI"

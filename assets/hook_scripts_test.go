@@ -131,6 +131,7 @@ const hookManifest = `{
 // the exact failure the gates exist to prevent, so it blocks with install
 // instructions and keeps an explicit bypass for humans.
 func TestGitHooksBlockWhenQakitIsMissing(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (git not on PATH)"
 		t.Skipf("git not available: %v", err)
@@ -186,6 +187,7 @@ func TestGitHooksBlockWhenQakitIsMissing(t *testing.T) {
 // their exit status, so the fail-closed check above cannot mask a hook that
 // blocks unconditionally.
 func TestGitHooksRunGatesWhenQakitIsPresent(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (git not on PATH)"
 		t.Skipf("git not available: %v", err)

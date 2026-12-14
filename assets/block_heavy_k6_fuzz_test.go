@@ -264,6 +264,7 @@ func FuzzBlockHeavyK6Command(f *testing.F) {
 // from the field report: the hook is a helper, but it must still fast-block
 // the obvious heavy encodings and never block benign k6 mentions.
 func TestBlockHeavyK6HookReportedCases(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
 		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook is a bash script; runners without bash (Windows) cannot execute it"
 		t.Skip("bash not available")
@@ -351,6 +352,7 @@ func FuzzBlockHeavyK6RawJSON(f *testing.F) {
 }
 
 func TestBlockHeavyK6CopilotProtocol(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
 		// qakit-waiver: owner=@qakit-maintainers expires=2027-12-31 reason="bash required to run shell hook tests"
 		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="hook is a bash script; runners without bash (Windows) cannot execute it"
