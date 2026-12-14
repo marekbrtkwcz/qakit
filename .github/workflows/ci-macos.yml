@@ -1,0 +1,54 @@
+name: CI (macOS)
+
+# Kept separate from ci.yml so GitHub hosted macOS arm64 runner capacity
+# shortages ("job was not acquired by Runner of type hosted") do not block
+# main CI or releases (whose darwin binaries are cross-compiled on ubuntu-latest).
+# Real test failures on macOS still report as a failing check on PRs and main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Vet, Test (2x) & Build (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify module tidiness
+        shell: bash
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Go vet
+        shell: bash
+        run: go vet ./...
+
+      - name: Go test (green twice in a row)
+        shell: bash
+        run: go test -race -count=2 -v ./...
+
+      - name: Build binary & smoke test
+        shell: bash
+        run: |
+          go build -trimpath -o qakit ./cmd/qakit
+          ./qakit --version
+          ./qakit status --plain
+          ./qakit init --preset ai-overlay --adapters all --dry-run --plain
+
