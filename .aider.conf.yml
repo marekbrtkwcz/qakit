@@ -1,0 +1,4 @@
+# qakit: keep the project rules in context for every Aider session.
+read:
+  - AGENTS.md
+  - CONVENTIONS.md

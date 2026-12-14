@@ -22,14 +22,16 @@ func TestInitAllAdaptersCreatesDeduplicatedFilesAndManifest(t *testing.T) {
 		t.Fatalf("Init failed: %v", err)
 	}
 
-	if len(res.Adapters) != 8 {
-		t.Fatalf("expected 8 adapters, got %v", res.Adapters)
+	if len(res.Adapters) != 12 {
+		t.Fatalf("expected 12 adapters, got %v", res.Adapters)
 	}
 
 	expectedFiles := []string{
 		"AGENTS.md",
 		"CLAUDE.md",
+		"CONVENTIONS.md",
 		"GEMINI.md",
+		".aider.conf.yml",
 		".agents/skills/qa-quality-gates/SKILL.md",
 		".agents/skills/qa-workflow-routing/SKILL.md",
 		".claude/skills/qa-quality-gates/SKILL.md",

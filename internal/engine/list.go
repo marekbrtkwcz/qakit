@@ -284,8 +284,12 @@ func adapterDescription(name string) string {
 	switch name {
 	case "agy":
 		return "Google Antigravity (AGENTS.md, .agents/skills/)"
+	case "aider":
+		return "Aider (AGENTS.md, CONVENTIONS.md, .aider.conf.yml read list)"
 	case "claude":
 		return "Claude Code (CLAUDE.md, .claude/skills/, .claude/agents/)"
+	case "cline":
+		return "Cline (AGENTS.md, .agents/skills/; .clinerules/ stays untouched)"
 	case "codex":
 		return "OpenAI Codex CLI (AGENTS.md, .agents/skills/)"
 	case "copilot":
@@ -298,6 +302,10 @@ func adapterDescription(name string) string {
 		return "OpenCode (AGENTS.md, .opencode/skills/, .opencode/agents/)"
 	case "vibe":
 		return "Mistral Vibe CLI (.vibe/agents/, .vibe/prompts/)"
+	case "windsurf":
+		return "Windsurf (AGENTS.md, .agents/skills/)"
+	case "zed":
+		return "Zed (AGENTS.md, .agents/skills/)"
 	default:
 		return name
 	}

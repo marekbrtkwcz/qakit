@@ -9,7 +9,7 @@ import (
 
 func TestAvailableAndResolve(t *testing.T) {
 	avail := Available()
-	want := "agy,claude,codex,copilot,cursor,gemini,opencode,vibe"
+	want := "agy,aider,claude,cline,codex,copilot,cursor,gemini,opencode,vibe,windsurf,zed"
 	if strings.Join(avail, ",") != want {
 		t.Fatalf("Available() = %v, want %s", avail, want)
 	}
@@ -58,25 +58,13 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 		},
 	}
 
-	indexByPath := func(t *testing.T, files []PlannedFile) map[string]PlannedFile {
-		t.Helper()
-		m := make(map[string]PlannedFile, len(files))
-		for _, f := range files {
-			if _, dup := m[f.Path]; dup {
-				t.Fatalf("duplicate rendered path %q", f.Path)
-			}
-			m[f.Path] = f
-		}
-		return m
-	}
-
 	// agy & codex: AGENTS.md (unmanaged) + .agents/skills/
 	for _, name := range []string{"agy", "codex"} {
 		files, err := registry[name].Render(bundle)
 		if err != nil {
 			t.Fatalf("%s Render: %v", name, err)
 		}
-		m := indexByPath(t, files)
+		m := planIndex(t, files)
 		if f, ok := m["AGENTS.md"]; !ok || f.Managed {
 			t.Errorf("%s: expected unmanaged AGENTS.md, got %+v", name, f)
 		}
@@ -90,7 +78,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gemini Render: %v", err)
 	}
-	gemMap := indexByPath(t, gemFiles)
+	gemMap := planIndex(t, gemFiles)
 	if f, ok := gemMap["GEMINI.md"]; !ok || f.Managed || string(f.Content) != "@./AGENTS.md\n" {
 		t.Errorf("gemini: unexpected GEMINI.md: %+v", f)
 	}
@@ -100,7 +88,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("claude Render: %v", err)
 	}
-	claudeMap := indexByPath(t, claudeFiles)
+	claudeMap := planIndex(t, claudeFiles)
 	if f, ok := claudeMap["CLAUDE.md"]; !ok || f.Managed || string(f.Content) != "@AGENTS.md\n" {
 		t.Errorf("claude: unexpected CLAUDE.md: %+v", f)
 	}
@@ -116,7 +104,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copilot Render: %v", err)
 	}
-	copilotMap := indexByPath(t, copilotFiles)
+	copilotMap := planIndex(t, copilotFiles)
 	if f, ok := copilotMap[".github/copilot-instructions.md"]; !ok || f.Managed || !strings.Contains(string(f.Content), "AGENTS.md") {
 		t.Errorf("copilot: unexpected copilot-instructions.md: %+v", f)
 	}
@@ -137,7 +125,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("vibe Render: %v", err)
 	}
-	vibeMap := indexByPath(t, vibeFiles)
+	vibeMap := planIndex(t, vibeFiles)
 	if p, ok := vibeMap[".vibe/prompts/qa-planner.md"]; !ok || !p.Managed || string(p.Content) != "# Planner Role\n" {
 		t.Errorf("vibe: unexpected prompt file: %+v", p)
 	}
@@ -157,7 +145,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cursor Render: %v", err)
 	}
-	cursorMap := indexByPath(t, cursorFiles)
+	cursorMap := planIndex(t, cursorFiles)
 	if f, ok := cursorMap["AGENTS.md"]; !ok || f.Managed {
 		t.Errorf("cursor: expected unmanaged AGENTS.md, got %+v", f)
 	}
@@ -183,7 +171,7 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opencode Render: %v", err)
 	}
-	ocMap := indexByPath(t, ocFiles)
+	ocMap := planIndex(t, ocFiles)
 	if f, ok := ocMap["AGENTS.md"]; !ok || f.Managed {
 		t.Errorf("opencode: expected unmanaged AGENTS.md, got %+v", f)
 	}
@@ -209,6 +197,96 @@ func TestAdaptersRenderExpectedLayouts(t *testing.T) {
 	}
 }
 
+// TestAGENTSmdFirstAdapters covers the clients that read AGENTS.md natively. They
+// deliberately ship no client-specific file, so the rules never live in two
+// places: Zed picks the first match of a fixed filename list, Windsurf loads a
+// root AGENTS.md as always-on context, and Cline merges .clinerules/ plus
+// AGENTS.md. Aider has no AGENTS.md support, so it gets the conventions pointer
+// and a read list instead.
+func TestAGENTSmdFirstAdapters(t *testing.T) {
+	bundle := assets.CoreBundle{
+		Preset:   "ai-overlay",
+		AgentsMD: []byte("# Project Overlay\n"),
+		Skills: []assets.Skill{
+			{Name: "qa-quality-gates", RawContent: []byte("---\nname: qa-quality-gates\n---\n# Gates\n")},
+		},
+		Agents: []assets.Agent{
+			{
+				Name:        "qa-planner",
+				Description: "Plan QA flows",
+				Body:        "# Planner Role",
+				RawContent:  []byte("---\nname: qa-planner\n---\n# Planner Role\n"),
+			},
+		},
+	}
+
+	// Zed also supports skills, so the pipeline roles stay invocable.
+	zedFiles, err := registry["zed"].Render(bundle)
+	if err != nil {
+		t.Fatalf("zed Render: %v", err)
+	}
+	zedMap := planIndex(t, zedFiles)
+	if f, ok := zedMap["AGENTS.md"]; !ok || f.Managed {
+		t.Errorf("zed: expected unmanaged AGENTS.md, got %+v", f)
+	}
+	if f, ok := zedMap[".agents/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+		t.Errorf("zed: expected the managed shared skill, got %+v", f)
+	}
+	if f, ok := zedMap[".agents/skills/qa-planner/SKILL.md"]; !ok || !f.Managed || !strings.Contains(string(f.Content), "user-invocable: true") {
+		t.Errorf("zed: expected qa-planner as an invocable skill, got %+v", f)
+	}
+	for _, shadow := range []string{".rules", ".cursorrules", ".windsurfrules", ".clinerules"} {
+		if _, ok := zedMap[shadow]; ok {
+			t.Errorf("zed: %s would shadow AGENTS.md in Zed's first-match order", shadow)
+		}
+	}
+
+	for _, name := range []string{"windsurf", "cline"} {
+		files, rerr := registry[name].Render(bundle)
+		if rerr != nil {
+			t.Fatalf("%s Render: %v", name, rerr)
+		}
+		byPath := planIndex(t, files)
+		if f, ok := byPath["AGENTS.md"]; !ok || f.Managed {
+			t.Errorf("%s: expected unmanaged AGENTS.md, got %+v", name, f)
+		}
+		if f, ok := byPath[".agents/skills/qa-quality-gates/SKILL.md"]; !ok || !f.Managed {
+			t.Errorf("%s: expected the managed shared skill, got %+v", name, f)
+		}
+		for _, clientOnly := range []string{".windsurfrules", ".clinerules/qakit.md", ".clinerules"} {
+			if _, ok := byPath[clientOnly]; ok {
+				t.Errorf("%s: %s duplicates AGENTS.md in the client's rule budget", name, clientOnly)
+			}
+		}
+	}
+
+	aiderFiles, err := registry["aider"].Render(bundle)
+	if err != nil {
+		t.Fatalf("aider Render: %v", err)
+	}
+	aiderMap := planIndex(t, aiderFiles)
+	if f, ok := aiderMap["AGENTS.md"]; !ok || f.Managed {
+		t.Errorf("aider: expected unmanaged AGENTS.md, got %+v", f)
+	}
+	conv, ok := aiderMap["CONVENTIONS.md"]
+	if !ok || conv.Managed {
+		t.Fatalf("aider: expected unmanaged CONVENTIONS.md, got %+v", conv)
+	}
+	if !strings.Contains(string(conv.Content), "AGENTS.md") {
+		t.Errorf("aider: CONVENTIONS.md must point at AGENTS.md:\n%s", conv.Content)
+	}
+	conf, ok := aiderMap[".aider.conf.yml"]
+	if !ok || conf.Managed {
+		t.Fatalf("aider: expected unmanaged .aider.conf.yml, got %+v", conf)
+	}
+	confText := string(conf.Content)
+	if !strings.Contains(confText, "read:") ||
+		!strings.Contains(confText, "- AGENTS.md") ||
+		!strings.Contains(confText, "- CONVENTIONS.md") {
+		t.Errorf("aider: .aider.conf.yml must read both files:\n%s", confText)
+	}
+}
+
 func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	bundle := assets.CoreBundle{
 		Preset:   "ai-overlay",
@@ -229,22 +307,13 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 		},
 	}
 
-	indexByPath := func(t *testing.T, files []PlannedFile) map[string]PlannedFile {
-		t.Helper()
-		m := make(map[string]PlannedFile, len(files))
-		for _, f := range files {
-			m[f.Path] = f
-		}
-		return m
-	}
-
 	// agy/codex/gemini: roles must be delivered as invocable skills.
 	for _, name := range []string{"agy", "codex", "gemini"} {
 		files, err := registry[name].Render(bundle)
 		if err != nil {
 			t.Fatalf("%s Render: %v", name, err)
 		}
-		m := indexByPath(t, files)
+		m := planIndex(t, files)
 		f, ok := m[".agents/skills/qa-review/SKILL.md"]
 		if !ok || !f.Managed {
 			t.Errorf("%s: expected role skill .agents/skills/qa-review/SKILL.md, got %+v", name, f)
@@ -260,7 +329,7 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("vibe Render: %v", err)
 	}
-	vibeMap := indexByPath(t, vibeFiles)
+	vibeMap := planIndex(t, vibeFiles)
 	plannerTOML := string(vibeMap[".vibe/agents/qa-planner.toml"].Content)
 	// Vibe has a native read-only grep tool: the planner keeps search via
 	// "grep"; only Glob falls back to bash and is dropped for read-only roles.
@@ -280,7 +349,7 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copilot Render: %v", err)
 	}
-	copilotMap := indexByPath(t, copilotFiles)
+	copilotMap := planIndex(t, copilotFiles)
 	plannerMD := string(copilotMap[".github/agents/qa-planner.agent.md"].Content)
 	if !strings.Contains(plannerMD, `tools: ["read", "search"]`) {
 		t.Errorf("copilot qa-planner.agent.md: expected tools allowlist, got:\n%s", plannerMD)
@@ -298,7 +367,7 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cursor Render: %v", err)
 	}
-	cursorMap := indexByPath(t, cursorFiles)
+	cursorMap := planIndex(t, cursorFiles)
 	if got := string(cursorMap[".cursor/agents/qa-planner.md"].Content); !strings.Contains(got, "readonly: true\n") {
 		t.Errorf("cursor qa-planner.md: expected readonly: true, got:\n%s", got)
 	}
@@ -311,7 +380,7 @@ func TestRoleDeliveryAndToolRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opencode Render: %v", err)
 	}
-	ocMap := indexByPath(t, ocFiles)
+	ocMap := planIndex(t, ocFiles)
 	ocPlanner := string(ocMap[".opencode/agents/qa-planner.md"].Content)
 	for _, want := range []string{"mode: subagent\n", "permission:\n", "  \"*\": deny\n", "  read: allow\n", "  grep: allow\n", "  glob: allow\n"} {
 		if !strings.Contains(ocPlanner, want) {
@@ -381,4 +450,18 @@ func TestCopilotDisallowedToolsRespectsSpecificTools(t *testing.T) {
 	if strings.Contains(cursorGot, "readonly: true") {
 		t.Fatalf("cursor no-bash agent should remain writable, got:\n%s", cursorGot)
 	}
+}
+
+// planIndex maps rendered files by path and fails on a duplicate path, which
+// would mean one adapter plans the same file twice.
+func planIndex(t *testing.T, files []PlannedFile) map[string]PlannedFile {
+	t.Helper()
+	m := make(map[string]PlannedFile, len(files))
+	for _, f := range files {
+		if _, dup := m[f.Path]; dup {
+			t.Fatalf("duplicate rendered path %q", f.Path)
+		}
+		m[f.Path] = f
+	}
+	return m
 }

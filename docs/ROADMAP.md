@@ -68,6 +68,10 @@ flowchart LR
 | **`copilot`** (GitHub Copilot) | ✅ v0.4 | `.github/copilot-instructions.md` | `.agents/skills/<name>/SKILL.md` | `.github/agents/*.agent.md` |
 | **`cursor`** (Cursor) | ✅ v1.5.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | `.cursor/agents/<name>.md` (`readonly: true` dla ról tylko do odczytu) |
 | **`opencode`** (OpenCode) | ✅ v1.5.0 | `AGENTS.md` | `.opencode/skills/<name>/SKILL.md` | `.opencode/agents/<name>.md` (`mode: subagent` + blok `permission`) |
+| **`zed`** (Zed) | 🚧 v1.6.0 | `AGENTS.md` (pierwszy trafiony plik z listy Zed, dlatego bez `.rules`) | `.agents/skills/<name>/SKILL.md` | jako skille (`.agents/skills/<rola>/SKILL.md`, `user-invocable`) |
+| **`windsurf`** (Windsurf/Cascade) | 🚧 v1.6.0 | `AGENTS.md` (root, always-on) | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; bez duplikatu w `.windsurf/rules/` |
+| **`cline`** (Cline) | 🚧 v1.6.0 | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` | jako skille w `.agents/skills/`; istniejący `.clinerules/` nietknięty |
+| **`aider`** (Aider) | 🚧 v1.6.0 | `CONVENTIONS.md` + `.aider.conf.yml` (`read:` → `AGENTS.md`) | `.agents/skills/<name>/SKILL.md` | brak natywnego mechanizmu ról — wiedza w `AGENTS.md` |
 
 ---
 

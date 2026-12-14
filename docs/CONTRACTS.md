@@ -27,7 +27,7 @@ All human-facing commands support `--plain` (ASCII-only, no emoji/color; also au
   "qakitVersion": "1.5.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
-  "adapters": ["agy", "claude", "codex", "copilot", "cursor", "gemini", "opencode", "vibe"],
+  "adapters": ["agy", "aider", "claude", "cline", "codex", "copilot", "cursor", "gemini", "opencode", "vibe", "windsurf", "zed"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
   "overlay_commit": "<40-char-sha-fallback>",
   "verify": {

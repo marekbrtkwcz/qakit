@@ -1,6 +1,6 @@
 ---
 name: git-hooks
-description: Client-agnostic Git hooks (.githooks/pre-commit and .githooks/pre-push) enforcing qakit status, secret hygiene, and qakit verify across all AI clients (agy, claude, codex, copilot, cursor, gemini, opencode, vibe).
+description: Client-agnostic Git hooks (.githooks/pre-commit and .githooks/pre-push) enforcing qakit status, secret hygiene, and qakit verify across all AI clients (agy, aider, claude, cline, codex, copilot, cursor, gemini, opencode, vibe, windsurf, zed).
 ---
 
 Generates managed Git hook scripts under `.githooks/`:

@@ -22,23 +22,29 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | Module | Compatible Presets | What It Adds |
 | :--- | :--- | :--- |
 | `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill (WCAG 2.2 AA), `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter tests (reflow 320px, forced-colors). |
-| `bug-triage` | All presets | `qa-bug-triage` skill, read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write` — enforced by tooling in `claude`, `copilot`, `cursor`, `opencode`, and `vibe`, and as a prompt rule in skill-only adapters `agy`/`codex`/`gemini`), and unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. |
+| `bug-triage` | All presets | `qa-bug-triage` skill, read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write` — enforced by tooling in `claude`, `copilot`, `cursor`, `opencode`, and `vibe`, and as a prompt rule in the skill-only adapters: `agy`, `aider`, `cline`, `codex`, `gemini`, `windsurf`, `zed`), and unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. |
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `llm-evals`, `python-pytest`, `web-e2e` | `qa-security-reg` skill and security regression baseline (BOLA/BFLA/Mass Assignment, CORS, JWT, SSRF, Rate Limiting, LLM guardrails, secret scan) with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |
 | `mcp-config` | All presets | Starter `.mcp.json` configuration and `qa-mcp-server` skill wiring AI clients to `qakit mcp`. |
 | `hooks` | All presets | Claude Code (`.claude/settings.json`), GitHub Copilot (`.github/hooks/qakit.json`), and Antigravity (`.agents/hooks.json`) hooks enforcing QA gates deterministically: PreToolUse/`preToolUse` guards blocking heavy k6 profiles (`block-heavy-k6.sh`) and edits to existing QA/linter/hook configs (`protect-qa-config.sh`), plus a Stop/`sessionEnd` hook running the preset's lint/test gates (or custom `verify.gates`, which blocks when `qakit` is not on PATH). Both PreToolUse guards are guardrails against accidental agent actions, not a security boundary against shell redirection or wrapper scripts; individual hooks can be opted out by humans via `QAKIT_DISABLED_HOOKS`. |
-| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `claude`, `codex`, `copilot`, `cursor`, `gemini`, `opencode`, `vibe`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them); a missing `qakit` binary blocks the commit/push with install instructions instead of skipping the gates. |
+| `git-hooks` | All presets | Client-agnostic Git hooks (`.githooks/pre-commit` for secret scanning + `qakit status`, `.githooks/pre-push` for `qakit audit` + `qakit verify`) working across all AI clients (`agy`, `aider`, `claude`, `cline`, `codex`, `copilot`, `cursor`, `gemini`, `opencode`, `vibe`, `windsurf`, `zed`). Enable with `git config core.hooksPath .githooks` (review `verify.gates` in `.qakit.json` first: `pre-push` runs them); a missing `qakit` binary blocks the commit/push with install instructions instead of skipping the gates. |
 | `test-data` | All presets | `qa-test-data` skill (stateless builders, deterministic uniqueness, container/DB cleanup) plus zero-shared-state factory starters for `go-api`, `python-pytest`, `vitest`, and `web-e2e`. |
 
 ## 🔌 Supported AI Client Adapters
 - `agy` — `AGENTS.md`, `.agents/skills/` (Google Antigravity)
+- `aider` — `CONVENTIONS.md`, `.aider.conf.yml` (`read:` list) pointing at `AGENTS.md`, `.agents/skills/` (Aider; no native `AGENTS.md` support)
 - `claude` — `CLAUDE.md` (`@AGENTS.md`), `.claude/skills/`, `.claude/agents/`
+- `cline` — `AGENTS.md`, `.agents/skills/` (Cline; an existing `.clinerules/` is left untouched)
 - `codex` — `AGENTS.md`, `.agents/skills/`
 - `copilot` — `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, `.agents/skills/` (GitHub Copilot)
 - `cursor` — `AGENTS.md`, `.agents/skills/`, `.cursor/agents/*.md` (Cursor)
 - `gemini` — `GEMINI.md` (`@./AGENTS.md`), `.agents/skills/`
 - `opencode` — `AGENTS.md`, `.opencode/skills/`, `.opencode/agents/*.md` (OpenCode)
 - `vibe` — `AGENTS.md`, `.agents/skills/`, `.vibe/agents/*.toml`, `.vibe/prompts/*.md`
+- `windsurf` — `AGENTS.md`, `.agents/skills/` (Windsurf/Cascade; a root `AGENTS.md` is always-on)
+- `zed` — `AGENTS.md`, `.agents/skills/` (Zed; `.rules` is deliberately not emitted, because Zed reads the first match of a fixed filename list and `.rules` would shadow `AGENTS.md`)
+
+Clients that read `AGENTS.md` natively (`agy`, `cline`, `codex`, `windsurf`, `zed`) get no client-specific rule file on purpose — a second copy would split the single source of truth and eat the client's context budget. `aider` is the exception: it has no `AGENTS.md` support, so the adapter ships `CONVENTIONS.md` plus an unmanaged `.aider.conf.yml` whose `read:` list loads both files into every session. Cline is an extension with no reliable CLI binary, so `qakit doctor` does not probe it.
 
 Shared files (`AGENTS.md` and `.agents/skills/`) are automatically deduplicated. Local overlays (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and starter project files) are marked `managed: false` in `.qakit.json` and are never overwritten (even with `--force`) or recreated if intentionally deleted. SHA-256 digests normalize CRLF/LF line endings so Windows checkouts never cause false drift.
 

@@ -7,6 +7,9 @@ to semantic versioning.
 ## [Unreleased]
 
 ### Added
+- **Four more client adapters (`internal/adapter/`):** `zed`, `windsurf`, `cline`, and `aider`. `zed`, `windsurf`, and `cline` read `AGENTS.md` natively (Zed takes the first match of `.rules`/`.cursorrules`/`.windsurfrules`/`.clinerules`/`copilot-instructions.md`/`AGENT.md`/`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`; Windsurf loads a root `AGENTS.md` as always-on context; Cline merges `.clinerules/` and `AGENTS.md`), so those adapters ship no client-specific rule file — a second copy would shadow or duplicate the single source and spend the client's context budget. Zed additionally gets the pipeline roles as invocable skills. `aider` has no `AGENTS.md` support, so it gets `CONVENTIONS.md` plus an unmanaged `.aider.conf.yml` whose `read:` list loads `AGENTS.md` and the conventions file into every session. `qakit doctor` gains `zed`, `windsurf`, and `aider` probes; Cline is an extension with no reliable CLI binary, so it is not probed.
+
+### Added
 - **`qakit quarantine` (`internal/cli/quarantine.go`, `internal/engine/quarantine.go`):** `list`, `add`, `remove`, and `prune` for `.qakit.quarantine.json`, so the time-bounded flaky-gate quarantine no longer has to be hand-edited. Entries go through the same structural rules `qakit verify` enforces, plus a past-date check, a duplicate-gate check, and a warning when `--gate` matches nothing `qakit verify` would run (a typo no longer quarantines nothing silently). Removing or pruning the last entry deletes the file so the change shows up as a deletion in review. The mutating subcommands refuse to run without a terminal unless `--yes` is passed — the command changes which quality gates can block a build — and it is deliberately absent from MCP, so an agent still cannot silence a gate on its own.
 
 ## [1.5.0] — 2026-12-14

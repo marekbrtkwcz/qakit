@@ -274,6 +274,39 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			Name:     "zed",
+			Binary:   "zed",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "See https://zed.dev/download (Windows builds are in preview; the agent reads AGENTS.md once installed)",
+				"darwin":  "brew install --cask zed (or: curl -f https://zed.dev/install.sh | sh)",
+				"linux":   "curl -f https://zed.dev/install.sh | sh",
+			},
+		},
+		{
+			Name:     "windsurf",
+			Binary:   "windsurf",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "winget install --id Codeium.Windsurf -e (or https://windsurf.com/download)",
+				"darwin":  "brew install --cask windsurf (or https://windsurf.com/download)",
+				"linux":   "See https://windsurf.com/download (the editor reads a root AGENTS.md as always-on context)",
+			},
+		},
+		{
+			Name:     "aider",
+			Binary:   "aider",
+			Category: "ai-cli",
+			Optional: true,
+			InstallHint: map[string]string{
+				"windows": "pipx install aider-chat (or: uv tool install aider-chat)",
+				"darwin":  "pipx install aider-chat (or: brew install aider)",
+				"linux":   "pipx install aider-chat (or: uv tool install aider-chat)",
+			},
+		},
+		{
 			Name:     "mcp",
 			Binary:   "qakit",
 			Category: "mcp",

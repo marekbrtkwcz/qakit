@@ -7,13 +7,17 @@
   ],
   "adapters": [
     "agy",
+    "aider",
     "claude",
+    "cline",
     "codex",
     "copilot",
     "cursor",
     "gemini",
     "opencode",
-    "vibe"
+    "vibe",
+    "windsurf",
+    "zed"
   ],
   "verify": {
     "gates": [
@@ -89,6 +93,10 @@
     ".agents/skills/qa-writer/SKILL.md": {
       "sha256": "5ae1d8f1255969c9b3c52a818eed693381acb70ae42d70df69939e1b3982e43a",
       "managed": true
+    },
+    ".aider.conf.yml": {
+      "sha256": "4d9450ab8a8ac1cd910990d55a72fc78ad34db84d9dd36647c73069c7f5cff1e",
+      "managed": false
     },
     ".claude/agents/qa-flaky-hunter.md": {
       "sha256": "d65406bcfd4e6bf8512ffc69e97ef5871216e3a93c86c70b6d10c355fa641efd",
@@ -292,6 +300,10 @@
     },
     "CLAUDE.md": {
       "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+      "managed": false
+    },
+    "CONVENTIONS.md": {
+      "sha256": "0b09d0ff1850ad1e6126b32adb2d0c293d673a9b9ce85b078d9a66a931a143c5",
       "managed": false
     },
     "GEMINI.md": {
