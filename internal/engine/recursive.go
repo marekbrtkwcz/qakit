@@ -137,10 +137,14 @@ type RecursiveVerifyResult struct {
 	Workspaces []WorkspaceVerify `json:"workspaces"`
 }
 
-// Passed reports whether every workspace verify run passed.
+// Passed reports whether every workspace verify run passed. A workspace whose
+// preset configures no gates is skipped rather than failed: `qakit verify` exits
+// 0 for that case with a "nothing was verified" note (Result.Passed stays false
+// on purpose so JSON consumers never read it as a success), and a monorepo root
+// that only carries skills must not fail the run for every workspace below it.
 func (r RecursiveVerifyResult) Passed() bool {
 	for _, w := range r.Workspaces {
-		if w.Err != "" || !w.Verify.Passed {
+		if w.Err != "" || w.Verify.Cancelled || w.Verify.Aborted || w.Verify.Failed > 0 || len(w.Verify.ExpiredQuarantine) > 0 {
 			return false
 		}
 	}

@@ -315,6 +315,9 @@ func runVerifyRecursive(cmd *cobra.Command, opts *globalOptions, dir string, gat
 				fmt.Fprintf(out, "  %s round=%d %-12s %-8s (%dms)\n", padRight(badge, gateColumnWidth), g.Round, g.Gate, strings.Join(g.Command, " "), g.DurationMs)
 			}
 			fmt.Fprintf(out, "  -> passed=%t failed=%d rounds=%d\n", w.Verify.Passed, w.Verify.Failed, w.Verify.Rounds)
+			if w.Verify.Rounds == 0 && w.Verify.Note != "" {
+				fmt.Fprintf(out, "  -> nothing verified: %s\n", w.Verify.Note)
+			}
 		}
 	}
 
