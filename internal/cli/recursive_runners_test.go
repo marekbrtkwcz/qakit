@@ -313,3 +313,110 @@ func TestCheckRecursiveOutputAndDriftExit(t *testing.T) {
 		t.Errorf("plain check output must show a failing stage:\n%s", plainDrift)
 	}
 }
+
+func TestDiffRecursiveOutputStaysExitClean(t *testing.T) {
+	root := newMonorepoRoot(t, "services/*")
+	ws := filepath.Join(root, "services", "api")
+	initWorkspaceRepo(t, ws)
+
+	out, _, err := runCLI("diff", "--recursive", "--dir", root, "--json")
+	if err != nil {
+		t.Fatalf("diff --recursive --json: %v", err)
+	}
+	var res engine.RecursiveDiffResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a RecursiveDiffResult: %v\n%s", jerr, out)
+	}
+	if res.Root != root || len(res.Workspaces) != 2 {
+		t.Fatalf("expected root plus one workspace, got %+v", res)
+	}
+	if res.HasDrift() {
+		t.Fatalf("a clean monorepo must report no drift: %+v", res)
+	}
+
+	plain, _, err := runCLI("diff", "--recursive", "--dir", root)
+	if err != nil {
+		t.Fatalf("diff --recursive: %v", err)
+	}
+	for _, want := range []string{"qakit diff --recursive root=" + root, "== " + ws + " ==", "No drift detected"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("plain diff output is missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Drift must not turn the preview into a failure: like the single-repo
+	// diff, the entries themselves are the report.
+	editManagedFile(t, ws)
+	driftJSON, _, err := runCLI("diff", "--recursive", "--dir", root, "--json")
+	if err != nil {
+		t.Fatalf("a drifted workspace must still exit clean: %v", err)
+	}
+	var driftRes engine.RecursiveDiffResult
+	if jerr := json.Unmarshal([]byte(driftJSON), &driftRes); jerr != nil {
+		t.Fatalf("drift must still emit valid JSON: %v\n%s", jerr, driftJSON)
+	}
+	entry := workspaceByDir(t, driftRes.Workspaces, func(w engine.WorkspaceDiff) string { return w.Dir }, ws)
+	if len(entry.Diff.Entries) == 0 || !strings.Contains(entry.Diff.Entries[0].Diff, "-local edit") {
+		t.Fatalf("expected the local edit in the unified diff, got %+v", entry.Diff.Entries)
+	}
+
+	plainDrift, _, err := runCLI("diff", "--recursive", "--dir", root)
+	if err != nil {
+		t.Fatalf("a drifted workspace must still exit clean in plain mode: %v", err)
+	}
+	for _, want := range []string{"# .claude/agents/qa-planner.md (MODIFIED)", "-local edit"} {
+		if !strings.Contains(plainDrift, want) {
+			t.Errorf("plain diff output is missing %q:\n%s", want, plainDrift)
+		}
+	}
+}
+
+func TestReportRecursiveAggregatesWorkspaceHistory(t *testing.T) {
+	root := newMonorepoRoot(t, "services/*")
+	ws := filepath.Join(root, "services", "api")
+	initWorkspaceRepo(t, ws)
+	if err := engine.AppendHistory(ws, engine.HistoryEntry{
+		Timestamp:  "2026-12-14T12:00:00Z",
+		Command:    "verify",
+		Passed:     true,
+		Preset:     "ai-overlay",
+		FlakyGates: []string{"tests"},
+	}); err != nil {
+		t.Fatalf("seed workspace history: %v", err)
+	}
+
+	out, _, err := runCLI("report", "--recursive", "--dir", root, "--json")
+	if err != nil {
+		t.Fatalf("report --recursive --json: %v", err)
+	}
+	var res engine.RecursiveReportResult
+	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil {
+		t.Fatalf("stdout must hold a RecursiveReportResult: %v\n%s", jerr, out)
+	}
+	entry := workspaceByDir(t, res.Workspaces, func(w engine.WorkspaceReport) string { return w.Dir }, ws)
+	if entry.Err != "" || entry.Report.TotalRuns != 1 || entry.Report.PassedRuns != 1 {
+		t.Fatalf("expected the seeded run in the workspace, got %+v", entry)
+	}
+	if len(entry.Report.TopFlakyGates) != 1 || entry.Report.TopFlakyGates[0].Gate != "tests" {
+		t.Fatalf("expected the flaky gate in the trend, got %+v", entry.Report.TopFlakyGates)
+	}
+
+	plain, _, err := runCLI("report", "--recursive", "--dir", root)
+	if err != nil {
+		t.Fatalf("report --recursive: %v", err)
+	}
+	for _, want := range []string{
+		"qakit report --recursive root=" + root,
+		"== " + ws + " ==",
+		"Runs:       1 shown (of 1 total)",
+		"Flaky:      tests (1x)",
+		"flaky=tests",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("plain report output is missing %q:\n%s", want, plain)
+		}
+	}
+	if !strings.Contains(plain, "No local history recorded yet at") {
+		t.Errorf("the root without history must be announced, not skipped:\n%s", plain)
+	}
+}

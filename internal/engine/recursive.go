@@ -413,3 +413,111 @@ func VerifyRecursive(opts VerifyOptions) (RecursiveVerifyResult, error) {
 	}
 	return res, nil
 }
+
+// WorkspaceDiff is the per-workspace outcome of a recursive diff run.
+type WorkspaceDiff struct {
+	Dir  string     `json:"dir"`
+	Diff DiffResult `json:"diff"`
+	Err  string     `json:"error,omitempty"`
+}
+
+// RecursiveDiffResult aggregates `qakit diff --recursive` across all workspaces
+// of a monorepo root.
+type RecursiveDiffResult struct {
+	Root       string          `json:"root"`
+	Workspaces []WorkspaceDiff `json:"workspaces"`
+}
+
+// HasDrift reports whether any workspace has drifted files or failed to load.
+func (r RecursiveDiffResult) HasDrift() bool {
+	for _, w := range r.Workspaces {
+		if w.Err != "" || len(w.Diff.Entries) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// DiffRecursive runs the read-only diff preview in the root and every workspace
+// directory resolved from the root manifest's workspaces globs (or
+// auto-discovered). Like `qakit diff`, it exits clean: the entries themselves
+// are the report.
+func DiffRecursive(opts DiffOptions) (RecursiveDiffResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+	// No root lock: Diff takes the per-directory lock itself, and a
+	// root==workspace dir would self-deadlock on the non-reentrant mutex.
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return RecursiveDiffResult{}, fmt.Errorf("load root %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+	dirs, err := ResolveWorkspaces(opts.Dir, prev.Workspaces)
+	if err != nil {
+		return RecursiveDiffResult{}, err
+	}
+	if len(dirs) == 0 {
+		return RecursiveDiffResult{}, fmt.Errorf("no workspaces found under %s (add \"workspaces\" globs to %s or initialize a sub-repository)", opts.Dir, manifest.FileName)
+	}
+
+	res := RecursiveDiffResult{Root: opts.Dir, Workspaces: make([]WorkspaceDiff, 0, len(dirs))}
+	for _, ws := range dirs {
+		wsOpts := opts
+		wsOpts.Dir = ws
+		d, derr := Diff(wsOpts)
+		wsRes := WorkspaceDiff{Dir: ws, Diff: d}
+		if derr != nil {
+			wsRes.Err = derr.Error()
+		}
+		res.Workspaces = append(res.Workspaces, wsRes)
+	}
+	return res, nil
+}
+
+// WorkspaceReport is the per-workspace outcome of a recursive report run.
+type WorkspaceReport struct {
+	Dir    string       `json:"dir"`
+	Report ReportResult `json:"report"`
+	Err    string       `json:"error,omitempty"`
+}
+
+// RecursiveReportResult aggregates `qakit report --recursive` across all
+// workspaces of a monorepo root.
+type RecursiveReportResult struct {
+	Root       string            `json:"root"`
+	Workspaces []WorkspaceReport `json:"workspaces"`
+}
+
+// ReportRecursive reads the local run history of the root and every workspace.
+// A repository that never opted into recording reports Exists=false, which is a
+// normal outcome rather than an error.
+func ReportRecursive(opts ReportOptions) (RecursiveReportResult, error) {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+	// No root lock: Report is a pure file read.
+	prev, err := manifest.Load(opts.Dir)
+	if err != nil {
+		return RecursiveReportResult{}, fmt.Errorf("load root %s (run 'qakit init' first): %w", manifest.FileName, err)
+	}
+	dirs, err := ResolveWorkspaces(opts.Dir, prev.Workspaces)
+	if err != nil {
+		return RecursiveReportResult{}, err
+	}
+	if len(dirs) == 0 {
+		return RecursiveReportResult{}, fmt.Errorf("no workspaces found under %s (add \"workspaces\" globs to %s or initialize a sub-repository)", opts.Dir, manifest.FileName)
+	}
+
+	res := RecursiveReportResult{Root: opts.Dir, Workspaces: make([]WorkspaceReport, 0, len(dirs))}
+	for _, ws := range dirs {
+		wsOpts := opts
+		wsOpts.Dir = ws
+		r, rerr := Report(wsOpts)
+		wsRes := WorkspaceReport{Dir: ws, Report: r}
+		if rerr != nil {
+			wsRes.Err = rerr.Error()
+		}
+		res.Workspaces = append(res.Workspaces, wsRes)
+	}
+	return res, nil
+}

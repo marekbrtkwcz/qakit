@@ -111,6 +111,19 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_report",
+			Description: "Summarize the local run history from .qakit/history.jsonl (offline, opt-in): pass rate, most frequent flaky/failed/quarantined gates, and waiver count trends over recent runs. Read-only; never records or leaves the repository. Returns exists=false when the repository never opted into recording.",
+			Annotations: readOnlyAnnotations(),
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir":  map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
+					"last": map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "Number of most recent runs to aggregate (default: 20)."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_audit",
 			Description: "Scan a repository offline for silent test skips, lint/type suppressions, CI continue-on-error overrides, and invalid or expired qakit-waiver annotations. Configuration-gated skips with a valid qakit-optin comment (env=VAR reason=...) are listed in optIns and do not fail the audit. Findings accepted in .qakit.audit-baseline.json (when present) are reported as baselined and do not fail the audit.",
 			Annotations: readOnlyAnnotations(),

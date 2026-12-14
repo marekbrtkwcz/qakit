@@ -161,7 +161,7 @@ Precedence: Playwright config → `go.mod` → Python project files → `package
 ## 🤖 MCP Server (`qakit mcp`)
 
 `qakit` includes a zero-dependency **Model Context Protocol (MCP)** server over `stdio` exposing:
-- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_explain`, `qakit_overlay_status`, `qakit_init`, `qakit_verify`, `qakit_check`, `qakit_sync`, `qakit_add`, `qakit_remove`
+- **Tools:** `qakit_doctor`, `qakit_doctor_fix`, `qakit_list`, `qakit_status`, `qakit_diff`, `qakit_audit`, `qakit_explain`, `qakit_overlay_status`, `qakit_report`, `qakit_init`, `qakit_verify`, `qakit_check`, `qakit_sync`, `qakit_add`, `qakit_remove`
 - **Resources:** embedded skills (`qakit://skills/<name>`), agent roles (`qakit://agents/<name>`), preset overlays (`qakit://presets/<name>/AGENTS.md`), and module docs (`qakit://modules/<name>`)
 - **Prompts:** QA roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-flaky-hunter`, `qa-test-gap`, `qa-triage`, `qa-ux-auditor`) with optional `task` and `dir` arguments that automatically attach the repository's local `AGENTS.md`
 
@@ -282,14 +282,14 @@ Each service or package keeps its own `.qakit.json` (its own preset, modules, an
 ```
 
 ```bash
-qakit status --recursive      # root + every workspace; also audit, verify, check
+qakit status --recursive      # root + every workspace; also diff (exits clean), report, audit, verify, check
 qakit sync --recursive        # each workspace syncs with its OWN preset/modules/adapters
 qakit init --recursive --preset vitest --adapters claude   # initializes only matching dirs without .qakit.json
 ```
 
-- **Discovery:** without `workspaces`, `status`/`audit`/`verify`/`check`/`sync --recursive` auto-discover directories with a `.qakit.json` up to 3 levels deep, skipping hidden directories, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, and `__pycache__`. `init --recursive` requires explicit globs and never initializes directories by auto-discovery.
+- **Discovery:** without `workspaces`, `status`/`diff`/`report`/`audit`/`verify`/`check`/`sync --recursive` auto-discover directories with a `.qakit.json` up to 3 levels deep, skipping hidden directories, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, and `__pycache__`. `init --recursive` requires explicit globs and never initializes directories by auto-discovery.
 - **Safety:** globs must be relative (no `..`, no absolute paths), and a workspace is never reached through a symbolic link at any path component, so recursive commands cannot read or write outside the repository.
-- **Output and exit codes:** `--json` returns `{"root": ..., "workspaces": [{"dir": ..., "<result>": ..., "error": ...}]}`. The exit code is the worst result across workspaces (drift/findings `2`, conflicts `3`, verify failed `4`); a workspace that fails with an error makes the run exit `1`, also with `--json`. `check --recursive` runs the full pipeline per workspace; `--sarif`, `--summary`, and `--record` are not available in recursive mode.
+- **Output and exit codes:** `--json` returns `{"root": ..., "workspaces": [{"dir": ..., "<result>": ..., "error": ...}]}`. The exit code is the worst result across workspaces (drift/findings `2`, conflicts `3`, verify failed `4`); a workspace that fails with an error makes the run exit `1`, also with `--json`. `diff --recursive` is the exception: it exits `0` even with drift, like the single-repo preview, and `report --recursive` treats a workspace without history as empty (`exists=false`). `check --recursive` runs the full pipeline per workspace; `--sarif`, `--summary`, and `--record` are not available in recursive mode.
 - **MCP:** recursive mode is CLI-only; MCP tools operate on one directory per call (pass each workspace's `dir`).
 
 ## 🏢 Team Overlays (`--overlay`)

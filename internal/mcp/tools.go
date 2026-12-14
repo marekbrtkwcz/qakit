@@ -150,6 +150,27 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		}
 		return toolJSON(res), nil
 
+	case "qakit_report":
+		var args struct {
+			Dir  string `json:"dir"`
+			Last *int   `json:"last"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		last := 0
+		if args.Last != nil {
+			if *args.Last < 1 || *args.Last > 500 {
+				return toolError(fmt.Errorf("last must be between 1 and 500, got %d", *args.Last)), nil
+			}
+			last = *args.Last
+		}
+		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last})
+		if rerr != nil {
+			return toolError(rerr), nil
+		}
+		return toolJSON(res), nil
+
 	case "qakit_audit":
 		var args struct {
 			Dir        string   `json:"dir"`
