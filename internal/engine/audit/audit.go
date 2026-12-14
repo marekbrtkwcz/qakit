@@ -50,6 +50,8 @@ const (
 	RuleInsecureClient    Rule = "insecure-client"
 	RuleHardcodedSecret   Rule = "hardcoded-secret"
 	RuleProdURLInTest     Rule = "prod-url-in-test"
+	RuleDuplicateTest     Rule = "duplicate-test"
+	RuleMissingTimeout    Rule = "missing-timeout"
 )
 
 // Options configures a silent-skip and waiver audit.
@@ -347,6 +349,9 @@ func Run(opts Options) (Result, error) {
 	// allWaivers counts active waivers before the --since filter: the ratchet
 	// compares it with the whole tree at the base ref, never a changed-line subset.
 	allWaivers := 0
+	// Cross-file rules (duplicate-test, missing-timeout) collect raw material
+	// during the same walk and emit waiver-aware findings after it.
+	crossFile := newCrossFileCollector(disabledRules)
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -387,6 +392,7 @@ func Run(opts Options) (Result, error) {
 		}
 
 		res.ScannedFiles++
+		crossFile.collect(relSlash, data)
 		findings, waivers, optIns := scanFile(relSlash, data, rules, today)
 		if len(disabledRules) > 0 {
 			findings = filterDisabledFindings(findings, disabledRules)
@@ -407,6 +413,26 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+
+	// Cross-file findings join the same pipeline as per-line ones: disabled
+	// filtering, --since line filtering, then waiver counting for the ratchet.
+	cfFindings, cfWaivers, cfOptIns := crossFile.findings(dir, today)
+	if len(disabledRules) > 0 {
+		cfFindings = filterDisabledFindings(cfFindings, disabledRules)
+		cfWaivers = filterDisabledFindings(cfWaivers, disabledRules)
+		cfOptIns = filterDisabledFindings(cfOptIns, disabledRules)
+	}
+	allWaivers += len(cfWaivers)
+	if changed != nil {
+		// Cross-file findings span several files, so each finding is filtered
+		// by the changed lines of its own path.
+		cfFindings = filterChangedAcrossPaths(cfFindings, changed)
+		cfWaivers = filterChangedAcrossPaths(cfWaivers, changed)
+		cfOptIns = filterChangedAcrossPaths(cfOptIns, changed)
+	}
+	res.Findings = append(res.Findings, cfFindings...)
+	res.Waivers = append(res.Waivers, cfWaivers...)
+	res.OptIns = append(res.OptIns, cfOptIns...)
 
 	sortFindings(res.Findings)
 	sortFindings(res.Waivers)

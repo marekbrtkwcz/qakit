@@ -163,6 +163,24 @@ var ruleExplanations = map[Rule]RuleExplanation{
 		GoodExample:   `await page.goto(env.BASE_URL + "/checkout");`,
 		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="read-only synthetic uptime check against public status page"`,
 	},
+	RuleDuplicateTest: {
+		Rule:          RuleDuplicateTest,
+		Summary:       ruleDescriptions[RuleDuplicateTest],
+		Why:           "The same test name in two files makes reports and `-t`/grep selection ambiguous: runners match by name, so one copy can silently shadow the other and a red run points at the wrong file.",
+		Fix:           "Rename one of the tests so every name is unique across the repository (include the module or scenario, e.g. \"login page rejects wrong password\" vs \"api login returns 401\").",
+		BadExample:    "tests/a/login.spec.ts and tests/b/login.spec.ts both declare test(\"login works\", ...)",
+		GoodExample:   "test(\"login page shows error on wrong password\", ...) and test(\"POST /login returns 401 on wrong password\", ...)",
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="legacy suite merge in progress, tracked in #456"`,
+	},
+	RuleMissingTimeout: {
+		Rule:          RuleMissingTimeout,
+		Summary:       ruleDescriptions[RuleMissingTimeout],
+		Why:           "A Playwright spec without any timeout (not in the file, not in playwright.config) hangs until the global runner default, which stalls CI and hides flaky slow tests.",
+		Fix:           "Set an explicit per-suite timeout with `test.setTimeout(...)` or a file-level `test.use({ timeout: ... })`; set a project default `timeout:` in playwright.config.ts to cover all specs.",
+		BadExample:    "test(\"checkout\", async ({ page }) => { /* no setTimeout, no config timeout */ });",
+		GoodExample:   "test.describe(\"checkout\", () => { test.setTimeout(30_000); ... });",
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="long-running soak spec covered by the CI job timeout"`,
+	},
 }
 
 // ExplainAllRules returns explanations for every audit rule in canonical order.

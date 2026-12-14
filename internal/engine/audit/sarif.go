@@ -94,6 +94,8 @@ var ruleDescriptions = map[Rule]string{
 	RuleInsecureClient:    "TLS verification disabled (verify=False, InsecureSkipVerify: true, ignoreHTTPSErrors: true) without a valid qakit-waiver",
 	RuleHardcodedSecret:   "Hardcoded credential, JWT bearer token, or private key in a test file without a valid qakit-waiver",
 	RuleProdURLInTest:     "Hardcoded production URL in a test file instead of environment configuration without a valid qakit-waiver",
+	RuleDuplicateTest:     "Test name duplicated across files without a valid qakit-waiver",
+	RuleMissingTimeout:    "Playwright spec without an explicit timeout (none in the file, none in playwright.config) without a valid qakit-waiver",
 }
 
 var allSARIFRules = []Rule{
@@ -113,6 +115,8 @@ var allSARIFRules = []Rule{
 	RuleInsecureClient,
 	RuleHardcodedSecret,
 	RuleProdURLInTest,
+	RuleDuplicateTest,
+	RuleMissingTimeout,
 }
 
 // WriteSARIF renders an audit as SARIF 2.1.0 for code scanning: every

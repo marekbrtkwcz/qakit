@@ -80,7 +80,7 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 qakit doctor
 qakit doctor --dir ./path/to/repo
 qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,mcp
-qakit doctor --env                                     # verify every .env.example variable is set in env or local .env (values are never printed)
+qakit doctor --env                                     # verify every .env.example variable is set in env or local .env (values are never printed; placeholder values like changeme/xxx/TODO count as missing)
 
 # Browse available presets, modules, and adapters
 qakit list
@@ -98,6 +98,12 @@ qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#
 # Omit --preset and init proposes one from the repository stack (see below)
 qakit init --dir ./path/to/repo
 qakit init --dir ./path/to/repo --no-detect   # keep the ai-overlay default
+
+# Generate a single test file following the active preset's conventions
+# (runner imports, fixtures, correlation headers with the ci-diagnostics module;
+#  never overwrites an existing file without --force, never tracked in .qakit.json)
+qakit gen test tests/api/login.spec.ts
+qakit gen test tests/test_login.py --name "login rejects wrong password" --dry-run
 
 # Attach or detach optional modules (with or without leading '+')
 qakit add ux-wcag security-reg ci-pipeline --dir ./path/to/repo --dry-run
@@ -298,6 +304,8 @@ Two kinds of adjacent comment (same line, or up to two comment lines above) acce
 The baseline is applied automatically when `.qakit.audit-baseline.json` exists (CLI, `qakit_audit` over MCP, git hooks, and CI alike). Entries match by file, rule, and normalized source line — not line numbers — so edits elsewhere in a file keep them matched; a second copy of a baselined line is a new finding. Fixed entries are reported so the baseline only shrinks: review changes to it like code.
 
 Every scaffold passes its own audit: the configuration-gated probes in `security-reg`, the `llm-evals` live run, and the `pact` provider verification carry `qakit-optin` comments, and a test initializes every preset with every compatible module and audits the result.
+
+Beyond per-line rules, the audit also checks cross-file invariants: **`duplicate-test`** flags a test name that appears in more than one file (runner name-based selection makes duplicates shadow each other), and **`missing-timeout`** flags a Playwright spec with no explicit timeout when no `playwright.config.*` sets one either. Both honor the same adjacent `qakit-waiver` comments and `audit.disable` as every other rule (`qakit explain duplicate-test` / `qakit explain missing-timeout` for details).
 
 The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset. Set the repository variable `QAKIT_CODE_SCANNING=true` to also upload the audit SARIF to GitHub code scanning (public repositories or GitHub Advanced Security), so findings appear as PR annotations on the offending line; the job holds `security-events: write` only for that upload, and fork PRs skip it.
 

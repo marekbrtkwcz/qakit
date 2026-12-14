@@ -103,3 +103,62 @@ func TestCheckEnvNoExampleFile(t *testing.T) {
 		t.Fatalf("expected exists=false, missing=0; got %+v", rep)
 	}
 }
+
+func TestCheckEnvPlaceholderValuesAreMissing(t *testing.T) {
+	dir := t.TempDir()
+	example := "API_KEY=\nDB_URL=\nTOKEN=\nPLAIN=\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte(example), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dotenv := "API_KEY=changeme\nDB_URL=xxx\nTOKEN=TODO fill in\nPLAIN=real-value\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(dotenv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := CheckEnv(dir)
+	if err != nil {
+		t.Fatalf("CheckEnv: %v", err)
+	}
+	if rep.SetCount != 1 || rep.Missing != 3 {
+		t.Fatalf("placeholders must count as missing: %+v", rep)
+	}
+	byName := map[string]EnvVarCheck{}
+	for _, v := range rep.Vars {
+		byName[v.Name] = v
+	}
+	for _, name := range []string{"API_KEY", "DB_URL", "TOKEN"} {
+		v := byName[name]
+		if v.Set || v.Source != "missing" || !v.Placeholder {
+			t.Errorf("%s: expected missing+placeholder, got %+v", name, v)
+		}
+	}
+	if v := byName["PLAIN"]; !v.Set || v.Source != ".env" || v.Placeholder {
+		t.Errorf("PLAIN: expected set from .env without placeholder flag, got %+v", v)
+	}
+
+	// Placeholders from the process environment are missing too, and more
+	// placeholder shapes are recognized.
+	for name, val := range map[string]string{
+		"ENV_PLACEHOLDER":  "your-api-key",
+		"ENV_PLACEHOLDER2": "<token>",
+		"ENV_PLACEHOLDER3": "FIXME later",
+		"ENV_PLACEHOLDER4": "Placeholder",
+		"ENV_REAL":         "a-real-value-123",
+	} {
+		t.Setenv(name, val)
+	}
+	example2 := "ENV_PLACEHOLDER=\nENV_PLACEHOLDER2=\nENV_PLACEHOLDER3=\nENV_PLACEHOLDER4=\nENV_REAL=\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte(example2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	rep2, err := CheckEnv(dir)
+	if err != nil {
+		t.Fatalf("CheckEnv: %v", err)
+	}
+	if rep2.SetCount != 1 || rep2.Missing != 4 {
+		t.Fatalf("env placeholders must count as missing: %+v", rep2)
+	}
+}

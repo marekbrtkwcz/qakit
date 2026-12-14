@@ -16,6 +16,10 @@ type EnvVarCheck struct {
 	Name   string `json:"name"`
 	Set    bool   `json:"set"`
 	Source string `json:"source"` // "env" | ".env" | "missing"
+	// Placeholder is true when the variable has a value but that value is an
+	// obvious placeholder (changeme, xxx, TODO, your-key-here, <api-key>):
+	// the variable is reported as missing, never as set.
+	Placeholder bool `json:"placeholder,omitempty"`
 }
 
 // EnvReport summarizes `.env.example` validation for `qakit doctor --env`.
@@ -55,20 +59,64 @@ func CheckEnv(dir string) (EnvReport, error) {
 	rep.Vars = make([]EnvVarCheck, 0, len(keys))
 	for _, k := range keys {
 		check := EnvVarCheck{Name: k, Source: "missing"}
-		if v, ok := os.LookupEnv(k); ok && strings.TrimSpace(v) != "" {
+		if v, ok := os.LookupEnv(k); ok && strings.TrimSpace(v) != "" && !isPlaceholderEnvValue(v) {
 			check.Set = true
 			check.Source = "env"
 			rep.SetCount++
-		} else if v, ok := dotenvVals[k]; ok && strings.TrimSpace(v) != "" {
+		} else if v, ok := os.LookupEnv(k); ok && isPlaceholderEnvValue(v) {
+			check.Placeholder = true
+			rep.Missing++
+		} else if v, ok := dotenvVals[k]; ok && strings.TrimSpace(v) != "" && !isPlaceholderEnvValue(v) {
 			check.Set = true
 			check.Source = ".env"
 			rep.SetCount++
+		} else if v, ok := dotenvVals[k]; ok && isPlaceholderEnvValue(v) {
+			check.Placeholder = true
+			rep.Missing++
 		} else {
 			rep.Missing++
 		}
 		rep.Vars = append(rep.Vars, check)
 	}
 	return rep, nil
+}
+
+// placeholderExactValues are values that are never a real configuration.
+var placeholderExactValues = map[string]bool{
+	"changeme": true, "change-me": true, "change_me": true,
+	"xxx": true, "todo": true, "fixme": true, "tbd": true,
+	"placeholder": true, "dummy": true, "example": true, "sample": true,
+	"none": true, "null": true,
+}
+
+// isPlaceholderEnvValue reports whether v is an obvious placeholder rather
+// than a real value: a known placeholder word, a run of only x/X characters,
+// a your-*/my-* style placeholder, an embedded TODO/FIXME, or an angle-
+// bracketed token like <api-key> copied from .env.example.
+func isPlaceholderEnvValue(v string) bool {
+	t := strings.TrimSpace(v)
+	if t == "" {
+		return false
+	}
+	lower := strings.ToLower(t)
+	if placeholderExactValues[lower] {
+		return true
+	}
+	if len(t) >= 3 && strings.Trim(t, "xX") == "" {
+		return true
+	}
+	for _, prefix := range []string{"your-", "your_", "your ", "my-", "my_", "my "} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	if strings.Contains(lower, "todo") || strings.Contains(lower, "fixme") {
+		return true
+	}
+	if strings.HasPrefix(t, "<") && strings.HasSuffix(t, ">") {
+		return true
+	}
+	return false
 }
 
 func parseEnvKeys(path string) ([]string, error) {

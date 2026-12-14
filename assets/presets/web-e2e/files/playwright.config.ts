@@ -11,6 +11,9 @@ export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
   forbidOnly: config.ci,
+  // Explicit default test timeout: a hanging spec fails in 30s instead of
+  // stalling CI on the global runner default.
+  timeout: 30_000,
   // Zero retries everywhere: a flaky test must fail the gate, never pass on a
   // retry (the "green twice" rule is --repeat-each=2, not retries).
   retries: 0,
