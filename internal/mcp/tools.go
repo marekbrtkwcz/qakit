@@ -154,6 +154,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		var args struct {
 			Dir        string   `json:"dir"`
 			Last       *int     `json:"last"`
+			Compare    int      `json:"compare"`
 			JUnitPaths []string `json:"junitPaths"`
 			Pyramid    bool     `json:"pyramid"`
 		}
@@ -167,7 +168,10 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			}
 			last = *args.Last
 		}
-		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last, JUnitPaths: args.JUnitPaths, Pyramid: args.Pyramid})
+		if args.Compare < 0 {
+			return toolError(fmt.Errorf("compare must be >= 0, got %d", args.Compare)), nil
+		}
+		res, rerr := engine.Report(engine.ReportOptions{Dir: args.Dir, Last: last, Compare: args.Compare, JUnitPaths: args.JUnitPaths, Pyramid: args.Pyramid})
 		if rerr != nil {
 			return toolError(rerr), nil
 		}

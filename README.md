@@ -123,6 +123,7 @@ qakit audit --dir ./path/to/repo --sarif audit.sarif  # SARIF 2.1.0 for code sca
 qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary  # doctor + status + audit + verify in one pass
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
+qakit report --compare 20                            # latest 20 runs vs the 20 before: pass-rate delta, new flaky gates, new failures (release review)
 qakit report --github-summary                        # append the flaky/quarantine trends to $GITHUB_STEP_SUMMARY (--summary writes a Markdown file)
 qakit report --pyramid                               # add the static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning
                                                          # thresholds are configurable in .qakit.json, e.g. "report": {"pyramid": {"minUnitPct": 50, "maxE2ePct": 10}}

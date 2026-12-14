@@ -190,6 +190,131 @@ type ReportOptions struct {
 	// case) into this directory from the JUnitPaths input, ready for
 	// `allure serve`/`allure generate`. Requires JUnitPaths.
 	AllureDir string
+	// Compare, when > 0, compares the latest N history runs ("after") with the
+	// N runs before them ("before"): pass-rate delta, new flaky gates, and new
+	// failures. Useful for release review ("this week vs last week").
+	Compare int
+}
+
+// CompareWindow aggregates one window of history runs.
+type CompareWindow struct {
+	Runs         int         `json:"runs"`
+	Passed       int         `json:"passed"`
+	PassRate     float64     `json:"passRate"`
+	FailedGates  []GateCount `json:"failedGates,omitempty"`
+	FlakyGates   []GateCount `json:"flakyGates,omitempty"`
+	WaiversLatest int        `json:"waiversLatest,omitempty"`
+}
+
+// CompareResult is the before/after comparison of two history windows.
+type CompareResult struct {
+	Window        int           `json:"window"`
+	Before        CompareWindow `json:"before"`
+	After         CompareWindow `json:"after"`
+	PassRateDelta float64       `json:"passRateDelta"`
+	// NewFlaky/NewFailures list gates flaky/failed in After but not in Before.
+	NewFlaky    []string `json:"newFlaky,omitempty"`
+	NewFailures []string `json:"newFailures,omitempty"`
+	// Regressed is true when the pass rate dropped or new failures appeared.
+	Regressed bool `json:"regressed"`
+}
+
+// summarizeCompareWindow aggregates one slice of history entries.
+func summarizeCompareWindow(entries []HistoryEntry) CompareWindow {
+	w := CompareWindow{Runs: len(entries)}
+	failed := map[string]int{}
+	flaky := map[string]int{}
+	for _, e := range entries {
+		if e.Passed {
+			w.Passed++
+		}
+		for _, g := range e.FailedGates {
+			failed[g]++
+		}
+		for _, g := range e.FlakyGates {
+			flaky[g]++
+		}
+		if e.Command == "audit" || e.Command == "check" {
+			w.WaiversLatest = e.Waived
+		}
+	}
+	if w.Runs > 0 {
+		w.PassRate = round1(float64(w.Passed) / float64(w.Runs) * 100)
+	}
+	w.FailedGates = sortedGateCounts(failed)
+	w.FlakyGates = sortedGateCounts(flaky)
+	return w
+}
+
+func sortedGateCounts(m map[string]int) []GateCount {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]GateCount, 0, len(m))
+	for g, c := range m {
+		out = append(out, GateCount{Gate: g, Count: c})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Gate < out[j].Gate
+	})
+	return out
+}
+
+// gateSet builds the set of gate names from a window's flaky/failed counts.
+func gateSet(w CompareWindow) map[string]bool {
+	set := map[string]bool{}
+	for _, g := range w.FlakyGates {
+		set["flaky:"+g.Gate] = true
+	}
+	for _, g := range w.FailedGates {
+		set["failed:"+g.Gate] = true
+	}
+	return set
+}
+
+// compareWindows builds the CompareResult for the latest n runs vs the n before.
+func compareWindows(entries []HistoryEntry, n int) (*CompareResult, error) {
+	if n <= 0 {
+		return nil, fmt.Errorf("compare window must be positive, got %d", n)
+	}
+	if len(entries) < 2 {
+		return nil, fmt.Errorf("--compare needs at least 2 recorded runs, have %d", len(entries))
+	}
+	after := entries[len(entries)-min(n, len(entries)):]
+	rest := entries[:len(entries)-len(after)]
+	before := rest
+	if len(rest) > n {
+		before = rest[len(rest)-n:]
+	}
+	if len(before) == 0 {
+		return nil, fmt.Errorf("--compare %d needs more than %d recorded run(s) to form a before-window", n, len(after))
+	}
+	bw := summarizeCompareWindow(before)
+	aw := summarizeCompareWindow(after)
+	cr := &CompareResult{
+		Window:        n,
+		Before:        bw,
+		After:         aw,
+		PassRateDelta: round1(aw.PassRate - bw.PassRate),
+	}
+	bset := gateSet(bw)
+	aset := gateSet(aw)
+	for k := range aset {
+		if !bset[k] {
+			if strings.HasPrefix(k, "flaky:") {
+				cr.NewFlaky = append(cr.NewFlaky, strings.TrimPrefix(k, "flaky:"))
+			} else {
+				cr.NewFailures = append(cr.NewFailures, strings.TrimPrefix(k, "failed:"))
+			}
+		}
+	}
+	sort.Strings(cr.NewFlaky)
+	sort.Strings(cr.NewFailures)
+	cr.Regressed = cr.PassRateDelta < -0.0001 || len(cr.NewFailures) > 0
+	return cr, nil
 }
 
 // AllureExport summarizes a written Allure results directory.
@@ -241,6 +366,7 @@ type ReportResult struct {
 	JUnit          *JUnitAnalysis      `json:"junit,omitempty"`
 	Pyramid        *PyramidSummary     `json:"pyramid,omitempty"`
 	Allure         *AllureExport       `json:"allure,omitempty"`
+	Compare        *CompareResult      `json:"compare,omitempty"`
 	Recent         []HistoryEntry      `json:"recent,omitempty"`
 }
 
@@ -319,6 +445,14 @@ func Report(opts ReportOptions) (ReportResult, error) {
 	res.TotalRuns = len(entries)
 	if len(entries) == 0 {
 		return res, nil
+	}
+
+	if opts.Compare > 0 {
+		cr, cerr := compareWindows(entries, opts.Compare)
+		if cerr != nil {
+			return ReportResult{}, cerr
+		}
+		res.Compare = cr
 	}
 
 	slice := entries

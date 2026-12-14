@@ -120,6 +120,7 @@ func (s *Server) listTools() []Tool {
 				"properties": map[string]any{
 					"dir":        map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"last":       map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "Number of most recent runs to aggregate (default: 20)."},
+					"compare":    map[string]any{"type": "integer", "minimum": 1, "description": "Compare the latest N runs with the N runs before them: pass-rate delta, new flaky gates, new failures (release review)."},
 					"junitPaths": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional JUnit XML files or directories to analyze for per-test-case flakiness and slowest cases."},
 					"pyramid":    map[string]any{"type": "boolean", "description": "Include the static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning (default: false)."},
 				},

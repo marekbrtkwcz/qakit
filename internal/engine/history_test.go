@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -76,5 +77,51 @@ func TestHistoryRecordAndReportAggregatesTrends(t *testing.T) {
 	}
 	if windowed.TotalRuns != 3 || windowed.WindowRuns != 2 {
 		t.Fatalf("expected TotalRuns=3 WindowRuns=2, got %+v", windowed)
+	}
+}
+
+func TestReportCompareWindows(t *testing.T) {
+	dir := t.TempDir()
+	// before-window: 2 runs, 1 passed, flaky "web"; after-window: 2 runs, 0 passed, flaky "web" + new flaky "api", failed "db".
+	entries := []HistoryEntry{
+		{Command: "verify", Passed: true, FlakyGates: []string{"web"}},
+		{Command: "verify", Passed: false, FailedGates: []string{"web"}, FlakyGates: []string{"web"}},
+		{Command: "verify", Passed: false, FailedGates: []string{"db", "api"}, FlakyGates: []string{"web", "api"}},
+		{Command: "verify", Passed: false, FailedGates: []string{"db"}, FlakyGates: []string{"api"}},
+	}
+	for _, e := range entries {
+		if err := AppendHistory(dir, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Report(ReportOptions{Dir: dir, Compare: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := res.Compare
+	if c == nil {
+		t.Fatal("compare result missing")
+	}
+	if c.Before.Runs != 2 || c.After.Runs != 2 || c.Before.Passed != 1 || c.After.Passed != 0 {
+		t.Fatalf("windows wrong: %+v", c)
+	}
+	if c.Before.PassRate != 50 || c.After.PassRate != 0 || c.PassRateDelta != -50 {
+		t.Fatalf("pass rates wrong: %+v", c)
+	}
+	// "api" is newly flaky and newly failed; "db" is a new failure.
+	if strings.Join(c.NewFlaky, ",") != "api" || strings.Join(c.NewFailures, ",") != "api,db" {
+		t.Fatalf("new flaky/failures wrong: %+v", c)
+	}
+	if !c.Regressed {
+		t.Fatal("must be flagged regressed")
+	}
+
+	// Not enough history -> loud error.
+	small := t.TempDir()
+	if err := AppendHistory(small, HistoryEntry{Command: "verify", Passed: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Report(ReportOptions{Dir: small, Compare: 2}); err == nil {
+		t.Fatal("compare with <2 runs must error")
 	}
 }

@@ -177,3 +177,36 @@ func TestReportCLIAllureExport(t *testing.T) {
 		t.Fatalf("expected the requires-junit error, got %v", err)
 	}
 }
+
+// `report --compare N` compares the latest N runs with the N before them.
+func TestReportCLICompare(t *testing.T) {
+	dir := t.TempDir()
+	for _, e := range []engine.HistoryEntry{
+		{Command: "verify", Passed: true},
+		{Command: "verify", Passed: true},
+		{Command: "verify", Passed: false, FailedGates: []string{"db"}},
+		{Command: "verify", Passed: false, FailedGates: []string{"db"}, FlakyGates: []string{"api"}},
+	} {
+		if err := engine.AppendHistory(dir, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"report", "--dir", dir, "--compare", "2", "--json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("report --compare: %v", err)
+	}
+	var res engine.ReportResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, out.String())
+	}
+	if res.Compare == nil || res.Compare.After.PassRate != 0 || res.Compare.Before.PassRate != 100 {
+		t.Fatalf("unexpected compare: %+v", res.Compare)
+	}
+	if len(res.Compare.NewFlaky) != 1 || res.Compare.NewFlaky[0] != "api" || !res.Compare.Regressed {
+		t.Fatalf("unexpected compare details: %+v", res.Compare)
+	}
+}

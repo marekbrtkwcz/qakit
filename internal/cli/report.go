@@ -16,6 +16,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 	var (
 		dir           string
 		last          int
+		compare       int
 		recursive     bool
 		summaryPath   string
 		githubSummary bool
@@ -38,6 +39,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 			res, err := engine.Report(engine.ReportOptions{
 				Dir:        dir,
 				Last:       last,
+				Compare:    compare,
 				JUnitPaths: junitPaths,
 				AllureDir:  allureDir,
 				Pyramid:    pyramid,
@@ -85,6 +87,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory containing .qakit/history.jsonl")
 	cmd.Flags().IntVar(&last, "last", engine.DefaultReportWindow, "Number of most recent runs to aggregate")
+	cmd.Flags().IntVar(&compare, "compare", 0, "Compare the latest N runs (\"after\") with the N runs before them (\"before\"): pass-rate delta, new flaky gates, new failures (release review)")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().StringSliceVar(&junitPaths, "junit", nil, "JUnit XML file(s) or directory(ies) to analyze for per-test-case flakiness and slowest cases (repeatable)")
@@ -190,6 +193,21 @@ func printReport(out io.Writer, res engine.ReportResult, plain bool) {
 	if res.Allure != nil {
 		fmt.Fprintf(out, "\nAllure results: %d result file(s) written to %s — render HTML with `allure serve %s`\n",
 			res.Allure.Results, res.Allure.Dir, res.Allure.Dir)
+	}
+
+	if res.Compare != nil {
+		c := res.Compare
+		fmt.Fprintf(out, "\nCompare (before: %d runs vs after: %d runs, window %d):\n", c.Before.Runs, c.After.Runs, c.Window)
+		fmt.Fprintf(out, "  Pass rate:  %.1f%% -> %.1f%% (%+.1f pp)\n", c.Before.PassRate, c.After.PassRate, c.PassRateDelta)
+		if len(c.NewFlaky) > 0 {
+			fmt.Fprintf(out, "  New flaky:  %s\n", strings.Join(c.NewFlaky, ", "))
+		}
+		if len(c.NewFailures) > 0 {
+			fmt.Fprintf(out, "  New failures: %s\n", strings.Join(c.NewFailures, ", "))
+		}
+		if c.Regressed {
+			fmt.Fprintf(out, "  %sREGRESSION: pass rate dropped or new failures appeared\n", headerPrefix("⚠️", plain))
+		}
 	}
 
 	if res.Pyramid != nil {
