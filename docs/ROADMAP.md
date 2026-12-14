@@ -22,7 +22,7 @@ flowchart LR
     V130["v1.3.0 ✅<br/>qakit check, ratchet, explain, report,<br/>quarantine, uninstall, nowe moduły"]
     V140["v1.4.0–1.4.1 ✅<br/>monorepo (--recursive),<br/>hooki fail-closed, .env w presetach"]
     V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
-    V160["v1.6.0 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
+    V160["v1.6.0–1.6.1 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
 
     V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160
 ```
@@ -338,6 +338,10 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`verify --shard i/n` + `--changed <rev>`:** pozycyjny podział listy bramek na N jobów (suma shardów = pełna lista, `skippedGates`/`gatesFrom` w JSON) oraz selekcja bramek po globach `paths` vs `git diff`; odmowa kombinacji z `--gate`/`--record`, poza MCP.
 * [x] **Dziedziczenie konfiguracji monorepo (`"extends"`, schema v2):** workspace wskazuje przodka (`".."`), własne `verify.gates` wygrywają, `audit.exclude` to deduplikowana unia łańcucha; provenance w `status --json` (`inheritance`) i `verify --json` (`gatesFrom`); MCP sprawdza committed-at-HEAD także manifest-źródło; naprawa: `sync` przestał gubić `workspaces`/`extends`.
 * [x] **Testy i dokumentacja:** docs-contract pilnuje też tabele presetów/modułów README, listę komend i słownik adapterów w AGENTS.md; fuzz `ResolveInheritance` i walidacji `extends`; ROADMAP z sekcjami v1.5.0/v1.6.0.
+
+### Wydanie `v1.6.1` — poprawki dziedziczenia `extends` ✅ *(zrealizowane)*
+* [x] **`audit.exclude` przodka zakotwiczone w jego katalogu:** wpisy wielosegmentowe są przeliczane na workspace (`api/gen` → `gen`, `packages/*` → `*`) albo pomijane, gdy wskazują inne miejsce monorepo; nazwy jednosegmentowe bez zmian.
+* [x] **Łańcuch `extends` dłuższy niż 16 ogniw to błąd** (zamiast cichego obcięcia); przodek w katalogu głównym systemu plików (`/`, `C:\`) akceptowany; `status` pokazuje `(none)` zamiast pustego źródła.
 
 ---
 
