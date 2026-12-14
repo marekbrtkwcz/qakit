@@ -45,10 +45,23 @@ jobs:
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
-            go test -count=2 -v ./...
+            go test -count=2 -v -coverprofile=coverage.out ./...
           else
-            go test -race -count=2 -v ./...
+            go test -race -count=2 -v -coverprofile=coverage.out ./...
           fi
+
+      - name: Coverage floor
+        # Coverage is collected by the run above (merged across both rounds), so
+        # the floor costs no extra test time. Raise the number, never lower it
+        # without a matching note in the changelog.
+        shell: bash
+        run: |
+          total="$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}')"
+          echo "total statement coverage: $total (floor: 80.0%)"
+          awk -v t="${total%\%}" 'BEGIN { exit (t+0 >= 80.0) ? 0 : 1 }' || {
+            echo "::error::total coverage $total is below the 80.0% floor; add tests instead of lowering the floor"
+            exit 1
+          }
 
       - name: Build binary & smoke test
         shell: bash
