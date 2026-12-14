@@ -26,6 +26,14 @@
         ]
       },
       {
+        "name": "lint",
+        "command": [
+          "golangci-lint",
+          "run",
+          "./..."
+        ]
+      },
+      {
         "name": "tests",
         "command": [
           "go",

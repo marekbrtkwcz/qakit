@@ -6,6 +6,17 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`cursor` adapter (`internal/adapter/cursor.go`):** `AGENTS.md`, the shared `.agents/skills/`, and one `.cursor/agents/<role>.md` per pipeline role. Read-only roles get `readonly: true`, decided fail-closed from the role's `tools`/`disallowedTools`: an explicit allowlist stays read-only only when neither `Edit`, `Write`, nor `Bash` survives it.
+- **`opencode` adapter (`internal/adapter/opencode.go`):** `AGENTS.md`, `.opencode/skills/`, and `.opencode/agents/<role>.md` with `mode: subagent`. Tool restrictions translate into a `permission` block: an allowlist becomes `"*": deny` plus `allow` entries (role names are mapped to OpenCode permission names, `Write` folding into `edit`), a denylist becomes `deny` entries, and roles with neither stay unrestricted.
+- **`qakit doctor` checks the new clients (`internal/doctor/`):** `cursor` and `opencode` runtime entries with per-OS install instructions (`winget`/`brew`/`curl`, `npm install -g opencode-ai`), kept optional like the other AI CLIs.
+- **`qakit init --install`:** runs `npm install` in the target directory once the scaffold is written, adds `npx playwright install chromium` for `web-e2e`, skips with a note when the preset ships no `package.json`, and never runs on `--dry-run`. `--recursive` honours it per workspace, and the interactive wizard offers it as a confirm for presets that ship a `package.json`.
+- **Preset menus and clean-up scripts (`api-only`, `llm-evals`, `pact`, `perf-k6`, `qa-tooling`, `vitest`, `web-e2e`):** `scripts/menu.ts` (`npm run menu`) and `scripts/clean.ts` (`npm run clean`) with `tsx` as a devDependency, so every JS/TS preset starts with the same interactive entry point and artifact clean-up instead of a per-preset ad hoc script.
+- **Complete `.gitignore` templates (`api-only`, `go-api`, `llm-evals`, `perf-k6`, `python-pytest`, `qa-tooling`, `vitest`, `web-e2e`):** each scaffold now ignores its own QA artifacts (`coverage.html`, `.qakit/`, `*.sarif`, `junit.xml`, per-runtime caches) instead of relying on contributors to add them.
+
+### Changed
+- **Docs list every adapter:** `README.md`, `docs/CONTRACTS.md` and `docs/ROADMAP.md` document `cursor` and `opencode` next to the existing clients, and `docs/ROADMAP.md` carries the `v1.4.0`–`v1.5.0` releases. A new test (`internal/engine/docs_consistency_test.go`) fails when an adapter is missing from those documents or when the sample manifests drift from the released version.
+
 ## [1.4.1] — 2026-12-13
 
 ### Added
