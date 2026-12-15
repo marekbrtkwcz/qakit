@@ -6,14 +6,22 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
 	"github.com/marekbrtkwcz/qakit/internal/engine/dirlock"
 	"github.com/marekbrtkwcz/qakit/internal/manifest"
+	"github.com/marekbrtkwcz/qakit/internal/toolradar"
 )
+
+// newMCPRadarClient is injectable so MCP tests can run offline against httptest.
+var newMCPRadarClient = func(timeout time.Duration, token string, fetchNotes bool) *toolradar.Client {
+	return toolradar.NewClient(timeout, token, fetchNotes)
+}
 
 // denyRemoteFetch is the MCP-wide overlay approver: an MCP tool call must
 // never download a new remote source. A warm cache at the lockfile-pinned
@@ -224,6 +232,63 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			return toolError(err), nil
 		}
 		return toolJSON(res), nil
+
+	case "qakit_radar":
+		var args struct {
+			Dir            string `json:"dir"`
+			Presets        bool   `json:"presets"`
+			Only           string `json:"only"`
+			Notes          bool   `json:"notes"`
+			Security       bool   `json:"security"`
+			TimeoutSeconds int    `json:"timeout_seconds"`
+		}
+		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
+			return CallToolResult{}, err
+		}
+		dir := strings.TrimSpace(args.Dir)
+		if dir == "" {
+			dir = "."
+		}
+		usePresets := args.Presets
+		if !usePresets && toolradar.HasPresetsDir(dir) {
+			_, pkgErr := os.Stat(filepath.Join(dir, "package.json"))
+			_, pyErr := os.Stat(filepath.Join(dir, "pyproject.toml"))
+			if pkgErr != nil && pyErr != nil {
+				usePresets = true
+			}
+		}
+		var (
+			targets []toolradar.Target
+			err     error
+		)
+		if usePresets {
+			targets, err = toolradar.DiscoverTargets(dir)
+		} else {
+			targets, err = toolradar.DiscoverProjectTargets(dir)
+		}
+		if err != nil {
+			return toolError(err), nil
+		}
+		targets = toolradar.FilterTargets(targets, args.Only)
+		if len(targets) == 0 {
+			return toolError(fmt.Errorf("no tracked QA tools or manifests found in %s", dir)), nil
+		}
+		timeout := 15 * time.Second
+		if args.TimeoutSeconds > 0 {
+			timeout = time.Duration(args.TimeoutSeconds) * time.Second
+		}
+		token := os.Getenv("GITHUB_TOKEN")
+		if token == "" {
+			token = os.Getenv("GH_TOKEN")
+		}
+		client := newMCPRadarClient(timeout, token, args.Notes)
+		client.CheckSecurity = args.Security
+		rctx, cancel := context.WithTimeout(ctx, timeout*4)
+		defer cancel()
+		rep := client.CheckAll(rctx, targets)
+		rep.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(dir, usePresets)
+		rep.Summary.SchemaDrifts = len(rep.SchemaDrifts)
+		return toolJSON(rep), nil
 
 	case "qakit_overlay_status":
 		var args struct {

@@ -185,6 +185,28 @@ func (s *Server) listTools() []Tool {
 			},
 		},
 		{
+			Name:        "qakit_radar",
+			Description: "Scan QA tools and dependencies against upstream registries (npm, PyPI, GitHub Releases, and optionally OSV.dev CVEs) and detect biome.json $schema drifts. Read-only, contacts external registries only when invoked.",
+			Annotations: &ToolAnnotations{
+				ReadOnlyHint:    boolPtr(true),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"additionalProperties": false,
+				"type":                 "object",
+				"properties": map[string]any{
+					"dir":             map[string]any{"type": "string", "description": "Target project or qakit repository directory (defaults to '.')."},
+					"presets":         map[string]any{"type": "boolean", "description": "Scan all embedded preset templates under assets/presets/ (auto-enabled in a qakit checkout without a root package.json/pyproject.toml)."},
+					"only":            map[string]any{"type": "string", "description": "Comma-separated filter by tool name, preset, or ecosystem (e.g. 'web-e2e,k6,python')."},
+					"notes":           map[string]any{"type": "boolean", "description": "Fetch latest GitHub release notes for tools with available updates."},
+					"security":        map[string]any{"type": "boolean", "description": "Query OSV.dev (keyless batch API) for known CVEs and check GitHub repo archived status."},
+					"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": 120, "description": "Per-request HTTP timeout in seconds (defaults to 15)."},
+				},
+			},
+		},
+		{
 			Name:        "qakit_overlay_status",
 			Description: "Inspect the pinned external team overlay commit in .qakit.overlay.lock and local cache state (100% offline and read-only; never contacts remote Git servers). A repository without an overlay returns {\"configured\": false} instead of an error.",
 			Annotations: readOnlyAnnotations(),

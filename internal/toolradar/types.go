@@ -41,31 +41,54 @@ type Target struct {
 	Notes     string   `json:"notes,omitempty"` // e.g. version drift across presets
 }
 
+// Vulnerability represents a known advisory returned by OSV.dev for a pinned package.
+type Vulnerability struct {
+	ID      string `json:"id"`
+	Summary string `json:"summary,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+// SchemaDrift records a mismatch between a config file's $schema version (e.g.
+// biome.json) and the corresponding package version in package.json.
+type SchemaDrift struct {
+	File           string `json:"file"`
+	Tool           string `json:"tool"`
+	SchemaVersion  string `json:"schemaVersion"`
+	PackageVersion string `json:"packageVersion"`
+}
+
 // Result holds the outcome of checking a single Target against upstream.
 type Result struct {
-	Target       Target   `json:"target"`
-	Latest       string   `json:"latest,omitempty"`
-	Severity     Severity `json:"severity"`
-	ReleaseURL   string   `json:"releaseUrl,omitempty"`
-	PublishedAt  string   `json:"publishedAt,omitempty"`
-	ReleaseNotes string   `json:"releaseNotes,omitempty"`
-	Error        string   `json:"error,omitempty"`
+	Target          Target          `json:"target"`
+	Latest          string          `json:"latest,omitempty"`
+	Severity        Severity        `json:"severity"`
+	ReleaseURL      string          `json:"releaseUrl,omitempty"`
+	PublishedAt     string          `json:"publishedAt,omitempty"`
+	ReleaseNotes    string          `json:"releaseNotes,omitempty"`
+	Deprecated      string          `json:"deprecated,omitempty"`
+	Archived        bool            `json:"archived,omitempty"`
+	Vulnerabilities []Vulnerability `json:"vulnerabilities,omitempty"`
+	Error           string          `json:"error,omitempty"`
 }
 
 // Summary aggregates counts by severity for quick inspection.
 type Summary struct {
-	Total    int `json:"total"`
-	Major    int `json:"major"`
-	Minor    int `json:"minor"`
-	Patch    int `json:"patch"`
-	UpToDate int `json:"upToDate"`
-	Unpinned int `json:"unpinned"`
-	Errors   int `json:"errors"`
+	Total        int `json:"total"`
+	Major        int `json:"major"`
+	Minor        int `json:"minor"`
+	Patch        int `json:"patch"`
+	UpToDate     int `json:"upToDate"`
+	Unpinned     int `json:"unpinned"`
+	Errors       int `json:"errors"`
+	Vulnerable   int `json:"vulnerable,omitempty"`
+	Deprecated   int `json:"deprecated,omitempty"`
+	SchemaDrifts int `json:"schemaDrifts,omitempty"`
 }
 
 // Report is the top-level output of a toolradar run.
 type Report struct {
-	GeneratedAt time.Time `json:"generatedAt"`
-	Results     []Result  `json:"results"`
-	Summary     Summary   `json:"summary"`
+	GeneratedAt  time.Time     `json:"generatedAt"`
+	Results      []Result      `json:"results"`
+	SchemaDrifts []SchemaDrift `json:"schemaDrifts,omitempty"`
+	Summary      Summary       `json:"summary"`
 }

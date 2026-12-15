@@ -198,10 +198,15 @@ func mergeSkillsFromFS(fsys fs.FS, dir string, dst map[string]Skill) error {
 		if !validOverlayName(name) {
 			return fmt.Errorf("read overlay %s: unsafe skill name %q", skillPath, name)
 		}
+		refs, err := loadSkillReferences(fsys, path.Join(dir, entry.Name()), true)
+		if err != nil {
+			return err
+		}
 		dst[name] = Skill{
 			Name:        name,
 			Description: meta["description"],
 			RawContent:  raw,
+			References:  refs,
 		}
 	}
 	return nil

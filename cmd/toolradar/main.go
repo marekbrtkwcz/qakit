@@ -27,6 +27,7 @@ func main() {
 		outdatedOnly = flag.Bool("outdated-only", false, "Hide up-to-date tools in Markdown output")
 		jsonOut      = flag.Bool("json", false, "Emit machine-readable JSON instead of Markdown")
 		notes        = flag.Bool("notes", false, "Fetch latest GitHub release notes for tools with updates")
+		security     = flag.Bool("security", false, "Query OSV.dev for known CVEs and check GitHub repo archived status")
 		timeout      = flag.Duration("timeout", 15*time.Second, "Per-request HTTP timeout")
 	)
 	flag.Parse()
@@ -49,10 +50,13 @@ func main() {
 	}
 
 	client := toolradar.NewClient(*timeout, token, *notes)
+	client.CheckSecurity = *security
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout*4)
 	defer cancel()
 
 	report := client.CheckAll(ctx, targets)
+	report.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(*root, true)
+	report.Summary.SchemaDrifts = len(report.SchemaDrifts)
 
 	if *jsonOut {
 		enc := json.NewEncoder(os.Stdout)

@@ -28,6 +28,7 @@ func newRadarCmd(opts *globalOptions) *cobra.Command {
 		only         string
 		outdatedOnly bool
 		notes        bool
+		security     bool
 		markdown     bool
 		timeout      time.Duration
 	)
@@ -86,10 +87,13 @@ func newRadarCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			client := newRadarClient(timeout, token, notes)
+			client.CheckSecurity = security
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout*4)
 			defer cancel()
 
 			report := client.CheckAll(ctx, targets)
+			report.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(targetDir, usePresets)
+			report.Summary.SchemaDrifts = len(report.SchemaDrifts)
 			out := cmd.OutOrStdout()
 
 			if opts.json {
@@ -111,6 +115,7 @@ func newRadarCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&only, "only", "", "Comma-separated filter by tool name, preset, or ecosystem (e.g. web-e2e,k6,python)")
 	cmd.Flags().BoolVar(&outdatedOnly, "outdated-only", false, "Hide up-to-date tools from output")
 	cmd.Flags().BoolVar(&notes, "notes", false, "Fetch latest GitHub release notes for tools with updates")
+	cmd.Flags().BoolVar(&security, "security", false, "Query OSV.dev (keyless batch API) for known CVEs and check GitHub repo archived status")
 	cmd.Flags().BoolVar(&markdown, "markdown", false, "Emit Markdown report instead of a terminal table")
 	cmd.Flags().DurationVar(&timeout, "timeout", 15*time.Second, "Per-request HTTP timeout")
 
@@ -214,6 +219,19 @@ func renderRadarTable(out io.Writer, rep toolradar.Report, dir string, presetsMo
 			} else if r.ReleaseURL != "" {
 				extra = r.ReleaseURL
 			}
+			if r.Deprecated != "" {
+				extra = strings.TrimSpace(extra + " [DEPRECATED: " + r.Deprecated + "]")
+			}
+			if r.Archived {
+				extra = strings.TrimSpace(extra + " [ARCHIVED]")
+			}
+			if len(r.Vulnerabilities) > 0 {
+				ids := make([]string, 0, len(r.Vulnerabilities))
+				for _, v := range r.Vulnerabilities {
+					ids = append(ids, v.ID)
+				}
+				extra = strings.TrimSpace(extra + " [CVE: " + strings.Join(ids, ", ") + "]")
+			}
 			if r.Target.Notes != "" {
 				if extra != "" {
 					extra += " (" + r.Target.Notes + ")"
@@ -253,7 +271,15 @@ func renderRadarTable(out io.Writer, rep toolradar.Report, dir string, presetsMo
 		}
 	}
 
-	fmt.Fprintf(out, "Summary: %d total, %d major, %d minor, %d patch, %d runtime, %d ok, %d errors\n",
+	if len(rep.SchemaDrifts) > 0 {
+		fmt.Fprintf(out, "%sSchema drifts:\n", headerPrefix("📐", plain))
+		for _, d := range rep.SchemaDrifts {
+			fmt.Fprintf(out, "  %s (%s): $schema=%s vs package.json=%s\n", d.File, d.Tool, d.SchemaVersion, d.PackageVersion)
+		}
+		fmt.Fprintln(out)
+	}
+
+	fmt.Fprintf(out, "Summary: %d total, %d major, %d minor, %d patch, %d runtime, %d ok, %d errors",
 		rep.Summary.Total,
 		rep.Summary.Major,
 		rep.Summary.Minor,
@@ -262,4 +288,14 @@ func renderRadarTable(out io.Writer, rep toolradar.Report, dir string, presetsMo
 		rep.Summary.UpToDate,
 		rep.Summary.Errors,
 	)
+	if rep.Summary.Vulnerable > 0 {
+		fmt.Fprintf(out, ", %d vulnerable", rep.Summary.Vulnerable)
+	}
+	if rep.Summary.Deprecated > 0 {
+		fmt.Fprintf(out, ", %d deprecated/archived", rep.Summary.Deprecated)
+	}
+	if rep.Summary.SchemaDrifts > 0 {
+		fmt.Fprintf(out, ", %d schema drift(s)", rep.Summary.SchemaDrifts)
+	}
+	fmt.Fprintln(out)
 }

@@ -1,6 +1,7 @@
 package toolradar
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,19 +20,22 @@ const (
 	defaultNPMBaseURL    = "https://registry.npmjs.org"
 	defaultPyPIBaseURL   = "https://pypi.org/pypi"
 	defaultGitHubBaseURL = "https://api.github.com"
+	defaultOSVBaseURL    = "https://api.osv.dev"
 	defaultConcurrency   = 6
 	maxNotesChars        = 600
 )
 
-// Client queries npm, PyPI, and GitHub Releases for latest versions.
+// Client queries npm, PyPI, GitHub Releases, and optionally OSV.dev.
 type Client struct {
 	HTTPClient    *http.Client
 	NPMBaseURL    string
 	PyPIBaseURL   string
 	GitHubBaseURL string
+	OSVBaseURL    string
 	GitHubToken   string
 	Concurrency   int
 	FetchNotes    bool
+	CheckSecurity bool
 }
 
 // NewClient constructs a Client with sensible defaults.
@@ -44,6 +48,7 @@ func NewClient(timeout time.Duration, githubToken string, fetchNotes bool) *Clie
 		NPMBaseURL:    defaultNPMBaseURL,
 		PyPIBaseURL:   defaultPyPIBaseURL,
 		GitHubBaseURL: defaultGitHubBaseURL,
+		OSVBaseURL:    defaultOSVBaseURL,
 		GitHubToken:   strings.TrimSpace(githubToken),
 		Concurrency:   defaultConcurrency,
 		FetchNotes:    fetchNotes,
@@ -70,6 +75,10 @@ func (c *Client) CheckAll(ctx context.Context, targets []Target) Report {
 		}(i, t)
 	}
 	wg.Wait()
+
+	if c.CheckSecurity {
+		c.checkOSVBatch(ctx, results)
+	}
 
 	sort.Slice(results, func(i, j int) bool {
 		ri, rj := severityRank(results[i].Severity), severityRank(results[j].Severity)
@@ -99,6 +108,12 @@ func (c *Client) CheckAll(ctx context.Context, targets []Target) Report {
 		case SeverityError:
 			rep.Summary.Errors++
 		}
+		if len(r.Vulnerabilities) > 0 {
+			rep.Summary.Vulnerable++
+		}
+		if r.Deprecated != "" || r.Archived {
+			rep.Summary.Deprecated++
+		}
 	}
 	return rep
 }
@@ -110,7 +125,9 @@ func (c *Client) CheckOne(ctx context.Context, t Target) Result {
 	var err error
 	switch t.Source {
 	case SourceNPM:
-		res.Latest, err = c.fetchNPMLatest(ctx, t.Name)
+		var deprecated string
+		res.Latest, deprecated, err = c.fetchNPMLatest(ctx, t.Name)
+		res.Deprecated = deprecated
 		if err == nil && t.Repo != "" {
 			res.ReleaseURL = fmt.Sprintf("https://github.com/%s/releases", t.Repo)
 		} else if err == nil {
@@ -133,6 +150,7 @@ func (c *Client) CheckOne(ctx context.Context, t Target) Result {
 			if c.FetchNotes {
 				res.ReleaseNotes = trimNotes(rel.Body)
 			}
+			res.Archived = c.fetchGitHubArchived(ctx, t.Repo)
 		}
 	default:
 		err = fmt.Errorf("unsupported source %q", t.Source)
@@ -142,6 +160,10 @@ func (c *Client) CheckOne(ctx context.Context, t Target) Result {
 		res.Severity = SeverityError
 		res.Error = err.Error()
 		return res
+	}
+
+	if c.CheckSecurity && t.Source != SourceGitHub && t.Repo != "" {
+		res.Archived = c.fetchGitHubArchived(ctx, t.Repo)
 	}
 
 	res.Severity = ClassifyBump(t.Current, res.Latest)
@@ -162,7 +184,7 @@ func (c *Client) CheckOne(ctx context.Context, t Target) Result {
 	return res
 }
 
-func (c *Client) fetchNPMLatest(ctx context.Context, pkg string) (string, error) {
+func (c *Client) fetchNPMLatest(ctx context.Context, pkg string) (string, string, error) {
 	base := strings.TrimRight(c.NPMBaseURL, "/")
 	if base == "" {
 		base = defaultNPMBaseURL
@@ -172,15 +194,16 @@ func (c *Client) fetchNPMLatest(ctx context.Context, pkg string) (string, error)
 	// package name keeps URLs valid for scoped and unscoped packages alike.
 	endpoint := fmt.Sprintf("%s/%s/latest", base, url.PathEscape(pkg))
 	var payload struct {
-		Version string `json:"version"`
+		Version    string `json:"version"`
+		Deprecated string `json:"deprecated"`
 	}
 	if err := c.getJSON(ctx, endpoint, nil, &payload); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if payload.Version == "" {
-		return "", fmt.Errorf("npm response missing version for %s", pkg)
+		return "", "", fmt.Errorf("npm response missing version for %s", pkg)
 	}
-	return normalizeVersion(payload.Version), nil
+	return normalizeVersion(payload.Version), strings.TrimSpace(payload.Deprecated), nil
 }
 
 func (c *Client) fetchPyPILatest(ctx context.Context, pkg string) (string, error) {
@@ -233,6 +256,128 @@ func (c *Client) fetchGitHubLatest(ctx context.Context, repo string) (githubRele
 		return githubRelease{}, fmt.Errorf("github release missing tag_name for %s", repo)
 	}
 	return rel, nil
+}
+
+func (c *Client) fetchGitHubArchived(ctx context.Context, repo string) bool {
+	if strings.TrimSpace(repo) == "" {
+		return false
+	}
+	base := strings.TrimRight(c.GitHubBaseURL, "/")
+	if base == "" {
+		base = defaultGitHubBaseURL
+	}
+	endpoint := fmt.Sprintf("%s/repos/%s", base, repo)
+	headers := map[string]string{
+		"Accept": "application/vnd.github+json",
+	}
+	if c.GitHubToken != "" {
+		headers["Authorization"] = "Bearer " + c.GitHubToken
+	}
+	var meta struct {
+		Archived bool `json:"archived"`
+	}
+	if err := c.getJSON(ctx, endpoint, headers, &meta); err != nil {
+		return false
+	}
+	return meta.Archived
+}
+
+// checkOSVBatch queries OSV.dev's keyless /v1/querybatch endpoint in a single
+// HTTP round-trip for all pinned npm and PyPI packages in results.
+func (c *Client) checkOSVBatch(ctx context.Context, results []Result) {
+	type osvPkg struct {
+		Name      string `json:"name"`
+		Ecosystem string `json:"ecosystem"`
+	}
+	type osvQuery struct {
+		Package osvPkg `json:"package"`
+		Version string `json:"version"`
+	}
+	type osvBatchReq struct {
+		Queries []osvQuery `json:"queries"`
+	}
+	type osvBatchResp struct {
+		Results []struct {
+			Vulns []struct {
+				ID      string `json:"id"`
+				Summary string `json:"summary"`
+			} `json:"vulns"`
+		} `json:"results"`
+	}
+
+	var queries []osvQuery
+	var indices []int
+	for i, r := range results {
+		ver := normalizeVersion(r.Target.Current)
+		if ver == "" {
+			continue
+		}
+		var eco string
+		switch r.Target.Source {
+		case SourceNPM:
+			eco = "npm"
+		case SourcePyPI:
+			eco = "PyPI"
+		default:
+			continue
+		}
+		queries = append(queries, osvQuery{
+			Package: osvPkg{Name: r.Target.Name, Ecosystem: eco},
+			Version: ver,
+		})
+		indices = append(indices, i)
+	}
+	if len(queries) == 0 {
+		return
+	}
+
+	body, err := json.Marshal(osvBatchReq{Queries: queries})
+	if err != nil {
+		return
+	}
+	base := strings.TrimRight(c.OSVBaseURL, "/")
+	if base == "" {
+		base = defaultOSVBaseURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/querybatch", bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "qakit-toolradar")
+
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return
+	}
+	var parsed osvBatchResp
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&parsed); err != nil {
+		return
+	}
+	for qIdx, item := range parsed.Results {
+		if qIdx >= len(indices) || len(item.Vulns) == 0 {
+			continue
+		}
+		resIdx := indices[qIdx]
+		for _, v := range item.Vulns {
+			if strings.TrimSpace(v.ID) == "" {
+				continue
+			}
+			results[resIdx].Vulnerabilities = append(results[resIdx].Vulnerabilities, Vulnerability{
+				ID:      v.ID,
+				Summary: strings.TrimSpace(v.Summary),
+				URL:     "https://osv.dev/vulnerability/" + v.ID,
+			})
+		}
+	}
 }
 
 func (c *Client) getJSON(ctx context.Context, endpoint string, headers map[string]string, dst any) error {

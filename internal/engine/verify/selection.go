@@ -33,11 +33,15 @@ func applyShard(gates []GateCommand, index, count int) (kept []GateCommand, skip
 
 // applyChanged keeps the gates touched by a change: a gate without paths
 // always runs (unscoped), a gate with paths runs only when at least one
-// changed file matches one of its globs.
+// changed file matches one of its globs. Directly matched gates are ordered
+// ahead of unscoped catch-all gates so --fail-fast surfaces regressions in
+// changed code immediately.
 func applyChanged(gates []GateCommand, changed []string) (kept []GateCommand, skipped []string) {
+	var matchedGates []GateCommand
+	var unscopedGates []GateCommand
 	for _, g := range gates {
 		if len(g.Paths) == 0 {
-			kept = append(kept, g)
+			unscopedGates = append(unscopedGates, g)
 			continue
 		}
 		matched := false
@@ -53,11 +57,14 @@ func applyChanged(gates []GateCommand, changed []string) (kept []GateCommand, sk
 			}
 		}
 		if matched {
-			kept = append(kept, g)
+			matchedGates = append(matchedGates, g)
 		} else {
 			skipped = append(skipped, g.Name)
 		}
 	}
+	kept = make([]GateCommand, 0, len(matchedGates)+len(unscopedGates))
+	kept = append(kept, matchedGates...)
+	kept = append(kept, unscopedGates...)
 	return kept, skipped
 }
 

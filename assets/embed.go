@@ -13,11 +13,20 @@ import (
 //go:embed all:core all:presets all:modules
 var FS embed.FS
 
-// Skill represents a portable Agent Skill (SKILL.md).
+// SkillReference is an optional supplementary Markdown document under a skill's
+// references/ directory, emitted alongside SKILL.md so the main SKILL.md stays
+// compact within agent context budgets.
+type SkillReference struct {
+	Name    string
+	Content []byte
+}
+
+// Skill represents a portable Agent Skill (SKILL.md) with optional references/.
 type Skill struct {
 	Name        string
 	Description string
 	RawContent  []byte
+	References  []SkillReference
 }
 
 // Agent represents a process role definition (*.md).
@@ -230,13 +239,52 @@ func mergeSkillsFromDir(dir string, dst map[string]Skill) error {
 		if name == "" {
 			name = entry.Name()
 		}
+		refs, err := loadSkillReferences(FS, path.Join(dir, entry.Name()), false)
+		if err != nil {
+			return err
+		}
 		dst[name] = Skill{
 			Name:        name,
 			Description: meta["description"],
 			RawContent:  raw,
+			References:  refs,
 		}
 	}
 	return nil
+}
+
+func loadSkillReferences(fsys fs.FS, skillDir string, validateNames bool) ([]SkillReference, error) {
+	refsDir := path.Join(skillDir, "references")
+	entries, err := fs.ReadDir(fsys, refsDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read %s: %w", refsDir, err)
+	}
+	var refs []SkillReference
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		if validateNames {
+			stem := strings.TrimSuffix(entry.Name(), ".md")
+			if !validOverlayName(stem) {
+				return nil, fmt.Errorf("read overlay %s: unsafe reference filename %q", refsDir, entry.Name())
+			}
+		}
+		refPath := path.Join(refsDir, entry.Name())
+		raw, err := fs.ReadFile(fsys, refPath)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", refPath, err)
+		}
+		refs = append(refs, SkillReference{
+			Name:    entry.Name(),
+			Content: raw,
+		})
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].Name < refs[j].Name })
+	return refs, nil
 }
 
 func mergeAgentsFromDir(dir string, dst map[string]Agent) error {

@@ -99,9 +99,21 @@ func sharedAgentsFiles(bundle assets.CoreBundle) []PlannedFile {
 		},
 	}
 	for _, skill := range bundle.Skills {
+		files = appendSkillFiles(files, path.Join(".agents", "skills"), skill)
+	}
+	return files
+}
+
+func appendSkillFiles(files []PlannedFile, skillsRoot string, skill assets.Skill) []PlannedFile {
+	files = append(files, PlannedFile{
+		Path:    path.Join(skillsRoot, skill.Name, "SKILL.md"),
+		Content: skill.RawContent,
+		Managed: true,
+	})
+	for _, ref := range skill.References {
 		files = append(files, PlannedFile{
-			Path:    path.Join(".agents", "skills", skill.Name, "SKILL.md"),
-			Content: skill.RawContent,
+			Path:    path.Join(skillsRoot, skill.Name, "references", ref.Name),
+			Content: ref.Content,
 			Managed: true,
 		})
 	}

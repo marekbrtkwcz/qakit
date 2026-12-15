@@ -332,3 +332,19 @@ func TestApplyTags(t *testing.T) {
 		t.Fatalf("untagged-only repo must refuse --tags, got %v", err)
 	}
 }
+
+func TestApplyChangedPrioritizesMatchedGatesFirst(t *testing.T) {
+	gates := []GateCommand{
+		{Name: "global-lint"},
+		{Name: "backend-tests", Paths: []string{"api/**"}},
+		{Name: "frontend-tests", Paths: []string{"web/**"}},
+		{Name: "global-build"},
+	}
+	kept, skipped := applyChanged(gates, []string{"web/app.tsx"})
+	if got := strings.Join(gateNames(kept), ","); got != "frontend-tests,global-lint,global-build" {
+		t.Fatalf("expected directly matched gate before unscoped gates, got %q", got)
+	}
+	if got := strings.Join(skipped, ","); got != "backend-tests" {
+		t.Fatalf("expected backend-tests skipped, got %q", got)
+	}
+}

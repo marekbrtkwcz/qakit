@@ -13,7 +13,7 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 
 	fmt.Fprintf(&b, "# 📡 qakit Tool Radar (%s)\n\n", rep.GeneratedAt.Format("2006-01-02"))
 	fmt.Fprintf(&b,
-		"Total: **%d** | 🔴 Major: **%d** | 🟡 Minor: **%d** | 🟢 Patch: **%d** | ℹ️ Unpinned: **%d** | ✅ Up-to-date: **%d** | ⚠️ Errors: **%d**\n\n",
+		"Total: **%d** | 🔴 Major: **%d** | 🟡 Minor: **%d** | 🟢 Patch: **%d** | ℹ️ Unpinned: **%d** | ✅ Up-to-date: **%d** | ⚠️ Errors: **%d**",
 		rep.Summary.Total,
 		rep.Summary.Major,
 		rep.Summary.Minor,
@@ -22,6 +22,16 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 		rep.Summary.UpToDate,
 		rep.Summary.Errors,
 	)
+	if rep.Summary.Vulnerable > 0 {
+		fmt.Fprintf(&b, " | 🛡️ Vulnerable: **%d**", rep.Summary.Vulnerable)
+	}
+	if rep.Summary.Deprecated > 0 {
+		fmt.Fprintf(&b, " | ⛔ Deprecated/Archived: **%d**", rep.Summary.Deprecated)
+	}
+	if rep.Summary.SchemaDrifts > 0 {
+		fmt.Fprintf(&b, " | 📐 Schema drifts: **%d**", rep.Summary.SchemaDrifts)
+	}
+	b.WriteString("\n\n")
 
 	var rows []Result
 	for _, r := range rep.Results {
@@ -33,6 +43,12 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 
 	if len(rows) == 0 {
 		b.WriteString("✅ All tracked tools are up to date.\n")
+		if len(rep.SchemaDrifts) > 0 {
+			b.WriteString("\n## 📐 Config Schema Drifts\n\n")
+			for _, d := range rep.SchemaDrifts {
+				fmt.Fprintf(&b, "- `%s` (`%s`): `$schema` is `%s`, `package.json` pins `%s`\n", d.File, d.Tool, d.SchemaVersion, d.PackageVersion)
+			}
+		}
 		return b.String()
 	}
 
@@ -60,6 +76,19 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 				label = r.PublishedAt
 			}
 			linkCol = fmt.Sprintf("[%s](%s)", label, r.ReleaseURL)
+		}
+		if r.Deprecated != "" {
+			linkCol += " — **DEPRECATED:** " + sanitizeCell(r.Deprecated)
+		}
+		if r.Archived {
+			linkCol += " — **ARCHIVED repo**"
+		}
+		if len(r.Vulnerabilities) > 0 {
+			ids := make([]string, 0, len(r.Vulnerabilities))
+			for _, v := range r.Vulnerabilities {
+				ids = append(ids, fmt.Sprintf("[%s](%s)", v.ID, v.URL))
+			}
+			linkCol += " — **CVE:** " + strings.Join(ids, ", ")
 		}
 		if r.Target.Notes != "" {
 			linkCol += " — " + sanitizeCell(r.Target.Notes)
@@ -91,6 +120,13 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 			}
 			b.WriteString(r.ReleaseNotes)
 			b.WriteString("\n\n")
+		}
+	}
+
+	if len(rep.SchemaDrifts) > 0 {
+		b.WriteString("\n## 📐 Config Schema Drifts\n\n")
+		for _, d := range rep.SchemaDrifts {
+			fmt.Fprintf(&b, "- `%s` (`%s`): `$schema` is `%s`, `package.json` pins `%s`\n", d.File, d.Tool, d.SchemaVersion, d.PackageVersion)
 		}
 	}
 

@@ -196,6 +196,56 @@ func TestClientCheckAllAndRender(t *testing.T) {
 	}
 }
 
+func TestClientSecurityDeprecatedArchivedAndSchemaDrift(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/npm/old-pkg/latest":
+			_, _ = w.Write([]byte(`{"version":"1.2.0","deprecated":"use new-pkg instead"}`))
+		case r.URL.Path == "/gh/repos/acme/old-tool/releases/latest":
+			_, _ = w.Write([]byte(`{"tag_name":"v2.0.0","html_url":"https://github.com/acme/old-tool/releases/v2.0.0"}`))
+		case r.URL.Path == "/gh/repos/acme/old-tool":
+			_, _ = w.Write([]byte(`{"archived":true}`))
+		case r.URL.Path == "/osv/v1/querybatch" && r.Method == http.MethodPost:
+			_, _ = w.Write([]byte(`{"results":[{"vulns":[{"id":"GHSA-test-1234","summary":"Prototype pollution"}]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewClient(5*time.Second, "", false)
+	client.NPMBaseURL = srv.URL + "/npm"
+	client.GitHubBaseURL = srv.URL + "/gh"
+	client.OSVBaseURL = srv.URL + "/osv"
+	client.CheckSecurity = true
+
+	targets := []Target{
+		{Name: "old-pkg", Source: SourceNPM, Ecosystem: "js/ts", Current: "^1.2.0"},
+		{Name: "old-tool", Source: SourceGitHub, Ecosystem: "runtime", Repo: "acme/old-tool"},
+	}
+	rep := client.CheckAll(context.Background(), targets)
+
+	if rep.Summary.Vulnerable != 1 || rep.Summary.Deprecated != 2 {
+		t.Fatalf("unexpected health/security summary: %+v", rep.Summary)
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "package.json"), `{"devDependencies":{"@biomejs/biome":"^2.6.11"}}`)
+	writeFile(t, filepath.Join(dir, "biome.json"), `{"$schema":"https://biomejs.dev/schemas/2.6.10/schema.json"}`)
+	drifts := DetectBiomeSchemaDrifts(dir, false)
+	if len(drifts) != 1 || drifts[0].SchemaVersion != "2.6.10" || drifts[0].PackageVersion != "2.6.11" {
+		t.Fatalf("unexpected biome schema drifts: %+v", drifts)
+	}
+	rep.SchemaDrifts = drifts
+	rep.Summary.SchemaDrifts = len(drifts)
+
+	md := FormatMarkdown(rep, false)
+	for _, want := range []string{"GHSA-test-1234", "DEPRECATED:", "ARCHIVED repo", "Config Schema Drifts", "2.6.10", "2.6.11"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown missing %q:\n%s", want, md)
+		}
+	}
+}
+
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

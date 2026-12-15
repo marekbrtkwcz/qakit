@@ -15,7 +15,7 @@
     "deps:update:major": "npx --yes npm-check-updates -u && npm install"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.11",
     "@clack/prompts": "^1.9.0",
     "@faker-js/faker": "^10.6.0",
     "@types/node": "^26.6.12",

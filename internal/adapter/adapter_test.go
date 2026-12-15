@@ -452,6 +452,51 @@ func TestCopilotDisallowedToolsRespectsSpecificTools(t *testing.T) {
 	}
 }
 
+func TestRenderSkillReferencesAcrossAdapters(t *testing.T) {
+	bundle := assets.CoreBundle{
+		Preset:   "web-e2e",
+		AgentsMD: []byte("# Agents\n"),
+		Skills: []assets.Skill{
+			{
+				Name:        "qa-web-e2e",
+				Description: "Playwright E2E skill",
+				RawContent:  []byte("---\nname: qa-web-e2e\n---\n# Body\n"),
+				References: []assets.SkillReference{
+					{Name: "mixed-ui.md", Content: []byte("# Mixed UI reference\n")},
+				},
+			},
+		},
+	}
+
+	adapters, err := Resolve([]string{"agy", "claude", "opencode", "cursor"})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	seen := make(map[string]PlannedFile)
+	for _, a := range adapters {
+		files, err := a.Render(bundle)
+		if err != nil {
+			t.Fatalf("%s Render: %v", a.Name(), err)
+		}
+		for _, f := range files {
+			seen[f.Path] = f
+		}
+	}
+	for _, want := range []string{
+		".agents/skills/qa-web-e2e/SKILL.md",
+		".agents/skills/qa-web-e2e/references/mixed-ui.md",
+		".claude/skills/qa-web-e2e/SKILL.md",
+		".claude/skills/qa-web-e2e/references/mixed-ui.md",
+		".opencode/skills/qa-web-e2e/SKILL.md",
+		".opencode/skills/qa-web-e2e/references/mixed-ui.md",
+	} {
+		f, ok := seen[want]
+		if !ok || !f.Managed {
+			t.Errorf("missing managed skill/reference file %q", want)
+		}
+	}
+}
+
 // planIndex maps rendered files by path and fails on a duplicate path, which
 // would mean one adapter plans the same file twice.
 func planIndex(t *testing.T, files []PlannedFile) map[string]PlannedFile {

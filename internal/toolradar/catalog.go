@@ -307,6 +307,71 @@ func sortTargets(targets []Target) {
 // pyDepPattern matches PEP 508 entries like `"pytest>=8.3.0"` in pyproject.toml.
 var pyDepPattern = regexp.MustCompile(`"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:>=|==|~=|<=)\s*([0-9]+(?:\.[0-9]+)*)"`)
 
+var biomeSchemaRe = regexp.MustCompile(`biomejs\.dev/schemas/([0-9]+(?:\.[0-9]+)*)/schema\.json`)
+
+// DetectBiomeSchemaDrifts compares biome.json "$schema" versions against the
+// "@biomejs/biome" version pinned in the sibling package.json.
+func DetectBiomeSchemaDrifts(dir string, presetsMode bool) []SchemaDrift {
+	var pairs [][2]string
+	if presetsMode {
+		matches, _ := filepath.Glob(filepath.Join(dir, "assets", "presets", "*", "files", "biome.json"))
+		sort.Strings(matches)
+		for _, bj := range matches {
+			pairs = append(pairs, [2]string{bj, filepath.Join(filepath.Dir(bj), "package.json")})
+		}
+	} else {
+		bj := filepath.Join(dir, "biome.json")
+		pj := filepath.Join(dir, "package.json")
+		if _, err := os.Stat(bj); err == nil {
+			pairs = append(pairs, [2]string{bj, pj})
+		}
+	}
+
+	var drifts []SchemaDrift
+	for _, p := range pairs {
+		bData, err := os.ReadFile(p[0])
+		if err != nil {
+			continue
+		}
+		m := biomeSchemaRe.FindSubmatch(bData)
+		if m == nil {
+			continue
+		}
+		schemaVer := string(m[1])
+
+		pData, err := os.ReadFile(p[1])
+		if err != nil {
+			continue
+		}
+		var pkg struct {
+			Dependencies    map[string]string `json:"dependencies"`
+			DevDependencies map[string]string `json:"devDependencies"`
+		}
+		if json.Unmarshal(pData, &pkg) != nil {
+			continue
+		}
+		rawBiome := pkg.DevDependencies["@biomejs/biome"]
+		if rawBiome == "" {
+			rawBiome = pkg.Dependencies["@biomejs/biome"]
+		}
+		pkgVer := normalizeVersion(rawBiome)
+		if pkgVer == "" || pkgVer == schemaVer {
+			continue
+		}
+		rel, rerr := filepath.Rel(dir, p[0])
+		if rerr != nil {
+			rel = p[0]
+		}
+		drifts = append(drifts, SchemaDrift{
+			File:           filepath.ToSlash(rel),
+			Tool:           "@biomejs/biome",
+			SchemaVersion:  schemaVer,
+			PackageVersion: pkgVer,
+		})
+	}
+	return drifts
+}
+
 func discoverPythonTargets(root string) ([]Target, error) {
 	relPath := filepath.ToSlash(filepath.Join("assets", "presets", "python-pytest", "files", "pyproject.toml.tmpl"))
 	fullPath := filepath.Join(root, filepath.FromSlash(relPath))

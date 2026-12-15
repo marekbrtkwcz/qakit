@@ -68,11 +68,7 @@ func (opencodeAdapter) Render(bundle assets.CoreBundle) ([]PlannedFile, error) {
 	}
 
 	for _, skill := range bundle.Skills {
-		files = append(files, PlannedFile{
-			Path:    path.Join(".opencode", "skills", skill.Name, "SKILL.md"),
-			Content: skill.RawContent,
-			Managed: true,
-		})
+		files = appendSkillFiles(files, path.Join(".opencode", "skills"), skill)
 	}
 
 	for _, agent := range bundle.Agents {
