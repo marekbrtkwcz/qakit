@@ -6,6 +6,18 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.8.1] — 2026-12-15
+
+### Added
+- **Playwright `1.61–1.66` practices across skills & starters:**
+  - Aria Snapshots (`toMatchAriaSnapshot`) and WebP screenshots (`v1.62+`) in `qa-web-e2e`, `qa-visual-regression` (+ `tests/visual.spec.ts`), `qa-ux-wcag`, and `qa-ci-diagnostics`.
+  - Passkeys / WebAuthn virtual authenticators (`v1.61`), `AbortSignal` (`v1.62`), `failures-only` reporter & exclusive test locks (`v1.65`), and explicit retry policy (`v1.66`) in `qa-web-e2e`.
+  - Optional `bun` runtime probe in `qakit doctor` (`v1.65` Bun runner support).
+- **Silent retries detection in `qakit audit` (`runner-weakening`):** flags `retries > 0` and error-condition retry arrays (`retries: [...]`) in runner configs (`playwright.config.*`, `vitest.config.*`, `jest.config.*`) and `test.describe.configure({ retries: ... })` in JS/TS tests while permitting `retries: 0`.
+
+### Fixed
+- **`mobile-e2e` smoke gate in CI (`assets/presets/mobile-e2e/files/scripts/smoke.ts`):** replaced the non-existent `maestro test --dry-run` flag with deterministic structural validation of `flows/*.yaml` (`appId`, `---` separator, and steps) so the preset passes device-free CI verification.
+
 ## [1.8.0] — 2026-12-15
 
 ### Added
