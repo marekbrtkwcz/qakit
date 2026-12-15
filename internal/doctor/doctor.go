@@ -627,3 +627,15 @@ func runWithRequired(names []string, required map[string]bool, minOverrides map[
 	}
 	return results, nil
 }
+
+// MinVersions returns the default minimum runtime versions enforced by doctor
+// (e.g. "node" -> "20.19", "python" -> "3.11").
+func MinVersions() map[string]string {
+	mins := make(map[string]string)
+	for _, spec := range DefaultTools() {
+		if spec.MinVersion != "" {
+			mins[spec.Name] = spec.MinVersion
+		}
+	}
+	return mins
+}

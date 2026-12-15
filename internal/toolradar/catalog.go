@@ -372,6 +372,93 @@ func DetectBiomeSchemaDrifts(dir string, presetsMode bool) []SchemaDrift {
 	return drifts
 }
 
+var requiresPythonRe = regexp.MustCompile(`(?m)^\s*requires-python\s*=\s*"([^"]+)"`)
+
+// DetectRuntimeMinVersionDrifts compares declared runtime floors (engines.node
+// in package.json and requires-python in pyproject.toml) against doctorMins
+// (typically doctor.MinVersions()).
+func DetectRuntimeMinVersionDrifts(dir string, presetsMode bool, doctorMins map[string]string) []RuntimeDrift {
+	if len(doctorMins) == 0 {
+		return nil
+	}
+	var pkgFiles, pyFiles []string
+	if presetsMode {
+		pkgFiles, _ = filepath.Glob(filepath.Join(dir, "assets", "presets", "*", "files", "package.json"))
+		pyFiles, _ = filepath.Glob(filepath.Join(dir, "assets", "presets", "*", "files", "pyproject.toml.tmpl"))
+		sort.Strings(pkgFiles)
+		sort.Strings(pyFiles)
+	} else {
+		if p := filepath.Join(dir, "package.json"); fileExists(p) {
+			pkgFiles = append(pkgFiles, p)
+		}
+		if p := filepath.Join(dir, "pyproject.toml"); fileExists(p) {
+			pyFiles = append(pyFiles, p)
+		}
+	}
+
+	var drifts []RuntimeDrift
+	if docNode := normalizeVersion(doctorMins["node"]); docNode != "" {
+		for _, pf := range pkgFiles {
+			data, err := os.ReadFile(pf)
+			if err != nil {
+				continue
+			}
+			var pkg struct {
+				Engines map[string]string `json:"engines"`
+			}
+			if json.Unmarshal(data, &pkg) != nil {
+				continue
+			}
+			decl := normalizeVersion(pkg.Engines["node"])
+			if decl == "" || decl == docNode {
+				continue
+			}
+			rel, rerr := filepath.Rel(dir, pf)
+			if rerr != nil {
+				rel = pf
+			}
+			drifts = append(drifts, RuntimeDrift{
+				File:      filepath.ToSlash(rel),
+				Runtime:   "node",
+				Declared:  decl,
+				DoctorMin: docNode,
+			})
+		}
+	}
+	if docPy := normalizeVersion(doctorMins["python"]); docPy != "" {
+		for _, pyf := range pyFiles {
+			data, err := os.ReadFile(pyf)
+			if err != nil {
+				continue
+			}
+			m := requiresPythonRe.FindSubmatch(data)
+			if m == nil {
+				continue
+			}
+			decl := normalizeVersion(string(m[1]))
+			if decl == "" || decl == docPy {
+				continue
+			}
+			rel, rerr := filepath.Rel(dir, pyf)
+			if rerr != nil {
+				rel = pyf
+			}
+			drifts = append(drifts, RuntimeDrift{
+				File:      filepath.ToSlash(rel),
+				Runtime:   "python",
+				Declared:  decl,
+				DoctorMin: docPy,
+			})
+		}
+	}
+	return drifts
+}
+
+func fileExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
+
 func discoverPythonTargets(root string) ([]Target, error) {
 	relPath := filepath.ToSlash(filepath.Join("assets", "presets", "python-pytest", "files", "pyproject.toml.tmpl"))
 	fullPath := filepath.Join(root, filepath.FromSlash(relPath))

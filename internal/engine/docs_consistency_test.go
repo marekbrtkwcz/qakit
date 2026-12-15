@@ -260,3 +260,15 @@ func TestWinresVersionMatchesChangelog(t *testing.T) {
 		}
 	}
 }
+
+// TestPluginManifestVersionsMatchChangelog pins .claude-plugin/plugin.json and
+// .cursor-plugin/plugin.json to the newest released CHANGELOG entry.
+func TestPluginManifestVersionsMatchChangelog(t *testing.T) {
+	version := latestRelease(t)
+	want := `"version": "` + version + `"`
+	for _, p := range []string{".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"} {
+		if !strings.Contains(repoFile(t, p), want) {
+			t.Errorf("%s missing %s (CHANGELOG release %s)", p, want, version)
+		}
+	}
+}

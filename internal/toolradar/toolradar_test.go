@@ -238,8 +238,17 @@ func TestClientSecurityDeprecatedArchivedAndSchemaDrift(t *testing.T) {
 	rep.SchemaDrifts = drifts
 	rep.Summary.SchemaDrifts = len(drifts)
 
+	writeFile(t, filepath.Join(dir, "package.json"), `{"engines":{"node":">=22.0.0"},"devDependencies":{"@biomejs/biome":"^2.6.11"}}`)
+	writeFile(t, filepath.Join(dir, "pyproject.toml"), "[project]\nrequires-python = \">=3.12\"\n")
+	rtDrifts := DetectRuntimeMinVersionDrifts(dir, false, map[string]string{"node": "20.19", "python": "3.11"})
+	if len(rtDrifts) != 2 {
+		t.Fatalf("expected 2 runtime min-version drifts, got %+v", rtDrifts)
+	}
+	rep.RuntimeDrifts = rtDrifts
+	rep.Summary.RuntimeDrifts = len(rtDrifts)
+
 	md := FormatMarkdown(rep, false)
-	for _, want := range []string{"GHSA-test-1234", "DEPRECATED:", "ARCHIVED repo", "Config Schema Drifts", "2.6.10", "2.6.11"} {
+	for _, want := range []string{"GHSA-test-1234", "DEPRECATED:", "ARCHIVED repo", "Config Schema Drifts", "2.6.10", "2.6.11", "Runtime Min-Version Drifts", "22.0.0", "3.12"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/toolradar"
 )
 
@@ -94,6 +95,8 @@ func newRadarCmd(opts *globalOptions) *cobra.Command {
 			report := client.CheckAll(ctx, targets)
 			report.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(targetDir, usePresets)
 			report.Summary.SchemaDrifts = len(report.SchemaDrifts)
+			report.RuntimeDrifts = toolradar.DetectRuntimeMinVersionDrifts(targetDir, usePresets, doctor.MinVersions())
+			report.Summary.RuntimeDrifts = len(report.RuntimeDrifts)
 			out := cmd.OutOrStdout()
 
 			if opts.json {
@@ -278,6 +281,13 @@ func renderRadarTable(out io.Writer, rep toolradar.Report, dir string, presetsMo
 		}
 		fmt.Fprintln(out)
 	}
+	if len(rep.RuntimeDrifts) > 0 {
+		fmt.Fprintf(out, "%sRuntime min-version drifts:\n", headerPrefix("⚙", plain))
+		for _, d := range rep.RuntimeDrifts {
+			fmt.Fprintf(out, "  %s (%s): declared=%s vs doctor=%s\n", d.File, d.Runtime, d.Declared, d.DoctorMin)
+		}
+		fmt.Fprintln(out)
+	}
 
 	fmt.Fprintf(out, "Summary: %d total, %d major, %d minor, %d patch, %d runtime, %d ok, %d errors",
 		rep.Summary.Total,
@@ -296,6 +306,9 @@ func renderRadarTable(out io.Writer, rep toolradar.Report, dir string, presetsMo
 	}
 	if rep.Summary.SchemaDrifts > 0 {
 		fmt.Fprintf(out, ", %d schema drift(s)", rep.Summary.SchemaDrifts)
+	}
+	if rep.Summary.RuntimeDrifts > 0 {
+		fmt.Fprintf(out, ", %d runtime drift(s)", rep.Summary.RuntimeDrifts)
 	}
 	fmt.Fprintln(out)
 }

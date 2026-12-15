@@ -57,6 +57,16 @@ type SchemaDrift struct {
 	PackageVersion string `json:"packageVersion"`
 }
 
+// RuntimeDrift records a mismatch between a manifest's declared runtime floor
+// (engines.node in package.json or requires-python in pyproject.toml) and the
+// default MinVersion enforced by `qakit doctor`.
+type RuntimeDrift struct {
+	File      string `json:"file"`
+	Runtime   string `json:"runtime"`
+	Declared  string `json:"declared"`
+	DoctorMin string `json:"doctorMin"`
+}
+
 // Result holds the outcome of checking a single Target against upstream.
 type Result struct {
 	Target          Target          `json:"target"`
@@ -73,22 +83,24 @@ type Result struct {
 
 // Summary aggregates counts by severity for quick inspection.
 type Summary struct {
-	Total        int `json:"total"`
-	Major        int `json:"major"`
-	Minor        int `json:"minor"`
-	Patch        int `json:"patch"`
-	UpToDate     int `json:"upToDate"`
-	Unpinned     int `json:"unpinned"`
-	Errors       int `json:"errors"`
-	Vulnerable   int `json:"vulnerable,omitempty"`
-	Deprecated   int `json:"deprecated,omitempty"`
-	SchemaDrifts int `json:"schemaDrifts,omitempty"`
+	Total         int `json:"total"`
+	Major         int `json:"major"`
+	Minor         int `json:"minor"`
+	Patch         int `json:"patch"`
+	UpToDate      int `json:"upToDate"`
+	Unpinned      int `json:"unpinned"`
+	Errors        int `json:"errors"`
+	Vulnerable    int `json:"vulnerable,omitempty"`
+	Deprecated    int `json:"deprecated,omitempty"`
+	SchemaDrifts  int `json:"schemaDrifts,omitempty"`
+	RuntimeDrifts int `json:"runtimeDrifts,omitempty"`
 }
 
 // Report is the top-level output of a toolradar run.
 type Report struct {
-	GeneratedAt  time.Time     `json:"generatedAt"`
-	Results      []Result      `json:"results"`
-	SchemaDrifts []SchemaDrift `json:"schemaDrifts,omitempty"`
-	Summary      Summary       `json:"summary"`
+	GeneratedAt   time.Time      `json:"generatedAt"`
+	Results       []Result       `json:"results"`
+	SchemaDrifts  []SchemaDrift  `json:"schemaDrifts,omitempty"`
+	RuntimeDrifts []RuntimeDrift `json:"runtimeDrifts,omitempty"`
+	Summary       Summary        `json:"summary"`
 }

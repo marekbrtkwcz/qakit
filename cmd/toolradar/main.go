@@ -17,6 +17,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/toolradar"
 )
 
@@ -57,6 +58,8 @@ func main() {
 	report := client.CheckAll(ctx, targets)
 	report.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(*root, true)
 	report.Summary.SchemaDrifts = len(report.SchemaDrifts)
+	report.RuntimeDrifts = toolradar.DetectRuntimeMinVersionDrifts(*root, true, doctor.MinVersions())
+	report.Summary.RuntimeDrifts = len(report.RuntimeDrifts)
 
 	if *jsonOut {
 		enc := json.NewEncoder(os.Stdout)

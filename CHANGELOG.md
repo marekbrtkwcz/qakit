@@ -6,9 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-15
+
 ### Added
-- **`qakit radar` (`internal/toolradar/`, `internal/cli/radar.go`, `cmd/toolradar/`, MCP `qakit_radar`):** on-demand upstream version, security & health radar querying npm (including `deprecated` warnings), PyPI, GitHub Releases (including `archived` status), and keyless OSV.dev CVE batch API (`--security`), plus `biome.json` `$schema` vs `package.json` drift detection (`--dir`, `--presets`, `--only`, `--outdated-only`, `--notes`, `--security`, `--markdown`, `--json`, `--plain`, `--timeout`).
-- **Skill `references/*.md` support (`assets/embed.go`, `assets/overlay.go`, `internal/adapter/`):** optional supplementary Markdown files under `skills/<name>/references/` are loaded (both embedded and from team overlays) and emitted alongside `SKILL.md` across all adapters (`.agents/skills/`, `.claude/skills/`, `.opencode/skills/`).
+- **`qakit radar` (`internal/toolradar/`, `internal/cli/radar.go`, `cmd/toolradar/`, MCP `qakit_radar`):** on-demand upstream version, security & health radar querying npm (including `deprecated` warnings), PyPI, GitHub Releases (including `archived` status), and keyless OSV.dev CVE batch API (`--security`), plus `biome.json` `$schema` vs `package.json` drift and `engines.node`/`requires-python` vs `doctor.MinVersion` drift detection (`--dir`, `--presets`, `--only`, `--outdated-only`, `--notes`, `--security`, `--markdown`, `--json`, `--plain`, `--timeout`).
+- **Skill `references/*.md` support (`assets/embed.go`, `assets/overlay.go`, `internal/adapter/`):** optional supplementary Markdown files under `skills/<name>/references/` are loaded (both embedded and from team overlays) and emitted alongside `SKILL.md` across all adapters (`.agents/skills/`, `.claude/skills/`, `.opencode/skills/`), starting with `assets/presets/web-e2e/skills/qa-web-e2e/references/mixed-legacy-ui.md`.
+- **Native plugin manifests:** added `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json` (version-pinned in `docs_consistency_test.go`).
 - **`qakit verify --since` gate prioritization (`internal/engine/verify/selection.go`):** gates whose `paths` directly match changed files now execute ahead of unscoped catch-all gates so `--fail-fast` surfaces regressions in changed code immediately.
 - **Preset dependency upgrades (`qakit radar`):** updated `python-pytest` (`pytest>=9.2.0`, `pytest-cov>=7.1.0`, `mypy>=2.4.1`, `ruff>=0.17.7`, `httpx>=0.29.0`), `mobile-e2e` (`webdriverio` & `@wdio/* ^10.0.0`, `appium ^4.0.0`), and `@biomejs/biome` + `biome.json` `$schema` (`2.6.11`) across all JS/TS presets.
 - **CLI command icons & Windows 11 app icon:** emoji icons on all `qakit --help` commands and embedded Fluent Design multi-resolution Windows `.ico` + PE version metadata (`cmd/qakit/winres/`, `rsrc_windows_{amd64,arm64}.syso`).

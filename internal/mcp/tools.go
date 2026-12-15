@@ -288,6 +288,8 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 		rep := client.CheckAll(rctx, targets)
 		rep.SchemaDrifts = toolradar.DetectBiomeSchemaDrifts(dir, usePresets)
 		rep.Summary.SchemaDrifts = len(rep.SchemaDrifts)
+		rep.RuntimeDrifts = toolradar.DetectRuntimeMinVersionDrifts(dir, usePresets, doctor.MinVersions())
+		rep.Summary.RuntimeDrifts = len(rep.RuntimeDrifts)
 		return toolJSON(rep), nil
 
 	case "qakit_overlay_status":

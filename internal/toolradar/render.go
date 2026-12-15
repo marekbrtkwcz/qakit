@@ -31,6 +31,9 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 	if rep.Summary.SchemaDrifts > 0 {
 		fmt.Fprintf(&b, " | 📐 Schema drifts: **%d**", rep.Summary.SchemaDrifts)
 	}
+	if rep.Summary.RuntimeDrifts > 0 {
+		fmt.Fprintf(&b, " | ⚙️ Runtime floor drifts: **%d**", rep.Summary.RuntimeDrifts)
+	}
 	b.WriteString("\n\n")
 
 	var rows []Result
@@ -127,6 +130,12 @@ func FormatMarkdown(rep Report, outdatedOnly bool) string {
 		b.WriteString("\n## 📐 Config Schema Drifts\n\n")
 		for _, d := range rep.SchemaDrifts {
 			fmt.Fprintf(&b, "- `%s` (`%s`): `$schema` is `%s`, `package.json` pins `%s`\n", d.File, d.Tool, d.SchemaVersion, d.PackageVersion)
+		}
+	}
+	if len(rep.RuntimeDrifts) > 0 {
+		b.WriteString("\n## ⚙️ Runtime Min-Version Drifts\n\n")
+		for _, d := range rep.RuntimeDrifts {
+			fmt.Fprintf(&b, "- `%s` (`%s`): manifest declares `%s`, `qakit doctor` enforces `%s`\n", d.File, d.Runtime, d.Declared, d.DoctorMin)
 		}
 	}
 
