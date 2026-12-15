@@ -6,6 +6,22 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **`qakit radar` (`internal/toolradar/`, `internal/cli/radar.go`, `cmd/toolradar/`):** on-demand upstream version & release-notes radar querying npm, PyPI, and GitHub Releases (`--dir`, `--presets`, `--only`, `--outdated-only`, `--notes`, `--markdown`, `--json`, `--plain`, `--timeout`).
+- **CLI command icons & Windows 11 app icon:** emoji icons on all `qakit --help` commands and embedded Fluent Design multi-resolution Windows `.ico` + PE version metadata (`cmd/qakit/winres/`, `rsrc_windows_{amd64,arm64}.syso`).
+- **`qakit report --html <path>` (`internal/engine/report_html.go`):** self-contained single-file HTML report (zero external CDN/assets, automatic dark/light mode).
+- **Built-in offline QA topic guides in `qakit explain <topic>`:** `workflow`, `proof-standards`, `flaky`, `mcp`, `ci`, and `radar`.
+- **`qakit verify --last-failed` (`internal/engine/history.go`, `internal/cli/verify.go`):** re-runs only gates that failed or flaked in the latest recorded run from `.qakit/history.jsonl`.
+- **New `bug-bash` attachable module (`assets/modules/bug-bash/`):** exploratory QA & Feature Map workflow (`qa-bug-bash` skill + unmanaged `docs/features/TEMPLATE.md`, 15 modules total).
+- **Audit hardening (`internal/engine/audit/`):** redacts matched secret values to `<redacted:secret>` in `Finding.Snippet` (including full 3-part JWTs), flags env-secret logging (`console.log(process.env.*SECRET*)`, `print(os.environ...)`, `fmt.Println(os.Getenv(...))`) under `hardcoded-secret`, and flags auto-generated framework IDs (`#ext-gen\d+`, `#textfield-\d+`, etc.) under `fragile-selector`.
+- **Mixed / legacy UI & controlled browser-side JS guidance:** updated `qa-web-e2e` and `web-e2e` `AGENTS.md` with encapsulation patterns (`page.evaluate`/`waitForFunction` in `src/components/`), added Proof Standards to `qa-writer`/`qa-review`, Playwright MCP pairing to `mcp-config`, and in-memory `webhookSink.ts` (`127.0.0.1:0`) to `network-mocking`.
+
+### Fixed
+- **`qakit verify --last-failed` / `--gate`:** partial gate runs no longer auto-append to an existing `.qakit/history.jsonl`.
+- **`qakit report --json`:** now writes `--html`, `--summary`, and `--github-summary` artifacts before emitting JSON output.
+- **`qakit audit` (`hardcoded-secret`):** full 3-part JWTs (`header.payload.signature`) are now completely redacted in finding snippets.
+- **`qakit radar`:** validates `--timeout > 0` and rejects combining `--json` with `--markdown`.
+
 ## [1.8.1] — 2026-12-15
 
 ### Added

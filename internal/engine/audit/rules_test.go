@@ -353,8 +353,11 @@ test("works", () => {});
 func TestHardcodedSecretRedactionAndEnvLog(t *testing.T) {
 	dir := t.TempDir()
 	rawKey := "ghp_1234567890abcdef1234567890abcdef"
+	jwtSig := "SuperSecretSignaturePart987654"
+	rawJWT := "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0." + jwtSig
 	files := map[string]string{
 		"e2e/leak.spec.ts": `const token = "` + rawKey + `";
+const auth = "` + rawJWT + `";
 console.log(process.env.API_SECRET_TOKEN);
 `,
 		"tests/test_leak.py": `import os
@@ -376,19 +379,22 @@ def test_env_leak():
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(res.Findings) != 3 {
-		t.Fatalf("expected 3 hardcoded-secret findings, got %d: %+v", len(res.Findings), res.Findings)
+	if len(res.Findings) != 4 {
+		t.Fatalf("expected 4 hardcoded-secret findings, got %d: %+v", len(res.Findings), res.Findings)
 	}
 	for _, f := range res.Findings {
 		if f.Rule != RuleHardcodedSecret {
 			t.Errorf("expected rule %s, got %s", RuleHardcodedSecret, f.Rule)
 		}
-		if strings.Contains(f.Snippet, rawKey) {
+		if strings.Contains(f.Snippet, rawKey) || strings.Contains(f.Snippet, jwtSig) {
 			t.Errorf("secret leaked unredacted into Finding.Snippet: %q", f.Snippet)
 		}
 	}
 	if !strings.Contains(res.Findings[0].Snippet, "<redacted:secret>") {
 		t.Errorf("expected redacted placeholder in snippet, got %q", res.Findings[0].Snippet)
+	}
+	if !strings.Contains(res.Findings[1].Snippet, "<redacted:secret>") {
+		t.Errorf("expected redacted placeholder in JWT snippet, got %q", res.Findings[1].Snippet)
 	}
 }
 

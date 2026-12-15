@@ -509,3 +509,39 @@ func TestCLIVerifySinceIsCanonicalWithChangedAlias(t *testing.T) {
 		t.Fatalf("passing both --since and --changed must be rejected, got %v", err)
 	}
 }
+
+// Partial verify runs (--gate, --last-failed) must not append to an existing
+// .qakit/history.jsonl, even though ShouldRecordHistory auto-enables once the
+// file exists.
+func TestCLIVerifyPartialRunDoesNotPolluteHistory(t *testing.T) {
+	dir := verifyPrintTestRepo(t)
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER_RUN", "1")
+	t.Setenv("QAKIT_CLI_VERIFY_HELPER", "pass")
+
+	if err := engine.AppendHistory(dir, engine.HistoryEntry{
+		Command:     "verify",
+		Passed:      false,
+		FailedGates: []string{"custom-check"},
+	}); err != nil {
+		t.Fatalf("seed history: %v", err)
+	}
+	beforeBytes, err := os.ReadFile(engine.HistoryFilePath(dir))
+	if err != nil {
+		t.Fatalf("read initial history: %v", err)
+	}
+
+	if _, _, err := runCLI("verify", "--dir", dir, "--last-failed", "--plain"); err != nil {
+		t.Fatalf("verify --last-failed: %v", err)
+	}
+	if _, _, err := runCLI("verify", "--dir", dir, "--gate", "custom-check", "--plain"); err != nil {
+		t.Fatalf("verify --gate: %v", err)
+	}
+
+	afterBytes, err := os.ReadFile(engine.HistoryFilePath(dir))
+	if err != nil {
+		t.Fatalf("read final history: %v", err)
+	}
+	if string(afterBytes) != string(beforeBytes) {
+		t.Fatalf("partial verify runs mutated history.jsonl:\nbefore:\n%s\nafter:\n%s", beforeBytes, afterBytes)
+	}
+}

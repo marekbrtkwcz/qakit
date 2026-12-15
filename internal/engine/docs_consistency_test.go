@@ -241,3 +241,22 @@ func TestDocsListEveryCommand(t *testing.T) {
 	}
 	requireSameSet(t, doc, code, "AGENTS.md command list", "cli.NewRootCmd()")
 }
+
+// TestWinresVersionMatchesChangelog pins cmd/qakit/winres/winres.json to the
+// newest released CHANGELOG entry so Windows PE metadata and .syso resources
+// do not drift on release bumps.
+func TestWinresVersionMatchesChangelog(t *testing.T) {
+	version := latestRelease(t)
+	winres := repoFile(t, "cmd/qakit/winres/winres.json")
+	for _, want := range []string{
+		`"version": "` + version + `.0"`,
+		`"file_version": "` + version + `.0"`,
+		`"product_version": "` + version + `.0"`,
+		`"FileVersion": "` + version + `"`,
+		`"ProductVersion": "` + version + `"`,
+	} {
+		if !strings.Contains(winres, want) {
+			t.Errorf("cmd/qakit/winres/winres.json missing %s (CHANGELOG release %s)", want, version)
+		}
+	}
+}

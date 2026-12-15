@@ -135,3 +135,24 @@ func TestRadarCLIEmptyDirReturnsError(t *testing.T) {
 		t.Fatal("expected error when no manifests or tools exist in dir")
 	}
 }
+
+func TestRadarCLIValidationErrors(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"radar", "--dir", dir, "--timeout", "0s"}, "--timeout must be positive"},
+		{[]string{"radar", "--dir", dir, "--json", "--markdown"}, "--json and --markdown cannot be combined"},
+	}
+	for _, tc := range cases {
+		cmd := NewRootCmd()
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs(tc.args)
+		err := cmd.Execute()
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("args %v: got err=%v, want substring %q", tc.args, err, tc.want)
+		}
+	}
+}

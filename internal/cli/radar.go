@@ -43,6 +43,12 @@ func newRadarCmd(opts *globalOptions) *cobra.Command {
 			"upstream registries only when invoked.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if timeout <= 0 {
+				return fmt.Errorf("--timeout must be positive (got %s)", timeout)
+			}
+			if opts.json && markdown {
+				return fmt.Errorf("--json and --markdown cannot be combined")
+			}
 			targetDir := strings.TrimSpace(dir)
 			if targetDir == "" {
 				targetDir = "."

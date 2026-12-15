@@ -140,7 +140,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			if err := writeVerifyReports(res, junitPath, sarifPath); err != nil {
 				return err
 			}
-			if !res.Cancelled && len(res.Gates) > 0 && shard == "" && changedBase == "" && len(tags) == 0 && engine.ShouldRecordHistory(dir, record) {
+			if !res.Cancelled && len(res.Gates) > 0 && !lastFailed && len(gates) == 0 && shard == "" && changedBase == "" && len(tags) == 0 && engine.ShouldRecordHistory(dir, record) {
 				if recErr := engine.RecordVerifyHistory(dir, res); recErr != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to record local history: %v\n", recErr)
 				}

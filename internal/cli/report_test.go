@@ -210,3 +210,36 @@ func TestReportCLICompare(t *testing.T) {
 		t.Fatalf("unexpected compare details: %+v", res.Compare)
 	}
 }
+
+func TestReportCLIJSONWritesHTMLAndSummary(t *testing.T) {
+	dir := t.TempDir()
+	if err := engine.AppendHistory(dir, engine.HistoryEntry{Command: "verify", Passed: true}); err != nil {
+		t.Fatal(err)
+	}
+	htmlPath := filepath.Join(dir, "out", "report.html")
+	mdPath := filepath.Join(dir, "out", "summary.md")
+
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"report", "--dir", dir, "--json", "--html", htmlPath, "--summary", mdPath})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("report --json --html --summary: %v", err)
+	}
+	var res engine.ReportResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("unmarshal report JSON: %v\n%s", err, out.String())
+	}
+	if res.TotalRuns != 1 {
+		t.Fatalf("expected 1 run in JSON, got %+v", res)
+	}
+	htmlBytes, err := os.ReadFile(htmlPath)
+	if err != nil || !strings.Contains(string(htmlBytes), "<!DOCTYPE html>") {
+		t.Fatalf("expected HTML report at %s, err=%v", htmlPath, err)
+	}
+	mdBytes, err := os.ReadFile(mdPath)
+	if err != nil || len(mdBytes) == 0 {
+		t.Fatalf("expected Markdown summary at %s, err=%v", mdPath, err)
+	}
+}

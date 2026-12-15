@@ -50,9 +50,6 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if opts.json {
-				return writeJSON(out, res)
-			}
 			if summaryPath != "" {
 				if err := writeReportFile(summaryPath, func(w io.Writer) error {
 					return engine.WriteReportMarkdown(w, res)
@@ -87,6 +84,9 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 						return fmt.Errorf("close GITHUB_STEP_SUMMARY: %w", closeErr)
 					}
 				}
+			}
+			if opts.json {
+				return writeJSON(out, res)
 			}
 			printReport(out, res, isPlainMode(opts.plain, out))
 			return nil

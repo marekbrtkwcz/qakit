@@ -128,7 +128,10 @@ qakit check --dir ./path/to/repo --ratchet --sarif check.sarif --github-summary 
 qakit explain skip-test                              # why a rule exists, before/after fix, and valid waiver/opt-in syntax
 qakit explain web-e2e                                # what a preset installs and which tools it requires
 qakit explain ci-diagnostics                         # what a module adds (skills, files) and which presets it supports
+qakit explain workflow                               # built-in offline QA guides: workflow, proof-standards, flaky, mcp, ci, radar
+qakit radar --dir ./path/to/repo --outdated-only     # on-demand upstream check (npm, PyPI, GitHub Releases; --notes, --markdown, --presets)
 qakit report --dir ./path/to/repo --last 20          # local trend report from opt-in .qakit/history.jsonl (enable via --record)
+qakit report --html build/qakit-report.html          # self-contained single-file HTML report (zero external assets, light/dark mode)
 qakit report --compare 20                            # latest 20 runs vs the 20 before: pass-rate delta, new flaky gates, new failures (release review)
 qakit report --github-summary                        # append the flaky/quarantine trends to $GITHUB_STEP_SUMMARY (--summary writes a Markdown file)
 qakit report --pyramid                               # add the static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning
@@ -153,6 +156,7 @@ qakit quarantine remove --gate tests                # release a gate so its fail
 qakit verify --dir ./path/to/repo
 qakit verify --dir ./path/to/repo --json
 qakit verify --dir ./path/to/repo --gate tests --fail-fast
+qakit verify --dir ./path/to/repo --last-failed      # re-run only gates that failed or flaked in the latest recorded run
 qakit verify --dir ./path/to/repo --junit build/junit.xml --sarif build/verify.sarif
 
 # Safely update managed files and prune unmodified orphans
@@ -261,6 +265,7 @@ For `ai-overlay` repositories (or any custom tech stack), declare repository-lev
 | --- | --- |
 | *(default)* | Runs every gate twice; progress (gate start, live output, badge) streams to **stderr**, the result table to **stdout** |
 | `--gate <name>` | Runs only the named gate, repeatable; an unknown name fails with the available gates listed |
+| `--last-failed` | Re-runs only gates that failed or flaked in the latest recorded `verify`/`check` run from `.qakit/history.jsonl` (never appends partial runs to history) |
 | `--tags <a,b>` | Runs only gates tagged with any of these labels (declared as `"tags"` on the gate in `.qakit.json`) **plus all untagged gates** (lint, typecheck — infrastructure, not a test suite); a tag matching no gate fails with the available tags listed. The result carries `tags` and `skippedGates` in JSON — a tagged run is not a full-suite run. Refuses to combine with `--gate` and `--record` |
 | `--shard <i>/<n>` | Runs only the i-th of n shards of the gate list (positional split, so the union of shards 1..n is the full list); the result carries `shard` and `skippedGates` in JSON — a green shard is not a green suite |
 | `--since <rev>` (alias `--changed`) | Runs only gates whose `paths` globs match files changed relative to the given git revision (`git diff` scope: committed + uncommitted, not untracked); gates without `paths` always run, and zero matches exits 0 with a note. With `--recursive`, each changed file belongs to its deepest workspace: a workspace runs only when it owns a change or when a manifest it `extends` does (root changes reach root-inheriting workspaces), and untouched workspaces are reported as `skipped` |

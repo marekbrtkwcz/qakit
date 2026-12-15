@@ -206,7 +206,7 @@ var (
 	goInsecureRule = rulePattern{
 		rule: RuleInsecureClient, re: regexp.MustCompile(`\bInsecureSkipVerify\s*:\s*true\b`),
 	}
-	hardcodedSecretValueRe = regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
+	hardcodedSecretValueRe = regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?` +
 		`|\bAKIA[0-9A-Z]{16}\b` +
 		`|\bgh[pousr]_[A-Za-z0-9]{20,}\b` +
 		`|\bsk-(?:proj-|ant-|live-)[A-Za-z0-9_-]{16,}\b` +
