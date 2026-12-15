@@ -24,19 +24,20 @@ var notifyContext = signal.NotifyContext
 
 func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	var (
-		dir       string
-		failFast  bool
-		gates     []string
-		tags      []string
-		rounds    int
-		timeout   time.Duration
-		junitPath string
-		sarifPath string
-		record    bool
-		recursive bool
-		shard     string
-		since     string
-		changed   string
+		dir        string
+		failFast   bool
+		lastFailed bool
+		gates      []string
+		tags       []string
+		rounds     int
+		timeout    time.Duration
+		junitPath  string
+		sarifPath  string
+		record     bool
+		recursive  bool
+		shard      string
+		since      string
+		changed    string
 	)
 
 	cmd := &cobra.Command{
@@ -63,6 +64,16 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 			shardIndex, shardCount, err := parseShard(shard)
 			if err != nil {
 				return err
+			}
+			if lastFailed {
+				if len(gates) > 0 || shard != "" || changedBase != "" || len(tags) > 0 || recursive || record {
+					return fmt.Errorf("--last-failed cannot be combined with --gate, --shard, --since/--changed, --tags, --recursive, or --record")
+				}
+				failedGates, lfErr := engine.LastFailedGates(dir)
+				if lfErr != nil {
+					return lfErr
+				}
+				gates = failedGates
 			}
 			// Selection shrinks what a run proves, so the flags that narrow a
 			// run explicitly or record trends refuse to combine with it.
@@ -272,6 +283,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().StringVar(&since, "since", "", "Run only gates whose \"paths\" globs match files changed relative to the given git revision (e.g. origin/main or HEAD~1); gates without \"paths\" always run; with --recursive, a workspace runs only when it (or a manifest it extends) owns a changed file")
 	cmd.Flags().StringVar(&changed, "changed", "", "Alias for --since")
 	cmd.Flags().BoolVar(&failFast, "fail-fast", false, "Stop after the first failing gate run (skips later gates and the second round)")
+	cmd.Flags().BoolVar(&lastFailed, "last-failed", false, "Re-run only gates that failed or flaked in the latest recorded verify/check run from .qakit/history.jsonl")
 	cmd.Flags().StringArrayVar(&gates, "gate", nil, "Run only the named gate; repeatable (rejects unknown names)")
 	cmd.Flags().StringSliceVar(&tags, "tags", nil, "Run only gates tagged with any of these labels plus all untagged gates (e.g. --tags smoke,regression; tags are declared per gate as \"tags\" in .qakit.json verify.gates; a tag matching no gate is an error)")
 	cmd.Flags().IntVar(&rounds, "rounds", 0, "Number of consecutive rounds to run (default 2 for 'green twice')")

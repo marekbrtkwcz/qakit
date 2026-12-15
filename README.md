@@ -23,6 +23,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | Module | Compatible Presets | What It Adds |
 | :--- | :--- | :--- |
 | `ux-wcag` | `ai-overlay`, `web-e2e` | `qa-ux-wcag` skill (WCAG 2.2 AA), `qa-ux-auditor` heuristic role, and Playwright + `@axe-core/playwright` starter tests (reflow 320px, forced-colors). |
+| `bug-bash` | All presets | `qa-bug-bash` exploratory QA & feature-map skill ("interview the repo", branch-scoped charters, failing-test proof bar) and unmanaged `docs/features/TEMPLATE.md`. |
 | `bug-triage` | All presets | `qa-bug-triage` skill, read-only `qa-triage` root-cause analyst role (`disallowedTools: Edit, Write` — enforced by tooling in `claude`, `copilot`, `cursor`, `opencode`, and `vibe`, and as a prompt rule in the skill-only adapters: `agy`, `aider`, `cline`, `codex`, `gemini`, `windsurf`, `zed`), and unmanaged `docs/bug-reports/TEMPLATE.md` RCA template. |
 | `security-reg` | `ai-overlay`, `api-only`, `go-api`, `llm-evals`, `python-pytest`, `web-e2e` | `qa-security-reg` skill and security regression baseline (BOLA/BFLA/Mass Assignment, CORS, JWT, SSRF, Rate Limiting, LLM guardrails, secret scan) with `QAKIT_SEC_ALLOWLIST` kill switch. |
 | `ci-pipeline` | All presets | Managed GitHub Actions workflow (`.github/workflows/qa-quality-gates.yml`) tailored to the active preset. |

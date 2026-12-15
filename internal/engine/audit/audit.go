@@ -206,15 +206,19 @@ var (
 	goInsecureRule = rulePattern{
 		rule: RuleInsecureClient, re: regexp.MustCompile(`\bInsecureSkipVerify\s*:\s*true\b`),
 	}
+	hardcodedSecretValueRe = regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
+		`|\bAKIA[0-9A-Z]{16}\b` +
+		`|\bgh[pousr]_[A-Za-z0-9]{20,}\b` +
+		`|\bsk-(?:proj-|ant-|live-)[A-Za-z0-9_-]{16,}\b` +
+		`|\bglpat-[A-Za-z0-9_-]{16,}\b` +
+		`|\bxox[baprs]-[0-9A-Za-z-]{10,}\b` +
+		`|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`)
 	hardcodedSecretRule = rulePattern{
 		rule: RuleHardcodedSecret,
-		re: regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
-			`|\bAKIA[0-9A-Z]{16}\b` +
-			`|\bgh[pousr]_[A-Za-z0-9]{20,}\b` +
-			`|\bsk-(?:proj-|ant-|live-)[A-Za-z0-9_-]{16,}\b` +
-			`|\bglpat-[A-Za-z0-9_-]{16,}\b` +
-			`|\bxox[baprs]-[0-9A-Za-z-]{10,}\b` +
-			`|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`),
+		re: regexp.MustCompile(hardcodedSecretValueRe.String() +
+			`|\bconsole\.(?:log|info|warn|error|debug)\s*\([^)]*\bprocess\.env(?:\.[A-Z0-9_]*|\[\s*['"][A-Z0-9_]*)(?:KEY|SECRET|TOKEN|PASS|PWD|CRED)` +
+			`|\bprint\s*\([^)]*\bos\.(?:environ|getenv)\b[^)]*(?:KEY|SECRET|TOKEN|PASS|PWD|CRED)` +
+			`|\bfmt\.(?:Print|Println|Printf)\s*\([^)]*\bos\.Getenv\s*\([^)]*(?:KEY|SECRET|TOKEN|PASS|PWD|CRED)`),
 		matchStrings: true,
 	}
 	prodURLInTestRule = rulePattern{
@@ -253,6 +257,7 @@ var (
 		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|selectOption|dragTo|setInputFiles|dispatchEvent)\s*\([^)]*[{,]\s*force\s*:\s*true\b`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*['"\x60](?:xpath=|//)`), matchStrings: true},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*['"\x60][^'"\x60]*#(?:ext-gen\d+|(?:button|textfield|combobox|gridview|panel|window|tab|menuitem)-\d+)[^'"\x60]*['"\x60]`), matchStrings: true},
 		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`\btest\.describe\.configure\s*\([^)]*\bretries\s*:\s*(?:[1-9]\d*|\[)`)},
 		hardcodedSecretRule,
 		prodURLInTestRule,
@@ -724,12 +729,16 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			}
 			matchedRules[rp.rule] = true
 
+			snippetSrc := trimmed
+			if rp.rule == RuleHardcodedSecret {
+				snippetSrc = hardcodedSecretValueRe.ReplaceAllString(snippetSrc, "<redacted:secret>")
+			}
 			w, found := findAdjacentWaiver(lines, noCommentLines, i, lang)
 			f := Finding{
 				Path:    relSlash,
 				Line:    i + 1,
 				Rule:    rp.rule,
-				Snippet: truncateSnippet(trimmed, 120),
+				Snippet: truncateSnippet(snippetSrc, 120),
 			}
 			switch {
 			case !found:

@@ -26,4 +26,4 @@
 - **Random data:** Generate it only with `@faker-js/faker` (no `Math.random()` helpers). Set the seed explicitly and print it on failure so a red run can be reproduced.
 
 ## 5. Known Legacy Exceptions
-- *(Document intentional exceptions here so agents do not fight legacy constraints.)*
+- *(Document mixed/legacy UI boundaries here — e.g., which routes use React vs legacy frameworks like ExtJS/WebForms, iframe boundaries, or encapsulated `src/components/` helpers using `page.evaluate`/`waitForFunction` where native Playwright locators are insufficient — so agents do not fight legacy constraints.)*

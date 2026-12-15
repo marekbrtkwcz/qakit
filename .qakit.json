@@ -78,7 +78,7 @@
       "managed": true
     },
     ".agents/skills/qa-review/SKILL.md": {
-      "sha256": "a9f0f60efd850f905e9be9391551e6ff30b3c61172269b68bb6ca73d512b389c",
+      "sha256": "c842d3751ffde9810b32d8e2eb5f992d41d2e37c69c4a049680863b9170204f0",
       "managed": true
     },
     ".agents/skills/qa-test-gap/SKILL.md": {
@@ -94,7 +94,7 @@
       "managed": true
     },
     ".agents/skills/qa-writer/SKILL.md": {
-      "sha256": "5ae1d8f1255969c9b3c52a818eed693381acb70ae42d70df69939e1b3982e43a",
+      "sha256": "c33e20626f790c42b61720d7d1410f2679d44ec02f1f1a17f7d01cdd0dfff015",
       "managed": true
     },
     ".aider.conf.yml": {
@@ -114,7 +114,7 @@
       "managed": true
     },
     ".claude/agents/qa-review.md": {
-      "sha256": "c279aaca5c835e3e7188e319bd7df20a0cd596b763f0eefb528e996d96783bcb",
+      "sha256": "aef94a19c29b808cef9b7f9a24269d527cb9261fb6b904a9539170dd48085c7a",
       "managed": true
     },
     ".claude/agents/qa-test-gap.md": {
@@ -126,7 +126,7 @@
       "managed": true
     },
     ".claude/agents/qa-writer.md": {
-      "sha256": "3b18c4db4f728256a7db59fa3e7bc692620126606792db1fa60d88566a052093",
+      "sha256": "0da28d3f4a44864e7287150a7b34402e118a0f61a5f8e8d8855ffa341e24ab5a",
       "managed": true
     },
     ".claude/skills/qa-bug-triage/SKILL.md": {
@@ -154,7 +154,7 @@
       "managed": true
     },
     ".cursor/agents/qa-review.md": {
-      "sha256": "d0ba86fcca15e1d784443980a6887e27caaceeab7bdbe1b61fef9854c3d2eebf",
+      "sha256": "6e9e06dc1b0d833c5d2dd1679d1ab60e3509a5b5e896249f22e290412367fe47",
       "managed": true
     },
     ".cursor/agents/qa-test-gap.md": {
@@ -166,7 +166,7 @@
       "managed": true
     },
     ".cursor/agents/qa-writer.md": {
-      "sha256": "33f24d99da5501dcf75e3f1f0ac6ed2532c18bf485b76b4bceaa462012466289",
+      "sha256": "82daaaeac2b1508e72107140d795c529977ad000365f274ea8a718aa7f029388",
       "managed": true
     },
     ".github/agents/qa-flaky-hunter.agent.md": {
@@ -182,7 +182,7 @@
       "managed": true
     },
     ".github/agents/qa-review.agent.md": {
-      "sha256": "5b989e8c49277278c7702e67dae6f995772d3ad0a84f6bb24304da2c85fb0965",
+      "sha256": "f590e6a3f3b84e47850e2b423e9b34a0678db476b7b6f460a46da9f34d32dddd",
       "managed": true
     },
     ".github/agents/qa-test-gap.agent.md": {
@@ -194,7 +194,7 @@
       "managed": true
     },
     ".github/agents/qa-writer.agent.md": {
-      "sha256": "33f24d99da5501dcf75e3f1f0ac6ed2532c18bf485b76b4bceaa462012466289",
+      "sha256": "82daaaeac2b1508e72107140d795c529977ad000365f274ea8a718aa7f029388",
       "managed": true
     },
     ".github/copilot-instructions.md": {
@@ -214,7 +214,7 @@
       "managed": true
     },
     ".opencode/agents/qa-review.md": {
-      "sha256": "448a7b3b64ca9841117a0565962d1a3eb2a815f34a91b009ec9bb9ba26f11fec",
+      "sha256": "b864bd99a270a652c3d95a31f74ab532f4145c3a9a49d01922a551f61a8e8c6d",
       "managed": true
     },
     ".opencode/agents/qa-test-gap.md": {
@@ -226,7 +226,7 @@
       "managed": true
     },
     ".opencode/agents/qa-writer.md": {
-      "sha256": "af361d27e6737370ee96aedc309a08826c45d49f4828a9e6a7b6623f54f0d4b8",
+      "sha256": "9ddca38a3d49a4ae5bc077a2a599c6b7fe08a1f0b2b3ccdce07821c6022c0884",
       "managed": true
     },
     ".opencode/skills/qa-bug-triage/SKILL.md": {
@@ -282,7 +282,7 @@
       "managed": true
     },
     ".vibe/prompts/qa-review.md": {
-      "sha256": "5a6c570edf5b17f5617176cc1055a89091e85459793e6e5a409be0ea6c52f3eb",
+      "sha256": "9846a02e76825718adf9a3bacdc0cefa520e417904548d0087d9795b39498397",
       "managed": true
     },
     ".vibe/prompts/qa-test-gap.md": {
@@ -294,11 +294,11 @@
       "managed": true
     },
     ".vibe/prompts/qa-writer.md": {
-      "sha256": "3e5e156283787a18fe3da9dd96d61e711644692649a64a21de8e8b628fbab98d",
+      "sha256": "85249d028f0644d5854c562673aef026f4133ee469f7dfcaa9356ccf151ddc49",
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "65d5e53057f39d8d11fa5db516e7e46eb04f9ebd2a58493ca002efc6943ba8f9",
+      "sha256": "cafc4c2edd587e17e6457b106e77a1fcfe6575eee72ada76a2d18218b1ac32a2",
       "managed": false
     },
     "CLAUDE.md": {

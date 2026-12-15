@@ -579,3 +579,59 @@ func sortGateCounts(m map[string]int) []GateCount {
 	})
 	return out
 }
+
+// LastFailedGates inspects <dir>/.qakit/history.jsonl and returns the sorted
+// unique failed/flaky gate names from the most recent recorded verify or check
+// run. Returns an error when no history exists or when the latest run passed
+// with no failed/flaky gates.
+func LastFailedGates(dir string) ([]string, error) {
+	path := HistoryFilePath(dir)
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("no local run history at %s (run `qakit verify --record` first)", path)
+		}
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+
+	var entries []HistoryEntry
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var e HistoryEntry
+		if json.Unmarshal([]byte(line), &e) == nil {
+			entries = append(entries, e)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("no local run history at %s (run `qakit verify --record` first)", path)
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.Command != "verify" && e.Command != "check" {
+			continue
+		}
+		seen := make(map[string]bool)
+		var out []string
+		for _, g := range append(append([]string(nil), e.FailedGates...), e.FlakyGates...) {
+			if g != "" && !seen[g] {
+				seen[g] = true
+				out = append(out, g)
+			}
+		}
+		if len(out) == 0 {
+			return nil, fmt.Errorf("the latest recorded %s run (%s) had no failed or flaky gates", e.Command, e.Timestamp)
+		}
+		sort.Strings(out)
+		return out, nil
+	}
+	return nil, fmt.Errorf("no recorded verify or check runs found in %s", path)
+}

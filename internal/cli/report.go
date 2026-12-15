@@ -19,6 +19,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 		compare       int
 		recursive     bool
 		summaryPath   string
+		htmlPath      string
 		githubSummary bool
 		junitPaths    []string
 		allureDir     string
@@ -59,6 +60,13 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 					return fmt.Errorf("write Markdown summary: %w", err)
 				}
 			}
+			if htmlPath != "" {
+				if err := writeReportFile(htmlPath, func(w io.Writer) error {
+					return engine.WriteReportHTML(w, res)
+				}); err != nil {
+					return fmt.Errorf("write HTML report: %w", err)
+				}
+			}
 			if githubSummary {
 				if ghPath := strings.TrimSpace(os.Getenv("GITHUB_STEP_SUMMARY")); ghPath != "" {
 					var buf bytes.Buffer
@@ -89,12 +97,14 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().IntVar(&last, "last", engine.DefaultReportWindow, "Number of most recent runs to aggregate")
 	cmd.Flags().IntVar(&compare, "compare", 0, "Compare the latest N runs (\"after\") with the N runs before them (\"before\"): pass-rate delta, new flaky gates, new failures (release review)")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
+	cmd.Flags().StringVar(&htmlPath, "html", "", "Write a self-contained single-file HTML report (no external assets) to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().StringSliceVar(&junitPaths, "junit", nil, "JUnit XML file(s) or directory(ies) to analyze for per-test-case flakiness and slowest cases (repeatable)")
 	cmd.Flags().StringVar(&allureDir, "allure", "", "Write Allure 2 result files (one per unique test case) to this directory from the --junit input; render HTML with the Allure CLI (allure serve <dir>). Requires --junit")
 	cmd.Flags().BoolVar(&pyramid, "pyramid", false, "Include static test-pyramid distribution (unit / api / e2e / perf) and inverted-pyramid warning")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Report the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories); a workspace without recorded history reports as empty")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "html")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "junit")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "allure")

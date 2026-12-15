@@ -10,8 +10,8 @@ import (
 
 func newExplainCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "explain [rule|preset|module]",
-		Short: "💡 Explain an audit rule (why/fix/waiver), a preset, or a module (what it installs and requires)",
+		Use:   "explain [rule|preset|module|guide]",
+		Short: "💡 Explain an audit rule, preset, module, or offline QA guide (workflow, flaky, mcp, ci, radar)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
@@ -19,12 +19,17 @@ func newExplainCmd(opts *globalOptions) *cobra.Command {
 
 			if len(args) == 0 {
 				all := engine.ExplainAllAuditRules()
+				guides := engine.ExplainAllGuides()
 				if opts.json {
-					return writeJSON(out, map[string]any{"rules": all})
+					return writeJSON(out, map[string]any{"rules": all, "guides": guides})
 				}
 				fmt.Fprintf(out, "%sqakit audit rules (run 'qakit explain <rule>' for details):\n\n", headerPrefix("📖", plain))
 				for _, exp := range all {
 					fmt.Fprintf(out, "  %-22s %s\n", string(exp.Rule), exp.Summary)
+				}
+				fmt.Fprintf(out, "\n%sOffline QA guides (run 'qakit explain <guide>'):\n\n", headerPrefix("📚", plain))
+				for _, g := range guides {
+					fmt.Fprintf(out, "  %-22s %s\n", g.Name, g.Summary)
 				}
 				fmt.Fprintf(out, "\nPresets and modules: 'qakit list' — 'qakit explain web-e2e' / 'qakit explain mutation' explains those too.\n")
 				return nil
@@ -97,6 +102,10 @@ func newExplainCmd(opts *globalOptions) *cobra.Command {
 				printList("Adds agent roles", m.Agents)
 				printList("qakit-managed files", m.ManagedFiles)
 				printList("starter files (repo-owned)", m.UnmanagedFiles)
+			case engine.ExplainKindGuide:
+				g := res.Guide
+				fmt.Fprintf(out, "%s%s\n\n", headerPrefix("📚", plain), g.Title)
+				fmt.Fprintf(out, "%s\n", g.Body)
 			}
 			return nil
 		},
