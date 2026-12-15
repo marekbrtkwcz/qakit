@@ -1,5 +1,6 @@
 # Maestro smoke flow — run with `npm run maestro` (needs a device/emulator
-# connected and the app installed; CI uses `npm run maestro:dry-run`).
+# connected and the app installed; CI validates the flow structure device-free
+# via `npm run smoke`).
 appId: ${APP_PACKAGE}
 ---
 - launchApp

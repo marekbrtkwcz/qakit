@@ -116,3 +116,36 @@ func TestRequiredToolsForPresetPact(t *testing.T) {
 		t.Fatalf("pact preset should require node and pact, got %v", tools)
 	}
 }
+
+// The mobile-e2e device probes (maestro, appium, adb) are known optional
+// tools with install hints; only maestro is promoted to required by the
+// preset, the device-farm tools stay optional.
+func TestRunMobileDeviceToolProbes(t *testing.T) {
+	lookup := func(bin string) (string, error) {
+		return "", errors.New("missing")
+	}
+
+	results, err := doctor.Run([]string{"maestro", "appium", "adb"}, "linux", lookup)
+	if err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if len(results) != 3 {
+		t.Fatalf("expected 3 results, got %d", len(results))
+	}
+	for _, r := range results {
+		if r.Found {
+			t.Errorf("%s should be reported missing with the fake lookup", r.Tool.Name)
+		}
+		if !r.Tool.Optional {
+			t.Errorf("%s must stay optional without a requiring preset/module", r.Tool.Name)
+		}
+		if r.InstallHint == "" {
+			t.Errorf("%s needs a linux install hint", r.Tool.Name)
+		}
+	}
+
+	_, err = doctor.Run([]string{"nope"}, "linux", lookup)
+	if err == nil || !strings.Contains(err.Error(), "adb") || !strings.Contains(err.Error(), "appium") {
+		t.Fatalf("unknown-tool error should list the mobile device probes, got: %v", err)
+	}
+}

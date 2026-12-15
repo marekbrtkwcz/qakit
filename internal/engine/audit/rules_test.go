@@ -301,6 +301,91 @@ func TestAuditDisableFromManifestAndValidation(t *testing.T) {
 	}
 }
 
+func TestAuditDetectsMobileAntipatterns(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"tests/mobile/login.spec.ts": `describe("login", () => {
+  it("waits with hard sleeps", async () => {
+    await driver.pause(2000);
+    await browser.pause(500);
+  });
+});
+`,
+		"src/screens/LoginScreen.ts": `export class LoginScreen {
+  get submitButton() {
+    return $("//android.widget.Button[2]");
+  }
+  async rows() {
+    return $$("//android.widget.ListView//android.widget.TextView");
+  }
+  get okButton() {
+    return $("~login-button");
+  }
+}
+`,
+		"wdio.conf.ts": `export default {
+  mochaOpts: { timeout: 120_000, retries: config.ci ? 1 : 0 },
+};
+`,
+		"wdio.conf.retry.ts": `export default {
+  mochaOpts: { retries: 2 },
+};
+`,
+		"wdio.conf.noretry.ts": `export default {
+  mochaOpts: { retries: 0 },
+};
+`,
+	}
+	for rel, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := map[string]int{}
+	for _, f := range res.Findings {
+		switch f.Rule {
+		case RuleHardSleep:
+			got["hard-sleep:"+f.Path]++
+		case RuleFragileSelector:
+			got["fragile-selector:"+f.Path]++
+		case RuleRunnerWeakening:
+			got["runner-weakening:"+f.Path]++
+		}
+	}
+	if got["hard-sleep:tests/mobile/login.spec.ts"] != 2 {
+		t.Errorf("expected 2 hard-sleep findings (driver.pause, browser.pause), got %v (all=%+v)", got, res.Findings)
+	}
+	if got["fragile-selector:src/screens/LoginScreen.ts"] != 2 {
+		t.Errorf("expected 2 fragile-selector findings ($('//...') and $$(\"xpath=...\")) in the Screen Object, got %v (all=%+v)", got, res.Findings)
+	}
+	if got["runner-weakening:wdio.conf.ts"] != 1 || got["runner-weakening:wdio.conf.retry.ts"] != 1 {
+		t.Errorf("expected runner-weakening for conditional (retries: ci ? 1 : 0) and literal (retries: 2) retries, got %v (all=%+v)", got, res.Findings)
+	}
+	if got["runner-weakening:wdio.conf.noretry.ts"] != 0 {
+		t.Errorf("retries: 0 must not trigger runner-weakening, got %+v", res.Findings)
+	}
+	if strings.Contains(strings.Join(resFindingsSnippets(res), "\n"), "~login-button") {
+		t.Errorf("accessibility-id selector $(\"~login-button\") must not trigger a finding, got %+v", res.Findings)
+	}
+}
+
+func resFindingsSnippets(res Result) []string {
+	out := make([]string, 0, len(res.Findings))
+	for _, f := range res.Findings {
+		out = append(out, f.Snippet)
+	}
+	return out
+}
+
 func TestAuditDetectsSilentPlaywrightRetries(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{

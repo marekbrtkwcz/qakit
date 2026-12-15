@@ -103,8 +103,8 @@ var ruleExplanations = map[Rule]RuleExplanation{
 	RuleHardSleep: {
 		Rule:          RuleHardSleep,
 		Summary:       ruleDescriptions[RuleHardSleep],
-		Why:           "Fixed sleeps (`page.waitForTimeout`, `time.sleep`, `time.Sleep`, `new Promise(r => setTimeout(r, ...))`, `cy.wait(5000)`) create timing races: too short and the test flakes under CI load; too long and the suite slows to a crawl.",
-		Fix:           "Await an explicit condition: Playwright web-first assertions (`await expect(locator).toBeVisible()`), network/DOM events, channels/contexts in Go, or fake timers (`vi.useFakeTimers`, `page.clock`).",
+		Why:           "Fixed sleeps (`page.waitForTimeout`, `driver.pause`/`browser.pause`, `time.sleep`, `time.Sleep`, `new Promise(r => setTimeout(r, ...))`, `cy.wait(5000)`) create timing races: too short and the test flakes under CI load; too long and the suite slows to a crawl.",
+		Fix:           "Await an explicit condition: Playwright web-first assertions (`await expect(locator).toBeVisible()`), WebdriverIO `waitForDisplayed`/`waitForExist`, network/DOM events, channels/contexts in Go, or fake timers (`vi.useFakeTimers`, `page.clock`).",
 		BadExample:    `await page.waitForTimeout(2000);`,
 		GoodExample:   `await expect(page.getByRole("status")).toHaveText("Saved");`,
 		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="helper subprocess blocks to test timeout cancellation"`,
@@ -121,8 +121,8 @@ var ruleExplanations = map[Rule]RuleExplanation{
 	RuleFragileSelector: {
 		Rule:          RuleFragileSelector,
 		Summary:       ruleDescriptions[RuleFragileSelector],
-		Why:           "Positional indexes (`.nth(N)`) and raw XPath (`locator(\"xpath=...\")`, `locator(\"//div[3]/...\")`) couple tests to incidental DOM layout so harmless markup changes break the suite.",
-		Fix:           "Use resilient, user-facing locators (`getByRole`, `getByLabel`, `getByText`, `getByTestId`) or filter by accessible content (`filter({ hasText: ... })`).",
+		Why:           "Positional indexes (`.nth(N)`) and raw XPath (`locator(\"xpath=...\")`, `locator(\"//div[3]/...\")`, WebdriverIO `$(\"//...\")`/`$$(\"//...\")`) couple tests to incidental DOM layout so harmless markup changes break the suite.",
+		Fix:           "Use resilient, user-facing locators (`getByRole`, `getByLabel`, `getByText`, `getByTestId`) or filter by accessible content (`filter({ hasText: ... })`); in WebdriverIO prefer accessibility ids (`~id`) or test tags.",
 		BadExample:    `await page.locator("xpath=//div[3]/button").click();\nawait page.locator(".row").nth(2).click();`,
 		GoodExample:   `await page.getByRole("row", { name: /Invoice #42/ }).getByRole("button", { name: "Open" }).click();`,
 		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="third-party widget lacks accessible roles"`,

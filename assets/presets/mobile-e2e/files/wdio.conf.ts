@@ -38,10 +38,15 @@ export const wdioConfig = {
   ],
   services: ["appium"],
   framework: "mocha",
-  reporters: ["spec"],
+  // JUnit XML export feeds `qakit report --junit wdio-report/junit`
+  // (flaky-case analysis) and `qakit report --allure <dir>`.
+  reporters: ["spec", ["junit", { outputDir: "./wdio-report/junit" }]],
   mochaOpts: {
     timeout: 120_000,
-    retries: config.ci ? 1 : 0,
+    // Zero retries everywhere: a flaky test must fail the gate, never pass on
+    // a retry. "Green twice" is two full runs, not retries; any retry needs a
+    // qakit-waiver.
+    retries: 0,
   },
   logLevel: "warn",
   outputDir: "wdio-logs",

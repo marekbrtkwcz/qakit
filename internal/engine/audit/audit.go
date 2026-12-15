@@ -192,6 +192,12 @@ var (
 		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*(?:eslint-disable(?:-next-line|-line)?|biome-ignore)\b`)},
 		{rule: RuleSuppressType, re: regexp.MustCompile(`(?://|/\*)\s*@ts-(?:ignore|expect-error|nocheck)\b`)},
 		{rule: RuleDebugLeftover, re: regexp.MustCompile(`\b(?:page|frame)\.pause\s*\(\s*\)|\bdebugger\s*(?:;|$)`)},
+		// WebdriverIO hard sleep: driver.pause(ms)/browser.pause(ms) in any
+		// JS/TS file (specs and Screen Objects alike).
+		{rule: RuleHardSleep, re: regexp.MustCompile(`\b(?:driver|browser)\.pause\s*\(`)},
+		// WebdriverIO XPath locator: $("//...") / $$("xpath=...") in any
+		// JS/TS file — Screen Objects in src/ are banned from XPath too.
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\$\$?\s*\(\s*['"\x60](?:xpath=|//)`), matchStrings: true},
 		{rule: RuleInsecureClient, re: regexp.MustCompile(`\bignoreHTTPSErrors\s*:\s*true\b|\brejectUnauthorized\s*:\s*false\b`)},
 	}
 	goTestSkipRule = rulePattern{
@@ -273,8 +279,10 @@ var (
 		hardcodedSecretRule,
 		prodURLInTestRule,
 	}
+	// Conditional retries (e.g. `retries: config.ci ? 1 : 0` in wdio.conf.ts)
+	// are silent retries too: the ternary branch must fail the audit.
 	runnerConfigRules = []rulePattern{
-		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))|\bretries\s*:\s*(?:[1-9]\d*|\[)`)},
+		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))|\bretries\s*:\s*(?:[1-9]\d*|\[|[^,\n]*\?\s*[1-9]\d*\s*:)`)},
 	}
 
 	waiverMarkerRe = regexp.MustCompile(`(?i)qakit-waiver\s*:\s*(.+)$`)
@@ -545,7 +553,8 @@ func isRunnerConfigFile(lower string) bool {
 	}
 	return strings.HasPrefix(base, "vitest.config.") ||
 		strings.HasPrefix(base, "jest.config.") ||
-		strings.HasPrefix(base, "playwright.config.")
+		strings.HasPrefix(base, "playwright.config.") ||
+		strings.HasPrefix(base, "wdio.conf.")
 }
 
 func rulesForFile(relSlash string) []rulePattern {

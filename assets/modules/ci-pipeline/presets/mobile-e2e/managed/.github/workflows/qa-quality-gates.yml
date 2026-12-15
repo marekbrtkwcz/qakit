@@ -27,14 +27,14 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
-      - name: Unit tests + Maestro flow dry-run (device-free smoke, green twice in a row)
+      - name: Unit tests + Maestro flow structural check (device-free smoke, green twice in a row)
         run: npm run smoke && npm run smoke
       # Device tests (WebdriverIO/Appium + Maestro flows) need an emulator or a
       # device farm: they run only when the MOBILE_DEVICE repository variable is
       # set (e.g. a self-hosted runner with an Android emulator attached).
       - name: Warn if no device farm is configured
         if: ${{ vars.MOBILE_DEVICE == '' }}
-        run: echo "::warning::MOBILE_DEVICE repository variable is not set — skipping on-device mobile tests. Device-free smoke (unit + maestro dry-run) already ran above."
+        run: echo "::warning::MOBILE_DEVICE repository variable is not set — skipping on-device mobile tests. Device-free smoke (unit + flow structural check) already ran above."
       - name: On-device mobile tests
         if: ${{ vars.MOBILE_DEVICE != '' }}
         run: npm run test:mobile && npm run maestro

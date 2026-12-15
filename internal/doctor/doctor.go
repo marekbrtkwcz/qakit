@@ -412,6 +412,21 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			// Optional Android Platform-Tools probe for the mobile-e2e preset:
+			// local device/emulator runs need adb (maestro and Appium both
+			// drive devices through it).
+			Name:           "adb",
+			Binary:         "adb",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			InstallHint: map[string]string{
+				"windows": "winget install --id Google.PlatformTools -e",
+				"darwin":  "brew install --cask android-platform-tools",
+				"linux":   "sudo apt-get install -y adb",
+			},
+		},
+		{
 			// Optional renderer for `qakit report --allure`: turns the exported
 			// Allure 2 result files into HTML (allure serve/ generate).
 			Name:           "allure",

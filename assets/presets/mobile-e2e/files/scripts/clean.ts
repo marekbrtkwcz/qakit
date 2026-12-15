@@ -20,6 +20,10 @@ const TARGET_PATHS = [
   "k6-summary.json",
   "junit.xml",
   "test-results.xml",
+  "wdio-report",
+  "wdio-logs",
+  "maestro-report",
+  "screenshots",
 ] as const;
 
 const TARGET_EXTENSIONS = [".sarif", ".har"] as const;
