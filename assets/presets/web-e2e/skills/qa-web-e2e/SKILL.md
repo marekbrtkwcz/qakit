@@ -13,10 +13,11 @@ description: Enforce Playwright E2E standards — 3-layer API architecture, Page
 - **Zero Console & 5xx Background Noise:** Import `test` from `src/fixtures/test.ts` so uncaught `pageerror` exceptions and unexpected HTTP `5xx` responses fail the test automatically.
 - **UI + API Verification:** For state-mutating flows (create/update/delete), assert both the visible UI outcome and the persisted API state.
 - **Contract Validation:** Validate API payloads used for setup or verification against Zod schemas (`schema.parse(...)`).
-- **Failure Diagnostics & Linting:** Keep `trace: "retain-on-failure"`, `screenshot: "only-on-failure"`, and `video: "retain-on-failure"` in `playwright.config.ts`, scrub PII/auth tokens from recorded HARs and trace artifacts, and pass `npm run lint` (Biome) + `npm run typecheck`.
+- **Failure Diagnostics & Linting:** Keep `trace: "retain-on-failure"`, `screenshot: "only-on-failure"`, and `video: "retain-on-failure"` in `playwright.config.ts`, prefer WebP for CI screenshots and concise reporters (`failures-only` / `list` + JUnit) so agent/CI logs stay focused, scrub PII/auth tokens from recorded HARs and trace artifacts, and pass `npm run lint` (Biome) + `npm run typecheck`.
+- **Aria Snapshots & WebAuthn (`Playwright 1.61–1.66`):** Prefer `toMatchAriaSnapshot(...)` for OS-independent UI/accessibility structure before pixel-diff screenshots; use virtual WebAuthn authenticators for passkey login flows and `AbortSignal` when cancelling long-running operations; use exclusive test locks (`v1.65`) for narrow shared-resource serialization instead of disabling `fullyParallel` globally.
 
 ## Non-Negotiable Bans
-- **Zero `waitForTimeout`:** Never use arbitrary sleeps (`page.waitForTimeout`, `setTimeout`). Use web-first assertions (`expect(locator).toBeVisible()`) or explicit network/state waits.
+- **Zero `waitForTimeout` & Zero Silent Retries:** Never use arbitrary sleeps (`page.waitForTimeout`, `setTimeout`) and keep `retries: 0` in `playwright.config.ts` and `test.describe.configure`. Error-condition retry arrays (`v1.66`) or `retryStrategy: "deferred" | "isolated"` require an explicit `qakit-waiver` for a documented infrastructure fault — never to mask flaky tests. Use web-first assertions (`expect(locator).toBeVisible()`) or explicit network/state waits.
 - **No Unstubbed 3rd-Party Calls:** Never let tests call external 3rd-party APIs (payments, analytics, maps, email) live — intercept them deterministically with `page.route(...)` or recorded HARs.
 - **Lifecycle Cleanup Only:** Use Playwright fixtures or `test.afterEach` for teardown — never ad-hoc `try/finally` inside test bodies.
 - **Resilient Locators:** Prefer `getByRole`, `getByLabel`, `getByTestId`; forbid brittle CSS chains and XPath.

@@ -253,6 +253,7 @@ var (
 		{rule: RuleForcedAction, re: regexp.MustCompile(`\.(?:click|dblclick|tap|fill|check|uncheck|hover|selectOption|dragTo|setInputFiles|dispatchEvent)\s*\([^)]*[{,]\s*force\s*:\s*true\b`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.nth\s*\(\s*\d+\s*\)`)},
 		{rule: RuleFragileSelector, re: regexp.MustCompile(`\blocator\s*\(\s*['"\x60](?:xpath=|//)`), matchStrings: true},
+		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`\btest\.describe\.configure\s*\([^)]*\bretries\s*:\s*(?:[1-9]\d*|\[)`)},
 		hardcodedSecretRule,
 		prodURLInTestRule,
 	}
@@ -268,7 +269,7 @@ var (
 		prodURLInTestRule,
 	}
 	runnerConfigRules = []rulePattern{
-		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))`)},
+		{rule: RuleRunnerWeakening, re: regexp.MustCompile(`--passWithNoTests\b|["']?passWithNoTests["']?\s*:\s*true\b|\b(?:pytest|addopts)\b[^\n]*(?:-k\s+["']?not\b|--deselect(?:=|\s))|\bretries\s*:\s*(?:[1-9]\d*|\[)`)},
 	}
 
 	waiverMarkerRe = regexp.MustCompile(`(?i)qakit-waiver\s*:\s*(.+)$`)
@@ -709,6 +710,11 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 				}
 			case RuleSuppressLint, RuleSuppressType:
 				target = commentLine
+			case RuleRunnerWeakening:
+				if lang == langJS {
+					isCodeRule = true
+					target = codeLine
+				}
 			}
 			if !rp.re.MatchString(target) || (rp.unless != nil && rp.unless.MatchString(target)) {
 				continue

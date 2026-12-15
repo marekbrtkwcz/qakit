@@ -299,3 +299,52 @@ func TestAuditDisableFromManifestAndValidation(t *testing.T) {
 		t.Fatal("expected error when disabling unknown rule")
 	}
 }
+
+func TestAuditDetectsSilentPlaywrightRetries(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"playwright.config.ts": `export default {
+  retries: 2,
+};
+`,
+		"playwright.cond.config.ts": `export default {
+  retries: [{ match: /ECONNRESET/, count: 1 }],
+};
+`,
+		"vitest.config.ts": `export default {
+  test: { retries: 0 },
+};
+`,
+		"e2e/flaky.spec.ts": `import { test } from "@playwright/test";
+test.describe.configure({ retries: 2 });
+// test.describe.configure({ retries: 3 });
+test("works", () => {});
+`,
+	}
+	for rel, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	res, err := Run(Options{Dir: dir, Now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := map[string]int{}
+	for _, f := range res.Findings {
+		if f.Rule == RuleRunnerWeakening {
+			got[f.Path]++
+		}
+	}
+	if got["playwright.config.ts"] != 1 || got["e2e/flaky.spec.ts"] != 1 {
+		t.Errorf("expected runner-weakening in playwright.config.ts and e2e/flaky.spec.ts, got %v (all=%+v)", got, res.Findings)
+	}
+	if got["vitest.config.ts"] != 0 {
+		t.Errorf("retries: 0 must not trigger runner-weakening, got %+v", res.Findings)
+	}
+}

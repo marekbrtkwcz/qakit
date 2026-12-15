@@ -135,6 +135,19 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			Name:           "bun",
+			Binary:         "bun",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			MinVersion:     "1.2",
+			InstallHint: map[string]string{
+				"windows": "winget install --id Oven-sh.Bun -e",
+				"darwin":  "brew install oven-sh/tap/bun",
+				"linux":   "curl -fsSL https://bun.sh/install | bash",
+			},
+		},
+		{
 			Name:           "python",
 			Binary:         "python3",
 			Category:       "runtime",

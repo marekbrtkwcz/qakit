@@ -21,6 +21,7 @@ description: Enforce deterministic WCAG 2.2 AA accessibility (axe-core, keyboard
 - **Dialog / Modal:** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, focus trapped inside while open, Escape dismisses, focus returns to trigger on close.
 - **Combobox & Tabs:** `role="combobox"` (`aria-expanded`, `aria-controls`) with `role="option"` (`aria-selected`); `role="tablist"` / `role="tab"` (`aria-selected`, `aria-controls`) / `role="tabpanel"` with arrow-key navigation.
 - **Landmarks & Live Regions:** Single `<main>`, unique `aria-label` when multiple `<nav>` exist, `aria-live="polite"` / `role="status"` for status updates, `aria-live="assertive"` / `role="alert"` strictly for urgent errors.
+- **ARIA Tree Snapshots:** Use Playwright `expect(landmark).toMatchAriaSnapshot(...)` to lock down heading hierarchy, roles, and accessible names without OS/font screenshot flakiness.
 
 ## Non-Negotiable Rules
 - Never suppress axe-core rules globally; document any narrow element-level exception in `AGENTS.md` with an owner and issue reference.

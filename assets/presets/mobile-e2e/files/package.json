@@ -11,7 +11,6 @@
     "test": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "test:mobile": "wdio run wdio.conf.ts",
     "maestro": "maestro test flows/",
-    "maestro:dry-run": "maestro test --dry-run flows/",
     "smoke": "node --experimental-strip-types scripts/smoke.ts",
     "deps:check": "npx --yes npm-check-updates",
     "deps:update": "npx --yes npm-check-updates -u --target minor && npm install",

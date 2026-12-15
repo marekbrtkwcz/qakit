@@ -13,6 +13,10 @@ test.describe("visual regression", () => {
 		await page.evaluate(() => document.fonts.ready);
 
 		const dynamicMask = page.locator('[data-testid="timestamp"], [data-testid="live-badge"]');
+		await expect(page.getByRole("main")).toMatchAriaSnapshot(`
+			- main:
+			  - heading [level=1]
+		`);
 		await expect(page).toHaveScreenshot("landing-hero.png", {
 			animations: "disabled",
 			mask: [dynamicMask],
