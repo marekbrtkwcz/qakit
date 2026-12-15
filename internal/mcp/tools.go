@@ -337,6 +337,10 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			// detection field (never installs it implicitly; pass preset to
 			// install the suggested one).
 			Detect *bool `json:"detect"`
+			// Git defaults to false, unlike the CLI: an agent never creates a
+			// repository or a commit in the user's directory unless the call
+			// asks for it explicitly.
+			Git *bool `json:"git"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
@@ -356,6 +360,7 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			QakitVersion:    s.version,
 			DetectPreset:    detect,
 			OverlayApprover: denyRemoteFetch,
+			GitInit:         args.Git != nil && *args.Git,
 		})
 		if err != nil {
 			return toolError(err), nil

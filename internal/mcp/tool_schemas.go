@@ -256,6 +256,10 @@ func (s *Server) listTools() []Tool {
 					},
 					"dry_run": map[string]any{"type": "boolean", "description": "Preview planned changes without writing to disk."},
 					"force":   map[string]any{"type": "boolean", "description": "Overwrite existing managed files (never overwrites local overlays)."},
+					"git": map[string]any{
+						"type":        "boolean",
+						"description": "Create a Git repository with one initial commit of the files init wrote (default false over MCP, unlike the CLI; never creates a nested repository inside an existing work tree).",
+					},
 				},
 			},
 		},

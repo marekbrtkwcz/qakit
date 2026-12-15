@@ -362,5 +362,11 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
+### Nadchodzące `v1.11.0` — `qakit init` zakłada repozytorium Git (w `[Unreleased]`)
+* [x] **`qakit init` + Git (`internal/engine/gitinit.go`):** świeży katalog dostaje `git init -b main` i jeden commit inicjalny z plikami zapisanymi przez init oraz `.qakit.json` (ignorowane ścieżki nigdy nie są wymuszane, brak tożsamości → jawna tożsamość zapasowa `qakit <qakit@localhost>` z ostrzeżeniem, brak gita → pominięcie zamiast błędu), dzięki czemu `verify --changed/--since`, `audit --since` i `watch` nie startują od „unknown revision”.
+* [x] **Guardy i raportowanie:** katalog wewnątrz istniejącego drzewa roboczego jest nietknięty (żadnych repo zagnieżdżonych), `git-hooks` ustawia `core.hooksPath=.githooks`, `--dry-run` tylko planuje, `--no-git` wyłącza, `--json` raportuje blok `git`, a MCP `qakit_init` przyjmuje `git` (domyślnie `false`).
+
+---
+
 ### Backlog (na później — `v1.9.0+`)
 * [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `dotnet-playwright`.

@@ -63,6 +63,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 		noDetect             bool
 		recursive            bool
 		installDeps          bool
+		noGit                bool
 	)
 
 	cmd := &cobra.Command{
@@ -103,7 +104,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			}
 
 			if recursive {
-				return runInitRecursive(cmd, opts, dir, preset, overlay, requireSignedOverlay, selectedAdapters, modules, goModule, dryRun, force, !noDetect, installDeps)
+				return runInitRecursive(cmd, opts, dir, preset, overlay, requireSignedOverlay, selectedAdapters, modules, goModule, dryRun, force, !noDetect, installDeps, !noGit)
 			}
 
 			res, err := engine.Init(engine.InitOptions{
@@ -121,6 +122,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 				// from an existing .qakit.json still needs approval.
 				OverlayApprover:      overlayApprover(cmd, opts, overlay != ""),
 				OverlayRequireSigned: requireSignedOverlay,
+				GitInit:              !noGit,
 			})
 			if err != nil {
 				return err
@@ -178,6 +180,9 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			if !res.DryRun {
 				fmt.Fprintf(out, "\n%sManifest written to .qakit.json\n", headerPrefix("📦", plain))
 			}
+			if res.Git != nil {
+				fmt.Fprintf(out, "\n%sGit: %s\n", headerPrefix("🌱", plain), gitSummary(res.Git))
+			}
 			if res.Conflicts > 0 {
 				return exitError(ExitCodeConflicts, fmt.Errorf("init skipped %d managed file(s) with conflicts (exit code %d); re-run with --force to overwrite them", res.Conflicts, ExitCodeConflicts))
 			}
@@ -223,11 +228,12 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, Python project files, playwright.config); keep the ai-overlay default silently")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Initialize every workspace matching the root .qakit.json \"workspaces\" globs that has no .qakit.json yet (already-initialized ones are skipped; use 'qakit sync --recursive' for them). Requires a root .qakit.json with workspaces globs")
 	cmd.Flags().BoolVar(&installDeps, "install", false, "Run npm install in the target directory after creating files (plus npx playwright install chromium for web-e2e; skipped on --dry-run)")
+	cmd.Flags().BoolVar(&noGit, "no-git", false, "Do not create a Git repository. By default init runs 'git init -b main' plus one initial commit of the files it wrote when the target is not already inside a Git work tree (a nested repository is never created, and git-hooks attaches core.hooksPath=.githooks)")
 
 	return cmd
 }
 
-func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, overlay string, requireSignedOverlay bool, adapters, modules []string, goModule string, dryRun, force, detect, installDeps bool) error {
+func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, overlay string, requireSignedOverlay bool, adapters, modules []string, goModule string, dryRun, force, detect, installDeps, gitInit bool) error {
 	res, err := engine.InitRecursive(engine.InitOptions{
 		Dir:                  dir,
 		Preset:               preset,
@@ -241,6 +247,7 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 		DetectPreset:         detect,
 		OverlayApprover:      overlayApprover(cmd, opts, overlay != ""),
 		OverlayRequireSigned: requireSignedOverlay,
+		GitInit:              gitInit,
 	})
 	if err != nil {
 		return err
@@ -271,6 +278,9 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 				continue
 			}
 			fmt.Fprintf(out, "  preset=%s adapters=%s\n", w.Init.Preset, strings.Join(w.Init.Adapters, ","))
+			if w.Init.Git != nil {
+				fmt.Fprintf(out, "  git: %s\n", gitSummary(w.Init.Git))
+			}
 		}
 		if res.Failed() == 0 && res.Conflicts() > 0 {
 			fmt.Fprintf(out, "\n%s%d conflict(s) across workspaces; re-run with --force to overwrite managed files.\n", headerPrefix("⚠️", plain), res.Conflicts())
@@ -303,6 +313,25 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 		}
 	}
 	return nil
+}
+
+// gitSummary renders the init Git step for both the single-repository output
+// and the --recursive workspace listing.
+func gitSummary(g *engine.GitInitResult) string {
+	switch {
+	case g.Skipped != "":
+		return g.Skipped
+	case g.Initialized:
+		summary := "initialized on branch " + g.Branch
+		if g.Commit != "" {
+			summary += " (commit " + g.Commit + ")"
+		}
+		if g.Files > 0 {
+			summary += fmt.Sprintf(", %d file(s) committed", g.Files)
+		}
+		return summary
+	}
+	return "nothing to do"
 }
 
 // splitCSVFlag splits a comma-separated flag value, trimming whitespace.

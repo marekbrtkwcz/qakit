@@ -104,6 +104,12 @@ qakit init --preset ai-overlay --overlay https://github.com/acme/qa-overlay.git#
 qakit init --dir ./path/to/repo
 qakit init --dir ./path/to/repo --no-detect   # keep the ai-overlay default
 
+# A fresh directory is put under Git too: init runs `git init -b main` and commits
+# what it wrote (never a nested repository, never an ignored file; git-hooks also
+# sets core.hooksPath=.githooks; --dry-run only plans it)
+qakit init --preset web-e2e --adapters all --dir ./path/to/repo
+qakit init --preset ai-overlay --no-git --dir ./path/to/repo   # keep it out of Git
+
 # Generate a single file following the active preset's conventions
 # (never overwrites an existing file without --force, never tracked in .qakit.json)
 qakit gen test tests/api/login.spec.ts          # test file (correlation headers with ci-diagnostics)

@@ -55,6 +55,11 @@ type InitOptions struct {
 	// commits immediately (even before .qakit.json exists) and persists
 	// overlayRequireSigned: true in .qakit.json.
 	OverlayRequireSigned bool
+	// GitInit creates a Git repository with one initial commit of the files
+	// init wrote, unless the target already lives in a work tree (a nested
+	// repository is never created) or git is unavailable. Off by default so
+	// engine callers that must not touch history (MCP, tests) stay explicit.
+	GitInit bool
 }
 
 // InitResult summarizes what init planned or applied.
@@ -73,6 +78,8 @@ type InitResult struct {
 	// default one unless --preset named the detected preset explicitly.
 	Detected  bool            `json:"detected,omitempty"`
 	Detection *StackDetection `json:"detection,omitempty"`
+	// Git reports the Git step: nil when GitInit was not requested.
+	Git *GitInitResult `json:"git,omitempty"`
 }
 
 // Init renders the selected preset, modules, and adapters, writes files (unless DryRun),
@@ -163,6 +170,19 @@ func Init(opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 
+	// Git comes last: the files must be on disk, and the initial commit must
+	// hold exactly what this run wrote. The manifest is not part of Files, so
+	// it is added explicitly — an untracked .qakit.json would be invisible to
+	// `git diff` and to --recursive workspace selection. Warnings never fail
+	// the init.
+	var gitRes *GitInitResult
+	warnings := out.Warnings
+	if opts.GitInit {
+		var gitWarnings []string
+		gitRes, gitWarnings = initGitRepo(opts.Dir, createdPaths(out.Files), out.Modules, opts.DryRun)
+		warnings = append(warnings, gitWarnings...)
+	}
+
 	return InitResult{
 		Dir:       opts.Dir,
 		Preset:    preset,
@@ -171,10 +191,11 @@ func Init(opts InitOptions) (InitResult, error) {
 		Adapters:  out.Adapters,
 		DryRun:    opts.DryRun,
 		Conflicts: out.Conflicts,
-		Warnings:  out.Warnings,
+		Warnings:  warnings,
 		Files:     out.Files,
 		Detected:  detection != nil && detection.Preset != "",
 		Detection: detection,
+		Git:       gitRes,
 	}, nil
 }
 
