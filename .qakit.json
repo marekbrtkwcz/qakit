@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "qakitVersion": "1.11.0",
+  "qakitVersion": "1.12.0",
   "preset": "ai-overlay",
   "modules": [
     "bug-triage"

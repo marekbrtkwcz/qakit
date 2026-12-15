@@ -28,8 +28,9 @@ flowchart LR
     V190["v1.9.0 ✅<br/>qakit radar + OSV + MCP, report --html,<br/>explain guides, bug-bash, references/*.md,<br/>Win11 icon, plugin manifests"]
     V1100["v1.10.0 ✅<br/>site-crawl, web-scraping,<br/>mobile-e2e audit + adb + JUnit"]
     V1110["v1.11.0 ✅<br/>init zakłada repo Git,<br/>web-e2e = ESM"]
+    V1120["v1.12.0 ✅<br/>qa-pipeline core orchestrator"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110 --> V1120
 ```
 
 ---
@@ -86,7 +87,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.11.0",
+  "qakitVersion": "1.12.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -367,6 +368,9 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **`qakit init` + Git (`internal/engine/gitinit.go`):** świeży katalog dostaje `git init -b main` i jeden commit inicjalny z plikami zapisanymi przez init oraz `.qakit.json` (ignorowane ścieżki nigdy nie są wymuszane, brak tożsamości → jawna tożsamość zapasowa `qakit <qakit@localhost>` z ostrzeżeniem, brak gita → pominięcie zamiast błędu), dzięki czemu `verify --changed/--since`, `audit --since` i `watch` nie startują od „unknown revision”.
 * [x] **Guardy i raportowanie:** katalog wewnątrz istniejącego drzewa roboczego jest nietknięty (żadnych repo zagnieżdżonych), `git-hooks` ustawia `core.hooksPath=.githooks`, `--dry-run` tylko planuje, `--no-git` wyłącza, `--json` raportuje blok `git`, a MCP `qakit_init` przyjmuje `git` (domyślnie `false`).
 * [x] **`web-e2e` jako ESM (`assets/presets/web-e2e/files/package.json`):** `"type": "module"` jak w pozostałych presetach JS/TS.
+
+### Wydanie `v1.12.0` — `qa-pipeline` core orchestrator skill ✅ *(zrealizowane)*
+* [x] **Core skill `qa-pipeline` (`assets/core/skills/qa-pipeline/SKILL.md`):** pojedynczy punkt wejścia uruchamiający 4-etapowy łańcuch QA (`qa-planner` → `qa-writer` → `qa-refactor` → `qa-review`) we wszystkich 12 adapterach i presetach, z automatycznym routingiem wyjątków (`qa-bug-triage`, `qa-flaky-hunter`, Fast-Track), bramkami `qakit audit` / `qakit verify` (2x green) i niezależnym `qa-review` + Approval Gate.
 
 ---
 
