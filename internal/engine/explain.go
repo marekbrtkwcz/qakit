@@ -84,7 +84,7 @@ var offlineGuides = []GuideInfo{
 		Summary: "How qa-planner, qa-writer, qa-refactor, and qa-review fit together",
 		Body: `1. Choose scope:
    - Full 4-stage pipeline (new features, multi-file suites, risky flows):
-     qa-planner -> qa-writer -> qa-refactor -> qa-review
+     invoke 'qa-pipeline' (qa-planner -> qa-writer -> qa-refactor -> qa-review)
    - Fast-Track (small regression or 1-file fix):
      qa-writer -> qakit audit & qakit verify (green twice)
 

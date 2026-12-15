@@ -65,6 +65,10 @@
       "sha256": "40014f5893e8089fb2dc6ec635f3669abff055f859f2a9bdb41326eb92d2811a",
       "managed": true
     },
+    ".agents/skills/qa-pipeline/SKILL.md": {
+      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "managed": true
+    },
     ".agents/skills/qa-planner/SKILL.md": {
       "sha256": "f447a2559339920afc8e5b91f5e8c81eea2e144a159c97f4e879db3e1ba26141",
       "managed": true
@@ -90,7 +94,7 @@
       "managed": true
     },
     ".agents/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
+      "sha256": "079635594c31128d32c54109504aa378f0f6d583d9e4d17cf74eed57a222a493",
       "managed": true
     },
     ".agents/skills/qa-writer/SKILL.md": {
@@ -133,12 +137,16 @@
       "sha256": "8696cb00ddae5030ec02588e347868471f65a2a48263f83050d9f6627d2dcdf8",
       "managed": true
     },
+    ".claude/skills/qa-pipeline/SKILL.md": {
+      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "managed": true
+    },
     ".claude/skills/qa-quality-gates/SKILL.md": {
       "sha256": "42b30ca4a7abfe40d59a16c4f1902383f22b42756a06781f2db99462385185e5",
       "managed": true
     },
     ".claude/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
+      "sha256": "079635594c31128d32c54109504aa378f0f6d583d9e4d17cf74eed57a222a493",
       "managed": true
     },
     ".cursor/agents/qa-flaky-hunter.md": {
@@ -233,12 +241,16 @@
       "sha256": "8696cb00ddae5030ec02588e347868471f65a2a48263f83050d9f6627d2dcdf8",
       "managed": true
     },
+    ".opencode/skills/qa-pipeline/SKILL.md": {
+      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "managed": true
+    },
     ".opencode/skills/qa-quality-gates/SKILL.md": {
       "sha256": "42b30ca4a7abfe40d59a16c4f1902383f22b42756a06781f2db99462385185e5",
       "managed": true
     },
     ".opencode/skills/qa-workflow-routing/SKILL.md": {
-      "sha256": "9d0ab54973314a8cef28675a83c46d5a8e9b0248cfc30c37343961a318402889",
+      "sha256": "079635594c31128d32c54109504aa378f0f6d583d9e4d17cf74eed57a222a493",
       "managed": true
     },
     ".vibe/agents/qa-flaky-hunter.toml": {

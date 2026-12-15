@@ -6,7 +6,7 @@ description: Choose between the full 4-stage QA pipeline (Planner -> Writer -> R
 # QA Workflow Routing
 
 ## Full Pipeline (Default for New Coverage)
-Use `qa-planner` -> `qa-writer` -> `qa-refactor` -> `qa-review` when:
+Use `qa-pipeline` (`qa-planner` -> `qa-writer` -> `qa-refactor` -> `qa-review`) when:
 - Adding a new test suite, feature flow, or API contract coverage.
 - Touching shared fixtures, Page Objects, or API client layers.
 - Working on security, performance, or accessibility regression coverage.

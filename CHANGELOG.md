@@ -6,6 +6,9 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **New `qa-pipeline` core orchestrator skill (`assets/core/skills/qa-pipeline/SKILL.md`):** single-prompt entry point for running the full 4-stage QA workflow (`qa-planner` -> `qa-writer` -> `qa-refactor` -> `qa-review`) across all presets and test types (API, Web E2E, Mobile, Performance, Security, WCAG, unit/contract, LLM evals), with automatic routing to `qa-bug-triage` / `qa-flaky-hunter` / Fast-Track, active preset/module skill handoff, `qakit audit` + `qakit verify` (2x green) stage gates, and fresh-context `qa-review` + Approval Gate.
+
 ## [1.11.0] — 2026-12-15
 
 ### Added

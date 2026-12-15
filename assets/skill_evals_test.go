@@ -77,12 +77,26 @@ func TestSkillMetaEvalActivationNegativeAndRouting(t *testing.T) {
 	routing := mustFindSkill(t, core, "qa-workflow-routing")
 	for _, want := range []string{
 		"Full Pipeline",
+		"qa-pipeline",
 		"qa-planner", "qa-writer", "qa-refactor", "qa-review",
 		"Fast-Track",
 		"Bugfix / RCA", "qa-triage", "qa-bug-triage",
 	} {
 		if !strings.Contains(string(routing.RawContent), want) {
 			t.Errorf("qa-workflow-routing missing routing phrase %q", want)
+		}
+	}
+
+	pipeline := mustFindSkill(t, core, "qa-pipeline")
+	for _, want := range []string{
+		"AGENTS.md",
+		"qa-planner", "qa-writer", "qa-refactor", "qa-review",
+		"qa-bug-triage", "qa-flaky-hunter", "qa-workflow-routing",
+		"docs/test-plans/", "qakit audit", "qakit verify",
+		"Approval Gate", "fresh context",
+	} {
+		if !strings.Contains(string(pipeline.RawContent), want) {
+			t.Errorf("qa-pipeline missing required contract phrase %q", want)
 		}
 	}
 

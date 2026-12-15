@@ -6,7 +6,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 
 | Preset | Description |
 | :--- | :--- |
-| `ai-overlay` | Portable QA skills (`qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), `docs/test-plans/TEMPLATE.md`, and local `AGENTS.md` overlay. |
+| `ai-overlay` | Portable QA skills (`qa-pipeline`, `qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), `docs/test-plans/TEMPLATE.md`, and local `AGENTS.md` overlay. |
 | `web-e2e` | Playwright + TypeScript + Zod + Biome scaffold (3-layer API client, Page Objects, API `storageState` setup, `pageerror`/5xx fixture, `qa-web-e2e` skill). |
 | `web-scraping` | Ethical, deterministic data extraction scaffold (`cheerio` + Playwright + Zod + Biome, `robots.txt` compliance guard, rate limiting, offline HTML fixture tests, `qa-web-scraping` skill). |
 | `mobile-e2e` | Appium/WebdriverIO + Maestro mobile E2E scaffold (Screen Objects with accessibility-id locators, `wdio.conf.ts` from env, Maestro YAML flows in `flows/`, device-free `npm run smoke` in CI, `qa-mobile-e2e` skill). |
