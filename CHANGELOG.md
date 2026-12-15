@@ -9,6 +9,9 @@ to semantic versioning.
 ### Added
 - **`qakit init` creates the Git repository (`internal/engine/gitinit.go`, MCP `qakit_init`):** a target outside any work tree now gets `git init -b main` plus one initial commit holding exactly the files init wrote and `.qakit.json` (ignored paths are never force-added, and with no `user.name`/`user.email` configured the commit uses the reported fallback identity `qakit <qakit@localhost>`), so `verify --changed`/`--since`, `audit --since`, and `watch` no longer start from "unknown revision". A directory already inside a work tree is left untouched (no nested repository, which would make `git rev-parse --show-prefix` report `""` in a monorepo), `git-hooks` also sets `core.hooksPath=.githooks`, `--dry-run` only plans the step, a missing git binary skips it instead of failing, `--no-git` opts out, `--json` reports a `git` object (`initialized`, `branch`, `commit`, `files`, `skipped`), and an explicit `Git:` line appears in plain output. Over MCP the new `git` argument defaults to `false`.
 
+### Fixed
+- **`web-e2e` preset is now ESM (`assets/presets/web-e2e/files/package.json`):** `package.json` sets `"type": "module"` like every other JS/TS preset, so the ESM-syntax `playwright.config.ts`, `scripts/`, `src/`, and `tests/` files are unambiguously ES modules under `module: NodeNext` (previously the package defaulted to CommonJS even though all generated code used `import`).
+
 ## [1.10.0] — 2026-12-15
 
 ### Added

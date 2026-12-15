@@ -2,6 +2,7 @@
   "name": "{{projectName}}",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "clean": "tsx scripts/clean.ts",
     "lint": "biome lint .",
