@@ -6,6 +6,10 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Added
+- **New `site-crawl` attachable module (`assets/modules/site-crawl/`):** `qa-site-crawl` skill and bounded same-origin Playwright smoke-crawler (`tests/crawl.spec.ts`) for `web-e2e` checking `sitemap.xml` and internal links for 4xx/5xx, `console.error`/`pageerror`, broken images, and basic SEO/meta tags (`test-results/crawl-report.json`).
+- **New `web-scraping` domain preset (`assets/presets/web-scraping/`):** ethical, deterministic data extraction scaffold (`cheerio` + Playwright + Zod + Biome, `src/robots.ts` `robots.txt` compliance parser, `src/extractor.ts` pure parser, `scripts/scrape.ts`, `scripts/clean.ts`, `scripts/menu.ts`, and 100% offline HTML fixture tests under `tests/`, plus `detect`/`doctor`/`verify` integration — 12 presets and 16 modules total).
+
 ## [1.9.0] — 2026-12-15
 
 ### Added

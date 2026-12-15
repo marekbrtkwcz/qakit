@@ -527,7 +527,7 @@ func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
 		tools = append(tools, "node", "pact")
 	case "mobile-e2e":
 		tools = append(tools, "node", "maestro")
-	case "web-e2e", "vitest", "llm-evals", "qa-tooling":
+	case "web-e2e", "vitest", "llm-evals", "qa-tooling", "web-scraping":
 		tools = append(tools, "node")
 	case "perf-k6":
 		tools = append(tools, "k6", "node")

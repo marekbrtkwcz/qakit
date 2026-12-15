@@ -1,0 +1,30 @@
+{
+  "name": "{{projectName}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "clean": "tsx scripts/clean.ts",
+    "lint": "biome lint .",
+    "menu": "tsx scripts/menu.ts",
+    "scrape": "tsx scripts/scrape.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "deps:check": "npx --yes npm-check-updates",
+    "deps:update": "npx --yes npm-check-updates -u --target minor && npm install",
+    "deps:update:major": "npx --yes npm-check-updates -u && npm install"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@clack/prompts": "^1.9.0",
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
+    "playwright": "^1.66.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

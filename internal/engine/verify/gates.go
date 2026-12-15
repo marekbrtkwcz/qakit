@@ -27,7 +27,7 @@ type GateCommand struct {
 
 func defaultPresetGates(preset string) []GateCommand {
 	switch preset {
-	case "api-only", "vitest", "pact", "llm-evals", "qa-tooling":
+	case "api-only", "vitest", "pact", "llm-evals", "qa-tooling", "web-scraping":
 		return []GateCommand{
 			{Name: "lint", Command: []string{"npm", "run", "lint"}},
 			{Name: "typecheck", Command: []string{"npm", "run", "typecheck"}},

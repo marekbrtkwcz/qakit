@@ -7,7 +7,7 @@ import (
 )
 
 func TestAvailablePresetsAndModules(t *testing.T) {
-	wantPresets := []string{"ai-overlay", "api-only", "go-api", "llm-evals", "mobile-e2e", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e"}
+	wantPresets := []string{"ai-overlay", "api-only", "go-api", "llm-evals", "mobile-e2e", "pact", "perf-k6", "python-pytest", "qa-tooling", "vitest", "web-e2e", "web-scraping"}
 	presets := AvailablePresets()
 	if len(presets) != len(wantPresets) {
 		t.Errorf("preset count = %d (%v), want %d (%v)", len(presets), presets, len(wantPresets), wantPresets)
@@ -18,7 +18,7 @@ func TestAvailablePresetsAndModules(t *testing.T) {
 		}
 	}
 
-	wantModules := []string{"bug-bash", "bug-triage", "ci-diagnostics", "ci-pipeline", "contract-openapi", "flaky-quarantine", "git-hooks", "hooks", "mcp-config", "mutation", "network-mocking", "security-reg", "test-data", "ux-wcag", "visual-regression"}
+	wantModules := []string{"bug-bash", "bug-triage", "ci-diagnostics", "ci-pipeline", "contract-openapi", "flaky-quarantine", "git-hooks", "hooks", "mcp-config", "mutation", "network-mocking", "security-reg", "site-crawl", "test-data", "ux-wcag", "visual-regression"}
 	modules := AvailableModules()
 	if len(modules) != len(wantModules) {
 		t.Errorf("module count = %d (%v), want %d (%v)", len(modules), modules, len(wantModules), wantModules)

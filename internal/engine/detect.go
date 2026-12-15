@@ -199,6 +199,9 @@ func DetectStack(dir string) StackDetection {
 	case len(globMatches(dir, "tests/*.eval.test.ts"))+len(globMatches(dir, "tests/evals/*.ts")) > 0:
 		det.Preset = "llm-evals"
 		det.Signals = append(det.Signals, "eval test files")
+	case ok && pkg.has("cheerio"):
+		det.Preset = "web-scraping"
+		det.Signals = append(det.Signals, "package.json: cheerio")
 	case ok && pkg.has("@playwright/test"):
 		det.Preset = "web-e2e"
 		det.Signals = append(det.Signals, "package.json: @playwright/test")

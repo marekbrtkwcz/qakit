@@ -277,6 +277,8 @@ func presetDescription(name string) string {
 		return "Vitest + TypeScript + Biome unit & integration testing scaffold"
 	case "web-e2e":
 		return "Playwright E2E with 3-layer API client, Page Objects & Zod contracts"
+	case "web-scraping":
+		return "Ethical, deterministic data extraction (Cheerio + Playwright + Zod + robots.txt + offline HTML fixture tests)"
 	default:
 		return name
 	}
