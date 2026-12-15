@@ -27,8 +27,9 @@ flowchart LR
     V180["v1.8.0–1.8.1 ✅<br/>mobile-e2e, qakit gen/watch/mutation,<br/>verify --tags, audit --prune-expired,<br/>Playwright 1.66, bun, retries audit"]
     V190["v1.9.0 ✅<br/>qakit radar + OSV + MCP, report --html,<br/>explain guides, bug-bash, references/*.md,<br/>Win11 icon, plugin manifests"]
     V1100["v1.10.0 ✅<br/>site-crawl, web-scraping,<br/>mobile-e2e audit + adb + JUnit"]
+    V1110["v1.11.0 ✅<br/>init zakłada repo Git,<br/>web-e2e = ESM"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110
 ```
 
 ---
@@ -85,7 +86,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.10.0",
+  "qakitVersion": "1.11.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -362,9 +363,10 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Nadchodzące `v1.11.0` — `qakit init` zakłada repozytorium Git (w `[Unreleased]`)
+### Wydanie `v1.11.0` — `qakit init` zakłada repozytorium Git, `web-e2e` jako ESM ✅ *(zrealizowane)*
 * [x] **`qakit init` + Git (`internal/engine/gitinit.go`):** świeży katalog dostaje `git init -b main` i jeden commit inicjalny z plikami zapisanymi przez init oraz `.qakit.json` (ignorowane ścieżki nigdy nie są wymuszane, brak tożsamości → jawna tożsamość zapasowa `qakit <qakit@localhost>` z ostrzeżeniem, brak gita → pominięcie zamiast błędu), dzięki czemu `verify --changed/--since`, `audit --since` i `watch` nie startują od „unknown revision”.
 * [x] **Guardy i raportowanie:** katalog wewnątrz istniejącego drzewa roboczego jest nietknięty (żadnych repo zagnieżdżonych), `git-hooks` ustawia `core.hooksPath=.githooks`, `--dry-run` tylko planuje, `--no-git` wyłącza, `--json` raportuje blok `git`, a MCP `qakit_init` przyjmuje `git` (domyślnie `false`).
+* [x] **`web-e2e` jako ESM (`assets/presets/web-e2e/files/package.json`):** `"type": "module"` jak w pozostałych presetach JS/TS.
 
 ---
 
