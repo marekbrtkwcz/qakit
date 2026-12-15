@@ -409,8 +409,8 @@ func TestJSPresetsExposeDepsUpdateScripts(t *testing.T) {
 			t.Errorf("%s: tsconfig.json must include scripts/**/*.ts", preset)
 		}
 	}
-	if checked != 8 {
-		t.Fatalf("expected 8 JS/TS presets with package.json, got %d", checked)
+	if checked != 9 {
+		t.Fatalf("expected 9 JS/TS presets with package.json, got %d", checked)
 	}
 }
 
@@ -555,6 +555,7 @@ func TestPresetGitignoresCoverArtifactsAndEnv(t *testing.T) {
 		"perf-k6":       {"k6-summary.json"},
 		"qa-tooling":    {"coverage/"},
 		"vitest":        {"coverage/"},
+		"web-scraping":  {"output/", "coverage/"},
 		"go-api":        {"coverage.out", "coverage.html"},
 		"python-pytest": {".pytest_cache/", ".mypy_cache/", ".ruff_cache/", "htmlcov/", "coverage.xml"},
 	}
@@ -595,7 +596,7 @@ func TestPresetGitignoresCoverArtifactsAndEnv(t *testing.T) {
 			}
 		}
 	}
-	if checked != 10 {
-		t.Fatalf("expected 10 presets with .gitignore, got %d", checked)
+	if checked != 11 {
+		t.Fatalf("expected 11 presets with .gitignore, got %d", checked)
 	}
 }

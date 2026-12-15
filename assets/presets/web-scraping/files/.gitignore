@@ -3,8 +3,12 @@ output/
 coverage/
 test-results/
 playwright-report/
+.qakit/
+*.sarif
+junit.xml
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 .DS_Store
 Thumbs.db

@@ -25,8 +25,10 @@ flowchart LR
     V160["v1.6.0–1.6.1 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
     V170["v1.7.0 ✅<br/>7 reguł audit + --explain + disable,<br/>test-count ratchet, qakit trace,<br/>JUnit/duration/pyramid, doctor --env,<br/>3 moduły + recursive SARIF/JUnit"]
     V180["v1.8.0–1.8.1 ✅<br/>mobile-e2e, qakit gen/watch/mutation,<br/>verify --tags, audit --prune-expired,<br/>Playwright 1.66, bun, retries audit"]
+    V190["v1.9.0 ✅<br/>qakit radar + OSV + MCP, report --html,<br/>explain guides, bug-bash, references/*.md,<br/>Win11 icon, plugin manifests"]
+    V1100["v1.10.0 ✅<br/>site-crawl, web-scraping,<br/>mobile-e2e audit + adb + JUnit"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100
 ```
 
 ---

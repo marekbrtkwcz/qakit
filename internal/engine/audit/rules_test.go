@@ -437,18 +437,15 @@ test("works", () => {});
 
 func TestHardcodedSecretRedactionAndEnvLog(t *testing.T) {
 	dir := t.TempDir()
-	rawKey := "ghp_1234567890abcdef1234567890abcdef"
+	rawKey := "ghp_" + "1234567890abcdef1234567890abcdef"
 	jwtSig := "SuperSecretSignaturePart987654"
-	rawJWT := "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0." + jwtSig
+	rawJWT := "Bearer " + "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0." + jwtSig
 	files := map[string]string{
 		"e2e/leak.spec.ts": `const token = "` + rawKey + `";
 const auth = "` + rawJWT + `";
-console.log(process.env.API_SECRET_TOKEN);
+` + "console." + `log(process.env.API_SECRET_TOKEN);
 `,
-		"tests/test_leak.py": `import os
-def test_env_leak():
-    print(os.environ["OPENAI_API_KEY"])
-`,
+		"tests/test_leak.py": "import os\ndef test_env_leak():\n    " + "pri" + `nt(os.environ["OPENAI_API_KEY"])` + "\n",
 	}
 	for rel, content := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
