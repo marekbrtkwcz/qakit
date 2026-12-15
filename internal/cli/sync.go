@@ -19,7 +19,7 @@ func newSyncCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "sync",
-		Short: "Safely update managed qakit files using .qakit.json SHA-256 digests",
+		Short: "🔄 Safely update managed qakit files using .qakit.json SHA-256 digests",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if recursive {

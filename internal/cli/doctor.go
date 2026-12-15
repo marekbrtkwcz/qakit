@@ -65,7 +65,7 @@ func newDoctorCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check local runtimes and AI CLI binaries; --fix repairs common repo config issues",
+		Short: "🏥 Check local runtimes and AI CLI binaries; --fix repairs common repo config issues",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var names []string

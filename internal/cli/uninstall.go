@@ -18,7 +18,7 @@ func newUninstallCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove qakit-managed files and .qakit.json while preserving AGENTS.md and local overlays",
+		Short: "🚮 Remove qakit-managed files and .qakit.json while preserving AGENTS.md and local overlays",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.Uninstall(engine.UninstallOptions{

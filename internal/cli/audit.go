@@ -32,7 +32,7 @@ func newAuditCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "audit",
-		Short: "Scan for silent test skips, lint/type suppressions, and expired waivers",
+		Short: "🔍 Scan for silent test skips, lint/type suppressions, and expired waivers",
 		Long: "Scans source/test files and GitHub Actions workflows for undocumented skips\n" +
 			"(test.skip, t.Skip, @pytest.mark.skip/xfail, pytest.importorskip, continue-on-error: true,\n" +
 			"//nolint, eslint-disable, biome-ignore, @ts-expect-error, # noqa, # ruff: noqa,\n" +

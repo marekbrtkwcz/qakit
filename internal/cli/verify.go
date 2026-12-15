@@ -41,7 +41,7 @@ func newVerifyCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "verify",
-		Short: "Run the preset's quality gates twice in a row (green twice) and report the result",
+		Short: "✅ Run the preset's quality gates twice in a row (green twice) and report the result",
 		Long: "Run the preset's quality gates twice in a row (\"green twice\") and report every run.\n\n" +
 			"Progress streams to stderr while the gates execute; the result table goes to stdout\n" +
 			"(and --json to stdout only). Use --gate to run a single gate while debugging,\n" +

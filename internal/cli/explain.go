@@ -11,7 +11,7 @@ import (
 func newExplainCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "explain [rule|preset|module]",
-		Short: "Explain an audit rule (why/fix/waiver), a preset, or a module (what it installs and requires)",
+		Short: "💡 Explain an audit rule (why/fix/waiver), a preset, or a module (what it installs and requires)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()

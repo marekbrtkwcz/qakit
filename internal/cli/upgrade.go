@@ -86,7 +86,7 @@ func newUpgradeCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Check binary version against .qakit.json offline and recommend sync or binary upgrade",
+		Short: "📈 Check binary version against .qakit.json offline and recommend sync or binary upgrade",
 		Long: "Compares the running qakit binary version against qakitVersion in .qakit.json\n" +
 			"(strictly offline — never phones home).\n\n" +
 			"With --check, exits with code 2 when `qakit sync` or a binary upgrade is recommended.",

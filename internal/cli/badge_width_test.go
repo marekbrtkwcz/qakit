@@ -13,6 +13,7 @@ import (
 
 	"github.com/marekbrtkwcz/qakit/internal/doctor"
 	"github.com/marekbrtkwcz/qakit/internal/engine"
+	"github.com/marekbrtkwcz/qakit/internal/toolradar"
 )
 
 // allTableBadges returns every emoji badge rendered inside an aligned column,
@@ -42,6 +43,12 @@ func allTableBadges() map[string]int {
 	}
 	for _, g := range []string{gateBadgeRunning, gateBadgePassed, gateBadgeFailed} {
 		badges[progressBadge(g, false)] = gateColumnWidth
+	}
+	for _, s := range []toolradar.Severity{
+		toolradar.SeverityMajor, toolradar.SeverityMinor, toolradar.SeverityPatch,
+		toolradar.SeverityUpToDate, toolradar.SeverityUnpinned, toolradar.SeverityError,
+	} {
+		badges[radarSeverityBadge(s, false)] = radarColumnWidth
 	}
 	return badges
 }

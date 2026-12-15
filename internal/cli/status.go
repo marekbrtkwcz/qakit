@@ -15,7 +15,7 @@ func newStatusCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Report drift against .qakit.json without modifying files (non-zero exit on drift)",
+		Short: "📌 Report drift against .qakit.json without modifying files (non-zero exit on drift)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if recursive {

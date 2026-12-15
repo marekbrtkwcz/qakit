@@ -18,7 +18,7 @@ func newDiffCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "diff",
-		Short: "Show unified diffs for drifted managed files without modifying disk",
+		Short: "📝 Show unified diffs for drifted managed files without modifying disk",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if recursive {

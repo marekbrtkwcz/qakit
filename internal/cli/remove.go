@@ -18,7 +18,7 @@ func newRemoveCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "remove <module> [module...]",
-		Short: "Detach optional QA modules from an existing repository and clean up unmodified managed files",
+		Short: "🧹 Detach optional QA modules from an existing repository and clean up unmodified managed files",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var modules []string

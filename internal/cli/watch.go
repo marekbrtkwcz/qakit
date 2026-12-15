@@ -28,7 +28,7 @@ func newWatchCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "watch",
-		Short: "Re-run the affected verification gates whenever files change (local dev loop)",
+		Short: "👀 Re-run the affected verification gates whenever files change (local dev loop)",
 		Long: "Runs the verify stage once, then polls the repository and re-runs it whenever files\n" +
 			"change relative to --since (default HEAD). The run uses the same --since selection as\n" +
 			"`qakit verify --since`: only gates whose \"paths\" globs match changed files run, so a\n" +

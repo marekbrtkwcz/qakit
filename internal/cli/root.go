@@ -54,7 +54,7 @@ func NewRootCmd() *cobra.Command {
 
 	root := &cobra.Command{
 		Use:     "qakit",
-		Short:   "Portable QA engineering process, skills, and AI client adapters",
+		Short:   "🧪 Portable QA engineering process, skills, and AI client adapters",
 		Version: resolvedVersion(),
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			cmd.SilenceUsage = true
@@ -79,6 +79,7 @@ func NewRootCmd() *cobra.Command {
 		newMutationCmd(opts),
 		newOverlayCmd(opts),
 		newQuarantineCmd(opts),
+		newRadarCmd(opts),
 		newRemoveCmd(opts),
 		newReportCmd(opts),
 		newStatusCmd(opts),

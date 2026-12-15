@@ -15,7 +15,7 @@ import (
 func newQuarantineCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "quarantine",
-		Short: "Manage the time-bounded flaky-gate quarantine (.qakit.quarantine.json)",
+		Short: "🚧 Manage the time-bounded flaky-gate quarantine (.qakit.quarantine.json)",
 		Long: "Manage " + verify.QuarantineFileName + ", the list of known-flaky verify gates whose\n" +
 			"failures stop blocking the build until their expiry date.\n\n" +
 			"An entry never hides a gate: quarantined gates still run on every `qakit verify`\n" +
@@ -39,7 +39,7 @@ func newQuarantineListCmd(opts *globalOptions) *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "Show quarantined gates with their expiry and remaining days",
+		Short: "📋 Show quarantined gates with their expiry and remaining days",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			res, err := engine.QuarantineList(engine.QuarantineListOptions{Dir: dir})
@@ -68,7 +68,7 @@ func newQuarantineAddCmd(opts *globalOptions) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "add",
-		Short: "Quarantine one known-flaky gate until an explicit expiry date",
+		Short: "➕ Quarantine one known-flaky gate until an explicit expiry date",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireHumanConfirmation(cmd, opts, "quarantining a gate"); err != nil {
@@ -113,7 +113,7 @@ func newQuarantineRemoveCmd(opts *globalOptions) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "remove",
-		Short: "Release a quarantined gate so its failures block the build again",
+		Short: "🔓 Release a quarantined gate so its failures block the build again",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireHumanConfirmation(cmd, opts, "releasing a quarantined gate"); err != nil {
@@ -142,7 +142,7 @@ func newQuarantinePruneCmd(opts *globalOptions) *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "prune",
-		Short: "Drop every expired quarantine entry",
+		Short: "🧹 Drop every expired quarantine entry",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireHumanConfirmation(cmd, opts, "pruning expired quarantine entries"); err != nil {

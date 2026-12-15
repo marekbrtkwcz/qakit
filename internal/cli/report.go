@@ -27,7 +27,7 @@ func newReportCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "report",
-		Short: "Summarize local verify/audit/check trends from .qakit/history.jsonl (offline)",
+		Short: "📊 Summarize local verify/audit/check trends from .qakit/history.jsonl (offline)",
 		Long: "Reads opt-in local run history from <dir>/.qakit/history.jsonl and summarizes pass rate,\n" +
 			"most frequent flaky/failed/quarantined gates, and waiver count trends over recent runs.\n\n" +
 			"No data ever leaves the repository. Start recording with `--record` on verify, audit, or check.",

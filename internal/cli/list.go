@@ -14,7 +14,7 @@ func newListCmd(opts *globalOptions) *cobra.Command {
 	var verbose bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List available presets, attachable modules, and AI client adapters",
+		Short: "📋 List available presets, attachable modules, and AI client adapters",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()

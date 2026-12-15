@@ -19,12 +19,12 @@ func newMutationCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "mutation",
-		Short: "Mutation testing commands",
+		Short: "🧬 Mutation testing commands",
 	}
 
 	run := &cobra.Command{
 		Use:   "run",
-		Short: "Run the mutation-testing tool for the active preset and gate on the score",
+		Short: "🧬 Run the mutation-testing tool for the active preset and gate on the score",
 		Long: "Run the mutation runner the mutation module configures for the active preset\n" +
 			"(stryker for vitest/web-e2e, mutmut for python-pytest, gremlins for go-api), parse the\n" +
 			"mutation score (JSON report first, then the 'mutation score: N%' output line), and fail\n" +

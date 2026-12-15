@@ -44,7 +44,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "check",
-		Short: "Run doctor, status, audit, and verify in one pass with unified exit code, JSON, SARIF, and Markdown summary",
+		Short: "🩺 Run doctor, status, audit, and verify in one pass with unified exit code, JSON, SARIF, and Markdown summary",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

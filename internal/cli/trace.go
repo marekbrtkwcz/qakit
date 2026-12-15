@@ -19,7 +19,7 @@ func newTraceCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "trace",
-		Short: "Verify traceability between test plans (CP-*, NB-*, SD-*) and test code",
+		Short: "🔗 Verify traceability between test plans (CP-*, NB-*, SD-*) and test code",
 		Long: "Scans markdown test plans under <dir>/docs/test-plans (excluding TEMPLATE.md) for\n" +
 			"scenario IDs (CP-*, NB-*, SD-*) and cross-references them against test files.\n\n" +
 			"Exits 0 when every critical-path scenario (CP-*) is referenced in test code\n" +

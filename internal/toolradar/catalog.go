@@ -1,0 +1,393 @@
+package toolradar
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// knownRepos maps npm/PyPI package names to their upstream GitHub owner/repo
+// so the radar can link directly to release notes and optionally fetch them.
+var knownRepos = map[string]string{
+	"@axe-core/playwright":  "dequelabs/axe-core-npm",
+	"@biomejs/biome":        "biomejs/biome",
+	"@clack/prompts":        "bombshell-dev/clack",
+	"@faker-js/faker":       "faker-js/faker",
+	"@pact-foundation/pact": "pact-foundation/pact-js",
+	"@playwright/test":      "microsoft/playwright",
+	"@vitest/coverage-v8":   "vitest-dev/vitest",
+	"@wdio/cli":             "webdriverio/webdriverio",
+	"@wdio/local-runner":    "webdriverio/webdriverio",
+	"@wdio/mocha-framework": "webdriverio/webdriverio",
+	"@wdio/spec-reporter":   "webdriverio/webdriverio",
+	"@wdio/appium-service":  "webdriverio/webdriverio",
+	"appium":                "appium/appium",
+	"dotenv":                "motdotla/dotenv",
+	"httpx":                 "encode/httpx",
+	"mypy":                  "python/mypy",
+	"openai":                "openai/openai-node",
+	"pytest":                "pytest-dev/pytest",
+	"pytest-cov":            "pytest-dev/pytest-cov",
+	"ruff":                  "astral-sh/ruff",
+	"tsx":                   "privatenumber/tsx",
+	"typescript":            "microsoft/TypeScript",
+	"vitest":                "vitest-dev/vitest",
+	"webdriverio":           "webdriverio/webdriverio",
+	"zod":                   "colinhacks/zod",
+}
+
+// runtimeTools tracks key standalone CLI binaries referenced by qakit presets
+// and internal/doctor/doctor.go. Current is populated when doctor.go pins a
+// MinVersion or left empty ("unpinned") to still surface the latest release.
+func runtimeTools() []Target {
+	return []Target{
+		{
+			Name:      "k6",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"perf-k6"},
+			Files:     []string{"internal/doctor/doctor.go", "assets/presets/perf-k6"},
+			Repo:      "grafana/k6",
+		},
+		{
+			Name:      "maestro",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"mobile-e2e"},
+			Files:     []string{"internal/doctor/doctor.go", "assets/presets/mobile-e2e"},
+			Repo:      "mobile-dev-inc/Maestro",
+		},
+		{
+			Name:      "bun",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Current:   "1.2.0",
+			Presets:   []string{"web-e2e", "vitest", "api-only"},
+			Files:     []string{"internal/doctor/doctor.go"},
+			Repo:      "oven-sh/bun",
+			Notes:     "doctor MinVersion floor",
+		},
+		{
+			Name:      "golangci-lint",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"go-api"},
+			Files:     []string{"internal/doctor/doctor.go", ".golangci.yml"},
+			Repo:      "golangci/golangci-lint",
+		},
+		{
+			Name:      "uv",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"python-pytest"},
+			Files:     []string{"internal/doctor/doctor.go"},
+			Repo:      "astral-sh/uv",
+		},
+		{
+			Name:      "allure",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"report"},
+			Files:     []string{"internal/doctor/doctor.go"},
+			Repo:      "allure-framework/allure2",
+		},
+		{
+			Name:      "gremlins",
+			Source:    SourceGitHub,
+			Ecosystem: "runtime",
+			Presets:   []string{"go-api", "mutation"},
+			Files:     []string{"internal/doctor/doctor.go"},
+			Repo:      "go-gremlins/gremlins",
+		},
+	}
+}
+
+type packageJSON struct {
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
+}
+
+// DiscoverTargets scans the qakit repository at root and returns all tracked
+// npm packages, Python dependencies, and standalone QA runtime binaries.
+func DiscoverTargets(root string) ([]Target, error) {
+	npmByName := make(map[string]*Target)
+	npmVersions := make(map[string]map[string]struct{})
+
+	presetsDir := filepath.Join(root, "assets", "presets")
+	entries, err := os.ReadDir(presetsDir)
+	if err != nil {
+		return nil, fmt.Errorf("read presets dir %s: %w", presetsDir, err)
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		preset := entry.Name()
+		pkgPath := filepath.Join(presetsDir, preset, "files", "package.json")
+		data, err := os.ReadFile(pkgPath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, fmt.Errorf("read %s: %w", pkgPath, err)
+		}
+		var pkg packageJSON
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", pkgPath, err)
+		}
+		relPath := filepath.ToSlash(filepath.Join("assets", "presets", preset, "files", "package.json"))
+		collectDeps := func(deps map[string]string) {
+			for name, rawVer := range deps {
+				ver := normalizeVersion(rawVer)
+				t, ok := npmByName[name]
+				if !ok {
+					t = &Target{
+						Name:      name,
+						Source:    SourceNPM,
+						Ecosystem: "js/ts",
+						Current:   ver,
+						Repo:      knownRepos[name],
+					}
+					npmByName[name] = t
+					npmVersions[name] = make(map[string]struct{})
+				}
+				t.Presets = appendUnique(t.Presets, preset)
+				t.Files = appendUnique(t.Files, relPath)
+				npmVersions[name][ver] = struct{}{}
+				if compareSemver(ver, t.Current) < 0 {
+					t.Current = ver
+				}
+			}
+		}
+		collectDeps(pkg.Dependencies)
+		collectDeps(pkg.DevDependencies)
+	}
+
+	targets := make([]Target, 0, len(npmByName)+16)
+	for name, t := range npmByName {
+		sort.Strings(t.Presets)
+		sort.Strings(t.Files)
+		if len(npmVersions[name]) > 1 {
+			vers := make([]string, 0, len(npmVersions[name]))
+			for v := range npmVersions[name] {
+				vers = append(vers, v)
+			}
+			sort.Strings(vers)
+			t.Notes = fmt.Sprintf("version drift across presets: %s", strings.Join(vers, ", "))
+		}
+		targets = append(targets, *t)
+	}
+
+	pyTargets, err := discoverPythonTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	targets = append(targets, pyTargets...)
+	targets = append(targets, runtimeTools()...)
+
+	sortTargets(targets)
+	return targets, nil
+}
+
+// HasPresetsDir reports whether dir contains qakit's embedded preset templates
+// (assets/presets).
+func HasPresetsDir(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "assets", "presets"))
+	return err == nil && info.IsDir()
+}
+
+type projectManifest struct {
+	Preset  string   `json:"preset"`
+	Modules []string `json:"modules"`
+}
+
+// DiscoverProjectTargets scans a target project directory (package.json,
+// pyproject.toml, and optional .qakit.json) and returns tracked dependencies
+// and matching runtime binaries for that project.
+func DiscoverProjectTargets(dir string) ([]Target, error) {
+	var manifest projectManifest
+	if data, err := os.ReadFile(filepath.Join(dir, ".qakit.json")); err == nil {
+		_ = json.Unmarshal(data, &manifest)
+	}
+	presetLabel := manifest.Preset
+	if presetLabel == "" {
+		presetLabel = "project"
+	}
+
+	var targets []Target
+	seen := make(map[string]bool)
+
+	// 1. package.json
+	pkgPath := filepath.Join(dir, "package.json")
+	if data, err := os.ReadFile(pkgPath); err == nil {
+		var pkg packageJSON
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", pkgPath, err)
+		}
+		addNPM := func(deps map[string]string) {
+			for name, rawVer := range deps {
+				if seen["npm:"+name] {
+					continue
+				}
+				seen["npm:"+name] = true
+				targets = append(targets, Target{
+					Name:      name,
+					Source:    SourceNPM,
+					Ecosystem: "js/ts",
+					Current:   normalizeVersion(rawVer),
+					Presets:   []string{presetLabel},
+					Files:     []string{"package.json"},
+					Repo:      knownRepos[name],
+				})
+			}
+		}
+		addNPM(pkg.Dependencies)
+		addNPM(pkg.DevDependencies)
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read %s: %w", pkgPath, err)
+	}
+
+	// 2. pyproject.toml
+	pyPath := filepath.Join(dir, "pyproject.toml")
+	if data, err := os.ReadFile(pyPath); err == nil {
+		for _, t := range parsePythonDeps(string(data), "pyproject.toml", presetLabel) {
+			if seen["pypi:"+t.Name] {
+				continue
+			}
+			seen["pypi:"+t.Name] = true
+			targets = append(targets, t)
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read %s: %w", pyPath, err)
+	}
+
+	// 3. Matching runtime binaries from .qakit.json preset/modules (or go.mod).
+	activeTags := make(map[string]bool)
+	if manifest.Preset != "" {
+		activeTags[manifest.Preset] = true
+	}
+	for _, m := range manifest.Modules {
+		activeTags[m] = true
+	}
+	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+		activeTags["go-api"] = true
+	}
+	for _, rt := range runtimeTools() {
+		matched := false
+		for _, p := range rt.Presets {
+			if activeTags[p] {
+				matched = true
+				break
+			}
+		}
+		if matched && !seen["runtime:"+rt.Name] {
+			seen["runtime:"+rt.Name] = true
+			targets = append(targets, rt)
+		}
+	}
+
+	sortTargets(targets)
+	return targets, nil
+}
+
+func sortTargets(targets []Target) {
+	sort.Slice(targets, func(i, j int) bool {
+		if targets[i].Ecosystem != targets[j].Ecosystem {
+			return targets[i].Ecosystem < targets[j].Ecosystem
+		}
+		return targets[i].Name < targets[j].Name
+	})
+}
+
+// pyDepPattern matches PEP 508 entries like `"pytest>=8.3.0"` in pyproject.toml.
+var pyDepPattern = regexp.MustCompile(`"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:>=|==|~=|<=)\s*([0-9]+(?:\.[0-9]+)*)"`)
+
+func discoverPythonTargets(root string) ([]Target, error) {
+	relPath := filepath.ToSlash(filepath.Join("assets", "presets", "python-pytest", "files", "pyproject.toml.tmpl"))
+	fullPath := filepath.Join(root, filepath.FromSlash(relPath))
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read %s: %w", fullPath, err)
+	}
+	return parsePythonDeps(string(data), relPath, "python-pytest"), nil
+}
+
+func parsePythonDeps(content, relPath, preset string) []Target {
+	seen := make(map[string]bool)
+	var out []Target
+	for _, m := range pyDepPattern.FindAllStringSubmatch(content, -1) {
+		name, ver := m[1], m[2]
+		if name == "setuptools" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, Target{
+			Name:      name,
+			Source:    SourcePyPI,
+			Ecosystem: "python",
+			Current:   ver,
+			Presets:   []string{preset},
+			Files:     []string{relPath},
+			Repo:      knownRepos[name],
+		})
+	}
+	return out
+}
+
+// FilterTargets restricts targets to those whose name, preset, or ecosystem
+// matches any of the comma-separated filters (case-insensitive).
+func FilterTargets(targets []Target, filterCSV string) []Target {
+	if strings.TrimSpace(filterCSV) == "" {
+		return targets
+	}
+	var tokens []string
+	for _, tok := range strings.Split(filterCSV, ",") {
+		tok = strings.ToLower(strings.TrimSpace(tok))
+		if tok != "" {
+			tokens = append(tokens, tok)
+		}
+	}
+	if len(tokens) == 0 {
+		return targets
+	}
+	var filtered []Target
+	for _, t := range targets {
+		if matchesAny(t, tokens) {
+			filtered = append(filtered, t)
+		}
+	}
+	return filtered
+}
+
+func matchesAny(t Target, tokens []string) bool {
+	name := strings.ToLower(t.Name)
+	eco := strings.ToLower(t.Ecosystem)
+	for _, tok := range tokens {
+		if strings.Contains(name, tok) || eco == tok {
+			return true
+		}
+		for _, p := range t.Presets {
+			if strings.ToLower(p) == tok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func appendUnique(slice []string, val string) []string {
+	for _, s := range slice {
+		if s == val {
+			return slice
+		}
+	}
+	return append(slice, val)
+}

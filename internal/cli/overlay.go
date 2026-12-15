@@ -11,7 +11,7 @@ import (
 func newOverlayCmd(opts *globalOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "overlay",
-		Short: "Inspect and update the external team overlay pin (.qakit.overlay.lock)",
+		Short: "🧩 Inspect and update the external team overlay pin (.qakit.overlay.lock)",
 	}
 	cmd.AddCommand(newOverlayInitCmd(opts))
 	cmd.AddCommand(newOverlayStatusCmd(opts))
@@ -27,7 +27,7 @@ func newOverlayInitCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init <dir>",
-		Short: "Scaffold a ready-to-use team overlay repository (skills/, agents/, files/, managed/, CI)",
+		Short: "✨ Scaffold a ready-to-use team overlay repository (skills/, agents/, files/, managed/, CI)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := engine.OverlayInit(engine.OverlayInitOptions{
@@ -74,7 +74,7 @@ func newOverlayStatusCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Inspect the pinned overlay commit (read-only); pass --check to query upstream",
+		Short: "🔍 Inspect the pinned overlay commit (read-only); pass --check to query upstream",
 		Long: "Shows the configured overlay source, pinned commit in .qakit.overlay.lock, and local cache state.\n" +
 			"Without --check, this command stays 100% offline. With --check, it queries the remote repository\n" +
 			"via read-only 'git ls-remote' and exits with code 2 when upstream has a newer commit.",
@@ -146,7 +146,7 @@ func newOverlayUpdateCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Fetch the latest overlay commit, refresh .qakit.overlay.lock, and re-sync managed files",
+		Short: "🔄 Fetch the latest overlay commit, refresh .qakit.overlay.lock, and re-sync managed files",
 		Long: "Moves the overlay pin to the current upstream commit and re-applies the overlay.\n" +
 			"Status, diff, sync, and the git hooks stay on the locked commit and work offline;\n" +
 			"only this explicit command moves the pin.",

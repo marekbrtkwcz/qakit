@@ -20,7 +20,7 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "gen <kind> <target>",
-		Short: "Generate a single file following the active preset's conventions (test | page | fixture | data)",
+		Short: "✨ Generate a single file following the active preset's conventions (test | page | fixture | data)",
 		Long: "Generate a single file following the active preset's conventions.\n\n" +
 			"  gen test tests/api/login.spec.ts   test file (runner imports, fixtures, correlation headers\n" +
 			"                                     with the ci-diagnostics module)\n" +

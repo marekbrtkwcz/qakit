@@ -67,7 +67,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Initialize QA skills, agent roles, and AI client adapters in a repository",
+		Short: "🚀 Initialize QA skills, agent roles, and AI client adapters in a repository",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			selectedAdapters := splitCSVFlag(adaptersCSV)

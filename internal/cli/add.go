@@ -19,7 +19,7 @@ func newAddCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "add <module> [module...]",
-		Short: fmt.Sprintf("Attach optional QA modules to an existing repository (%s)", strings.Join(assets.AvailableModules(), ", ")),
+		Short: fmt.Sprintf("➕ Attach optional QA modules to an existing repository (%s)", strings.Join(assets.AvailableModules(), ", ")),
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var modules []string
