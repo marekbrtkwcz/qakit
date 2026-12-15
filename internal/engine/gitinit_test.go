@@ -15,6 +15,7 @@ import (
 func requireGit(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="git repository init tests require git on PATH"
 		t.Skip("git is not installed")
 	}
 }
@@ -131,7 +132,10 @@ func TestInitSkipsGitInsideExistingWorkTree(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(inner, ".git")); err == nil {
 		t.Fatal("a nested repository was created inside the outer work tree")
 	}
-	if top := strings.TrimSpace(gitOut(t, inner, "rev-parse", "--show-toplevel")); filepath.Clean(top) != filepath.Clean(outer) {
+	top := strings.TrimSpace(gitOut(t, inner, "rev-parse", "--show-toplevel"))
+	topInfo, topErr := os.Stat(top)
+	outerInfo, outerErr := os.Stat(outer)
+	if topErr != nil || outerErr != nil || !os.SameFile(topInfo, outerInfo) {
 		t.Errorf("show-toplevel = %q, want the outer repository %q", top, outer)
 	}
 }

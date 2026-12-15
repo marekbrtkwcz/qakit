@@ -819,7 +819,7 @@ jobs:
           BASE_URL: http://127.0.0.1:39887
         run: |
           npx playwright install --with-deps chromium
-          cat > fixture-server.js << 'EOF'
+          cat > fixture-server.cjs << 'EOF'
           const http = require("node:http");
           const page = `<!DOCTYPE html>
           <html lang="en">
@@ -848,7 +848,7 @@ jobs:
           });
           srv.listen(39887, "127.0.0.1");
           EOF
-          node fixture-server.js &
+          node fixture-server.cjs &
           SRV_PID=$!
           trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
           for _ in $(seq 1 30); do
@@ -881,7 +881,7 @@ jobs:
           QAKIT_SEC_ALLOWLIST: http://127.0.0.1:39887
           QAKIT_SEC_REDIRECT_URL: http://127.0.0.1:39887/redirect-outside
         run: |
-          node fixture-server.js &
+          node fixture-server.cjs &
           SRV_PID=$!
           trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
           for _ in $(seq 1 30); do

@@ -29,6 +29,7 @@ func runInitForGit(t *testing.T, args ...string) string {
 func requireGitCLI(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
+		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="git repository init CLI tests require git on PATH"
 		t.Skip("git is not installed")
 	}
 }
