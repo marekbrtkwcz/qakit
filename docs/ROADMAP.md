@@ -24,8 +24,9 @@ flowchart LR
     V150["v1.5.0 ✅<br/>Cursor + OpenCode, init --install,<br/>presety TS (menu/clean, tsx)"]
     V160["v1.6.0–1.6.1 ✅<br/>zed/windsurf/cline/aider, quarantine,<br/>diff/report --recursive, qakit_report,<br/>extends (schema v2), shard/changed"]
     V170["v1.7.0 ✅<br/>7 reguł audit + --explain + disable,<br/>test-count ratchet, qakit trace,<br/>JUnit/duration/pyramid, doctor --env,<br/>3 moduły + recursive SARIF/JUnit"]
+    V180["v1.8.0 ✅<br/>mobile-e2e, qakit gen/watch/mutation,<br/>verify --tags, audit --prune-expired,<br/>report --allure/--compare, explain preset"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180
 ```
 
 ---
@@ -82,7 +83,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 1,
-  "qakitVersion": "1.7.0",
+  "qakitVersion": "1.8.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -351,7 +352,13 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 * [x] **Zbiorczy SARIF / JUnit w trybie `--recursive`:** pojedynczy raport dla całego monorepo w `audit --recursive --sarif`, `verify --recursive --junit/--sarif` i `check --recursive --sarif/--junit`.
 * [x] **Nowe moduły i higiena:** `visual-regression`, `network-mocking`, `ci-diagnostics` (14 modułów), rozszerzony `test-data` (kontrola czasu i izolacja workerów), protokół **Bug vs. Spec/UI Change Gate** w `qa-triage`/`qa-bug-triage` oraz osobny workflow `.github/workflows/ci-macos.yml`.
 
+### Wydanie `v1.8.0` — `mobile-e2e`, `qakit gen`/`watch`/`mutation`, `--tags`, Allure 2 i `--prune-expired` ✅ *(zrealizowane)*
+* [x] **Preset `mobile-e2e` (11 presetów):** Appium/WebdriverIO + Maestro ze smoke gate `maestro test --dry-run` (bez wymogu fizycznego urządzenia w CI).
+* [x] **`qakit gen` (+ MCP `qakit_gen`) i `qakit watch`:** generowanie `test`/`page`/`fixture`/`data` dla aktywnego presetu oraz lokalna pętla deweloperska z debouncingiem.
+* [x] **`qakit mutation run --threshold` (exit `5`) & `verify/check --tags`:** bramka mutation score (Stryker/mutmut/gremlins) oraz filtrowanie bramek po tagach w `.qakit.json`.
+* [x] **`audit` i `report`:** cross-file reguły `duplicate-test` i `missing-timeout`, `audit --prune-expired`, `report --allure <dir>` (Allure 2), `report --compare <N>`, konfigurowalne progi `report.pyramid`, `explain <preset|module>` oraz sondy `doctor` (`pact`, `stryker`/`mutmut`/`gremlins`, `allure`).
+
 ---
 
-### Backlog (na później — `v1.8.0+`)
-* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured), `dotnet-playwright` oraz `mobile-maestro`.
+### Backlog (na później — `v1.9.0+`)
+* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `dotnet-playwright`.

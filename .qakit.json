@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "qakitVersion": "1.7.0",
+  "qakitVersion": "1.8.0",
   "preset": "ai-overlay",
   "modules": [
     "bug-triage"
@@ -298,7 +298,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "bd297f62f3c28da319f9601df15f51d15b7befb1382384c7f700d4fce11f7ad2",
+      "sha256": "65d5e53057f39d8d11fa5db516e7e46eb04f9ebd2a58493ca002efc6943ba8f9",
       "managed": false
     },
     "CLAUDE.md": {

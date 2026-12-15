@@ -6,6 +6,28 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-15
+
+### Added
+- **New `mobile-e2e` preset (`assets/presets/mobile-e2e/`):** Appium/WebdriverIO + Maestro scaffold with device-free CI smoke gates (`lint`, `typecheck`, `tests`, `smoke` via `maestro test --dry-run`), `qa-mobile-e2e` skill, and `qakit doctor` Maestro/Appium checks (11 presets total).
+- **`qakit gen` & MCP `qakit_gen` (`internal/cli/gen.go`, `internal/engine/gen.go`):** generates preset-aware `test`, `page`, `fixture`, and `data` scaffolds from the command line or MCP.
+- **`qakit watch` (`internal/cli/watch.go`, `internal/engine/watch.go`):** local dev loop that polls for file changes (with debounce) and re-runs targeted verification gates automatically.
+- **`qakit mutation run --threshold` & MCP (`internal/cli/mutation.go`, `internal/engine/mutation.go`):** runs configured mutation testing tools (`stryker`, `mutmut`, `gremlins`) and fails with exit code `5` when the mutation score drops below the threshold.
+- **Tag-based gate selection (`--tags` on `verify` and `check`, plus MCP):** filters verification gates by `tags` defined in `.qakit.json` (applied before `--shard`, guarded against `--record`).
+- **New cross-file `qakit audit` rules & `--prune-expired` (`internal/engine/audit/`):**
+  - `duplicate-test`: detects duplicate test names across files.
+  - `missing-timeout`: detects network/HTTP test calls missing an explicit timeout.
+  - `qakit audit --prune-expired`: automatically removes expired `qakit-waiver:` comment lines from source files.
+- **Expanded `qakit report` & MCP `qakit_report`:**
+  - `report --junit ... --allure <dir>`: exports Allure 2 result files with timestamps.
+  - `report --compare <N>`: compares pass rate, gate failures, and durations between two consecutive history windows.
+  - Configurable `report.pyramid` thresholds in `.qakit.json`.
+- **`qakit explain <preset|module>` & MCP `qakit_explain`:** explains presets and modules alongside audit rules.
+- **Expanded `qakit doctor` probes & `--env` placeholder detection:** adds probes for `pact`, `stryker`, `mutmut`, `gremlins`, and `allure` CLI, and treats placeholder values in `.env` as unset under `doctor --env`.
+
+### Fixed
+- **CI hygiene & `mobile-e2e` TypeScript imports:** resolved `gofmt` and `staticcheck QF1001` issues, added explicit `qakit-waiver` for `watch_test.go` polling sleep, configured `audit.disable: ["duplicate-test"]` for the template repository itself, and enabled `allowImportingTsExtensions` with `.ts` import in `mobile-e2e`'s `tests/unit/env.test.ts` for Node `--experimental-strip-types`.
+
 ## [1.7.0] — 2026-12-14
 
 ### Added
