@@ -66,7 +66,7 @@
       "managed": true
     },
     ".agents/skills/qa-pipeline/SKILL.md": {
-      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "sha256": "52a77049cb14705cb635acd3e8e9ec336bfcbefbb657913f8a3173b299a68d4e",
       "managed": true
     },
     ".agents/skills/qa-planner/SKILL.md": {
@@ -138,7 +138,7 @@
       "managed": true
     },
     ".claude/skills/qa-pipeline/SKILL.md": {
-      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "sha256": "52a77049cb14705cb635acd3e8e9ec336bfcbefbb657913f8a3173b299a68d4e",
       "managed": true
     },
     ".claude/skills/qa-quality-gates/SKILL.md": {
@@ -242,7 +242,7 @@
       "managed": true
     },
     ".opencode/skills/qa-pipeline/SKILL.md": {
-      "sha256": "92ecdd724368c05f79de913891def3a70a9a48499c4db26b1ba7f2a3981a68ca",
+      "sha256": "52a77049cb14705cb635acd3e8e9ec336bfcbefbb657913f8a3173b299a68d4e",
       "managed": true
     },
     ".opencode/skills/qa-quality-gates/SKILL.md": {
@@ -310,7 +310,7 @@
       "managed": true
     },
     "AGENTS.md": {
-      "sha256": "cafc4c2edd587e17e6457b106e77a1fcfe6575eee72ada76a2d18218b1ac32a2",
+      "sha256": "ebd42bb882b63814ac6acc15356578634cbae22bcaf09d8b3dc5d3db058d7c89",
       "managed": false
     },
     "CLAUDE.md": {

@@ -4,7 +4,7 @@
 > `qakit` will never overwrite it. Rules defined here ALWAYS override global skills and agent defaults.
 
 ## 1. Domain Glossary
-- **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, plus attachable roles such as `qa-triage` from `bug-triage` and `qa-ux-auditor` from `ux-wcag`), preset templates, and attachable modules compiled into the binary via `//go:embed`.
+- **CoreBundle (`assets/`):** Neutral embedded QA skills (`SKILL.md`), pipeline agent roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, plus core read-only roles `qa-flaky-hunter` and `qa-test-gap`, and attachable roles such as `qa-triage` from `bug-triage` and `qa-ux-auditor` from `ux-wcag`), preset templates, and attachable modules compiled into the binary via `//go:embed`.
 - **Adapter (`internal/adapter/`):** Thin translator mapping `CoreBundle` into client-specific file layouts (`agy`, `aider`, `claude`, `cline`, `codex`, `copilot`, `cursor`, `gemini`, `opencode`, `vibe`, `windsurf`, `zed`). Shared paths (`AGENTS.md`, `.agents/skills/`) are deduplicated.
 - **Manifest (`.qakit.json`):** Per-repo state file storing `schemaVersion`, `qakitVersion`, `preset`, `modules`, `adapters`, `overlay`/`overlay_commit`, optional `verify` config, and per-file SHA-256 digests plus `managed` flag.
 - **Overlay Lockfile (`.qakit.overlay.lock`, `internal/lockfile/`):** Pins remote Git team overlays to an exact commit SHA so `status`, `diff`, `sync`, and hooks resolve offline deterministically.

@@ -267,3 +267,106 @@ func TestInitGitSkipsIgnoredFilesInInitialCommit(t *testing.T) {
 		t.Errorf("expected .qakit.json in the initial commit:\n%s", tracked)
 	}
 }
+
+// Regression: `qakit init --no-git` followed by `qakit init` (no --force) must
+// not create a repository whose initial commit holds only .qakit.json while
+// every other qakit file stays untracked. With nothing written, the git step
+// has to skip instead.
+func TestReInitWithoutNewFilesSkipsGitRepo(t *testing.T) {
+	requireGit(t)
+	dir := t.TempDir()
+
+	first, err := engine.Init(engine.InitOptions{
+		Dir:          dir,
+		Preset:       "ai-overlay",
+		Adapters:     []string{"agy"},
+		QakitVersion: "1.0.0",
+		GitInit:      false,
+	})
+	if err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	if len(first.Files) == 0 {
+		t.Fatal("first init wrote no files; test setup is wrong")
+	}
+
+	second, err := engine.Init(engine.InitOptions{
+		Dir:          dir,
+		Preset:       "ai-overlay",
+		Adapters:     []string{"agy"},
+		QakitVersion: "1.0.0",
+		GitInit:      true,
+	})
+	if err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	if second.Git == nil {
+		t.Fatal("expected a git result, got nil")
+	}
+	if second.Git.Initialized {
+		t.Fatalf("expected the git step to skip when no files were written, got %+v", second.Git)
+	}
+	if !strings.Contains(second.Git.Skipped, "no files were written") {
+		t.Errorf("Skipped = %q, want it to mention no files were written", second.Git.Skipped)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+		t.Errorf("no .git directory should exist after a skipped git step, stat err = %v", err)
+	}
+}
+
+// Regression: when init reports conflicts (exit code 3), the git step must not
+// run — no repository and no partial commit may be created.
+func TestInitWithConflictsSkipsGitRepo(t *testing.T) {
+	requireGit(t)
+	dir := t.TempDir()
+
+	first, err := engine.Init(engine.InitOptions{
+		Dir:          dir,
+		Preset:       "ai-overlay",
+		Adapters:     []string{"agy"},
+		QakitVersion: "1.0.0",
+		GitInit:      false,
+	})
+	if err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	var managed string
+	for _, f := range first.Files {
+		if f.Action == engine.ActionCreate {
+			managed = f.Path
+			break
+		}
+	}
+	if managed == "" {
+		t.Fatal("no created managed file found; test setup is wrong")
+	}
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(managed)), []byte("local edit\n"), 0o644); err != nil {
+		t.Fatalf("overwrite managed file: %v", err)
+	}
+
+	second, err := engine.Init(engine.InitOptions{
+		Dir:          dir,
+		Preset:       "ai-overlay",
+		Adapters:     []string{"agy"},
+		QakitVersion: "1.0.0",
+		GitInit:      true,
+	})
+	if err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	if second.Conflicts == 0 {
+		t.Fatal("expected conflicts on the second init; test setup is wrong")
+	}
+	if second.Git == nil {
+		t.Fatal("expected a git result, got nil")
+	}
+	if second.Git.Initialized {
+		t.Fatalf("expected the git step to skip on conflicts, got %+v", second.Git)
+	}
+	if !strings.Contains(second.Git.Skipped, "conflict") {
+		t.Errorf("Skipped = %q, want it to mention conflicts", second.Git.Skipped)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+		t.Errorf("no .git directory should exist when conflicts were reported, stat err = %v", err)
+	}
+}

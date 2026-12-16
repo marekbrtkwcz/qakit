@@ -1,9 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import "dotenv/config";
 import { chromium } from "playwright";
+import { getConfig } from "../config/env.ts";
 import { extractPage } from "../src/extractor.ts";
 import { isAllowedByRobots, parseRobotsTxt } from "../src/robots.ts";
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function fetchHtml(url: string, userAgent: string, renderJS: boolean): Promise<string> {
   if (!renderJS) {
@@ -28,10 +32,11 @@ async function fetchHtml(url: string, userAgent: string, renderJS: boolean): Pro
 }
 
 async function main(): Promise<void> {
-  const targetUrl = process.env.TARGET_URL ?? "https://example.com";
-  const userAgent = process.env.USER_AGENT ?? "qakit-scraper/1.0";
-  const renderJS = (process.env.RENDER_JS ?? "false").toLowerCase() === "true";
-  const outputFile = process.env.OUTPUT_FILE ?? path.join("output", "records.jsonl");
+  const config = getConfig();
+  const targetUrl = config.TARGET_URL;
+  const userAgent = config.USER_AGENT;
+  const renderJS = config.RENDER_JS;
+  const outputFile = config.OUTPUT_FILE;
 
   const parsed = new URL(targetUrl);
   try {
@@ -49,6 +54,12 @@ async function main(): Promise<void> {
     if (err instanceof Error && err.message.startsWith("Blocked by robots.txt")) {
       throw err;
     }
+  }
+
+  // Polite per-host delay before the main fetch, enforced via RATE_LIMIT_MS
+  // (see skills/qa-web-scraping/SKILL.md).
+  if (config.RATE_LIMIT_MS > 0) {
+    await sleep(config.RATE_LIMIT_MS);
   }
 
   const html = await fetchHtml(targetUrl, userAgent, renderJS);

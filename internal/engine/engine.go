@@ -179,7 +179,14 @@ func Init(opts InitOptions) (InitResult, error) {
 	warnings := out.Warnings
 	if opts.GitInit {
 		var gitWarnings []string
-		gitRes, gitWarnings = initGitRepo(opts.Dir, createdPaths(out.Files), out.Modules, opts.DryRun)
+		if out.Conflicts > 0 {
+			// Conflicts mean the CLI will exit with code 3; creating the
+			// repository and a partial commit now would leave the workspace
+			// in a half-initialized state.
+			gitRes = &GitInitResult{Skipped: fmt.Sprintf("skipped: init reported %d conflict(s); re-run with --force before the Git repository is created", out.Conflicts)}
+		} else {
+			gitRes, gitWarnings = initGitRepo(opts.Dir, createdPaths(out.Files), out.Modules, opts.DryRun)
+		}
 		warnings = append(warnings, gitWarnings...)
 	}
 

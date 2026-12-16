@@ -49,6 +49,13 @@ func hasPackageJSON(dir string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// presetNeedsPlaywrightChromium reports whether the preset ships Playwright
+// and therefore needs `npx playwright install chromium` after npm install.
+// web-scraping launches Chromium when RENDER_JS=true.
+func presetNeedsPlaywrightChromium(preset string) bool {
+	return preset == "web-e2e" || preset == "web-scraping"
+}
+
 func newInitCmd(opts *globalOptions) *cobra.Command {
 	var (
 		preset               string
@@ -140,7 +147,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 					if err := runNPMInstall(res.Dir, cmd.ErrOrStderr(), cmd.ErrOrStderr()); err != nil {
 						return err
 					}
-					if res.Preset == "web-e2e" {
+					if presetNeedsPlaywrightChromium(res.Preset) {
 						if err := runPlaywrightInstall(res.Dir, cmd.ErrOrStderr(), cmd.ErrOrStderr()); err != nil {
 							return err
 						}
@@ -189,7 +196,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			if installDeps {
 				switch {
 				case res.DryRun && (hasPackageJSON(res.Dir) || presetHasPackageJSON(res.Preset)):
-					if res.Preset == "web-e2e" {
+					if presetNeedsPlaywrightChromium(res.Preset) {
 						fmt.Fprintf(out, "\n%sdry-run: would run npm install and npx playwright install chromium in %s\n", headerPrefix("🔍", plain), res.Dir)
 					} else {
 						fmt.Fprintf(out, "\n%sdry-run: would run npm install in %s\n", headerPrefix("🔍", plain), res.Dir)
@@ -200,7 +207,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 						return err
 					}
 					fmt.Fprintf(out, "\n%sDependencies installed.\n", headerPrefix("✅", plain))
-					if res.Preset == "web-e2e" {
+					if presetNeedsPlaywrightChromium(res.Preset) {
 						fmt.Fprintf(out, "\n%sInstalling Playwright Chromium in %s...\n", headerPrefix("🌐", plain), res.Dir)
 						if err := runPlaywrightInstall(res.Dir, out, cmd.ErrOrStderr()); err != nil {
 							return err
@@ -227,7 +234,7 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing managed files (never overwrites local AGENTS.md)")
 	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "Do not even suggest a preset from stack detection (package.json, go.mod, Python project files, playwright.config); keep the ai-overlay default silently")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Initialize every workspace matching the root .qakit.json \"workspaces\" globs that has no .qakit.json yet (already-initialized ones are skipped; use 'qakit sync --recursive' for them). Requires a root .qakit.json with workspaces globs")
-	cmd.Flags().BoolVar(&installDeps, "install", false, "Run npm install in the target directory after creating files (plus npx playwright install chromium for web-e2e; skipped on --dry-run)")
+	cmd.Flags().BoolVar(&installDeps, "install", false, "Run npm install in the target directory after creating files (plus npx playwright install chromium for web-e2e and web-scraping; skipped on --dry-run)")
 	cmd.Flags().BoolVar(&noGit, "no-git", false, "Do not create a Git repository. By default init runs 'git init -b main' plus one initial commit of the files it wrote when the target is not already inside a Git work tree (a nested repository is never created, and git-hooks attaches core.hooksPath=.githooks)")
 
 	return cmd
@@ -304,7 +311,7 @@ func runInitRecursive(cmd *cobra.Command, opts *globalOptions, dir, preset, over
 				if err := runNPMInstall(w.Dir, installOut, cmd.ErrOrStderr()); err != nil {
 					return err
 				}
-				if w.Init.Preset == "web-e2e" {
+				if presetNeedsPlaywrightChromium(w.Init.Preset) {
 					if err := runPlaywrightInstall(w.Dir, installOut, cmd.ErrOrStderr()); err != nil {
 						return err
 					}

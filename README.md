@@ -6,7 +6,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 
 | Preset | Description |
 | :--- | :--- |
-| `ai-overlay` | Portable QA skills (`qa-pipeline`, `qa-quality-gates`, `qa-workflow-routing`), 4 pipeline roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`), `docs/test-plans/TEMPLATE.md`, and local `AGENTS.md` overlay. |
+| `ai-overlay` | Portable QA skills (`qa-pipeline`, `qa-quality-gates`, `qa-workflow-routing`), 6 core roles (`qa-planner`, `qa-writer`, `qa-refactor`, `qa-review`, `qa-flaky-hunter`, `qa-test-gap`), `docs/test-plans/TEMPLATE.md`, and local `AGENTS.md` overlay. |
 | `web-e2e` | Playwright + TypeScript + Zod + Biome scaffold (3-layer API client, Page Objects, API `storageState` setup, `pageerror`/5xx fixture, `qa-web-e2e` skill). |
 | `web-scraping` | Ethical, deterministic data extraction scaffold (`cheerio` + Playwright + Zod + Biome, `robots.txt` compliance guard, rate limiting, offline HTML fixture tests, `qa-web-scraping` skill). |
 | `mobile-e2e` | Appium/WebdriverIO + Maestro mobile E2E scaffold (Screen Objects with accessibility-id locators, `wdio.conf.ts` from env, Maestro YAML flows in `flows/`, device-free `npm run smoke` in CI, `qa-mobile-e2e` skill). |
@@ -83,7 +83,7 @@ go install github.com/marekbrtkwcz/qakit/cmd/qakit@latest
 # Check local environment (runtimes + AI CLIs + MCP stdio check; a managed repo treats a missing `qakit` on PATH as an error)
 qakit doctor
 qakit doctor --dir ./path/to/repo
-qakit doctor --check git,qakit,go,golangci-lint,node,python,k6,pact,stryker,mutmut,gremlins,allure,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,mcp
+qakit doctor --check git,qakit,go,golangci-lint,node,bun,python,uv,poetry,k6,pact,stryker,mutmut,gremlins,maestro,appium,adb,allure,agy,claude,gemini,vibe,codex,copilot,cursor,opencode,zed,windsurf,aider,mcp
                                                          # pact preset requires the pact CLI; the mutation module requires the preset's runner (stryker/mutmut/gremlins)
 qakit doctor --env                                     # verify every .env.example variable is set in env or local .env (values are never printed; placeholder values like changeme/xxx/TODO count as missing)
 

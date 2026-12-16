@@ -257,7 +257,7 @@ func defaultRunInitWizard(in io.Reader, out io.Writer, defaults initWizardResult
 		installDeps = true
 		installTitle := "Run npm install now?"
 		installDesc := "Installs Node.js dependencies from package.json."
-		if selectedPreset == "web-e2e" {
+		if presetNeedsPlaywrightChromium(selectedPreset) {
 			installTitle = "Run npm install and install Playwright Chromium now?"
 			installDesc = "Installs Node.js dependencies and Chromium browser for Playwright."
 		}

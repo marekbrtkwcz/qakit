@@ -208,7 +208,9 @@ func gitIgnoredPaths(dir string, paths []string) (map[string]bool, error) {
 // createdPaths lists the files the initial commit holds: every file this init
 // wrote or overwrote, plus the manifest, which reconcile reports separately
 // from the file list. Files skipped as conflicts, left unmanaged, or removed
-// are not part of the commit.
+// are not part of the commit. The manifest joins the commit only when at
+// least one file was written — otherwise the commit would hold a lone
+// .qakit.json and leave every other qakit file untracked.
 func createdPaths(files []FileResult) []string {
 	out := make([]string, 0, len(files)+1)
 	seen := make(map[string]bool, len(files)+1)
@@ -225,6 +227,8 @@ func createdPaths(files []FileResult) []string {
 			add(f.Path)
 		}
 	}
-	add(manifest.FileName)
+	if len(out) > 0 {
+		add(manifest.FileName)
+	}
 	return out
 }

@@ -11,14 +11,14 @@ Single entry point for executing the full 4-stage `qakit` workflow end-to-end wi
 1. **Local Precedence:** Read `AGENTS.md` first — repository rules always override global skills.
 2. **Active Domain Skills:** Identify the repo's active preset and module skills (e.g., `qa-api-testing`, `qa-web-e2e`, `qa-mobile-e2e`, `qa-perf-k6`, `qa-security-reg`, `qa-ux-wcag`, `qa-go-api`, `qa-python-pytest`, `qa-vitest`, `qa-pact`, `qa-llm-evals`, `qa-web-scraping`) and apply their conventions in every stage.
 3. **Route Exceptions Before Starting:**
-   - **Bug report / failing test / regression:** Switch to `qa-bug-triage` (`qa-triage` -> red-first regression test -> minimal fix -> `qakit verify` -> `qa-review`).
+   - **Bug report / failing test / regression:** When the `bug-triage` module is attached, switch to `qa-bug-triage` (`qa-triage` -> red-first regression test -> minimal fix -> `qakit verify` -> `qa-review`); otherwise run a manual RCA plus a red-first regression test inline.
    - **Flaky / nondeterministic test:** Run `qa-flaky-hunter` first before editing test code.
    - **Tiny 1-file surgical edit:** Use Fast-Track in `qa-workflow-routing` (`qa-writer` -> `qa-quality-gates`).
 4. **Missing Target Context:** If endpoints, OpenAPI specs, or flows are not provided, inspect the repository (routes, schemas, existing tests) first; ask at most one concise clarifying question only if critical context is still missing.
 
 ## Stage 1 — Plan (`qa-planner`)
 - Produce a concise, risk-based test specification using `docs/test-plans/TEMPLATE.md` with explicit scenario IDs (`CP-*`, `NB-*`, `SD-*`).
-- Persist the plan to `docs/test-plans/<feature>.md`.
+- **Persist the plan to `docs/test-plans/<feature>.md` yourself (the orchestrator, or `qa-writer` if delegated):** the `qa-planner` agent is read-only (`tools: Read, Grep, Glob`) and cannot write files — it only returns the specification text.
 - **Gate:** Do not write test code during Stage 1.
 
 ## Stage 2 — Make It Work (`qa-writer`)
