@@ -30,8 +30,9 @@ flowchart LR
     V1110["v1.11.0 ✅<br/>init zakłada repo Git,<br/>web-e2e = ESM"]
     V1120["v1.12.0–1.12.1 ✅<br/>qa-pipeline core orchestrator,<br/>init/web-scraping fixes"]
     V1130["v1.13.0 ✅<br/>java-junit, dotnet/python-playwright,<br/>block audit, --pr-comment, trace --since"]
+    V1140["v1.14.0 ✅<br/>java-playwright, Java/C# audit,<br/>multi-CI, SBOM + attestations"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110 --> V1120 --> V1130
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110 --> V1120 --> V1130 --> V1140
 ```
 
 ---
@@ -88,7 +89,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 2,
-  "qakitVersion": "1.13.0",
+  "qakitVersion": "1.14.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -382,6 +383,13 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Backlog (na później — `v1.14.0+`)
-* [ ] **Multi-CI w `ci-pipeline`:** warianty szablonów dla GitLab CI (`.gitlab-ci.yml`) oraz Azure Pipelines (`azure-pipelines.yml`).
-* [ ] **Supply-chain security w `release.yml`:** GitHub Artifact Attestations (`actions/attest-build-provenance`) oraz SBOM dla binarek.
+### Wydanie `v1.14.0` — `java-playwright`, audyt Java/C#, multi-CI i supply-chain ✅ *(zrealizowane)*
+* [x] **Nowy preset `java-playwright` (16 łącznie):** Java 17 + JUnit 5 + Playwright Java (Page Objects, `BrowserContext` per test, deterministyczny stub `HttpServer`, detekcja z `pom.xml`/`build.gradle*`).
+* [x] **`qakit audit` dla `.java` i `.cs`:** pełne reguły liniowe, blokowe (`assertion-free-test`, `weak-only-assert`, `swallowed-error`) oraz zliczanie testów w ratchetcie.
+* [x] **Multi-CI & pełny `qakit gen`:** dedykowane GitHub Actions dla 5 nowych presetów, warianty `.gitlab-ci.yml` i `azure-pipelines.yml` w `ci-pipeline`, oraz `gen test` dla wszystkich 13 presetów kodowych.
+* [x] **Supply-chain i automatyzacja wydań:** SPDX SBOM + `actions/attest-build-provenance` w `release.yml` oraz `cmd/bump-version`.
+
+---
+
+### Backlog (na później — `v1.15.0+`)
+* [ ] **Rozszerzenie `qakit radar` o Maven / NuGet:** skanowanie najnowszych wersji artefaktów w `pom.xml.tmpl` i `*.csproj.tmpl`.

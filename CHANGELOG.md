@@ -6,6 +6,16 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-16
+
+### Added
+- **New `java-playwright` preset (`assets/presets/java-playwright/`, 16 presets total):** Java 17+ JUnit 5 + Playwright Java E2E scaffold with Page Objects (`HomePage.java`), `BrowserContext` isolation per test, deterministic in-process `HttpServer` stub (`HomePageTest.java`), `qa-java-playwright` skill, Maven `exec-maven-plugin` Chromium install, stack detection from `pom.xml`/`build.gradle*` containing `playwright`, `doctor` (`java`/`mvn`), `verify` (`mvn -q -B verify`), and CI matrix integration.
+- **Java (`.java`) & C# (`.cs`) support in `qakit audit` (`internal/engine/audit/`):** added `langJava` and `langCSharp` lexing, line rules (`@Disabled`/`@Ignore`/`Assumptions.assume*`, `[Fact(Skip=...)]`/`[Ignore]`, `Thread.sleep`/`Task.Delay`/`WaitForTimeoutAsync`, `page.pause`/`PauseAsync`, empty `catch`, XPath selectors, insecure HTTP client flags, secrets, prod URLs), block-level `assertion-free-test`, `weak-only-assert`, and multi-line `swallowed-error` scanning, plus Java/C# test-count ratchet support.
+- **Multi-CI & preset workflows in `ci-pipeline` (`assets/modules/ci-pipeline/`):** added dedicated GitHub Actions workflows for `web-scraping`, `java-junit`, `java-playwright`, `dotnet-playwright`, and `python-playwright`, plus unmanaged starter templates for GitLab CI (`ci-variants/.gitlab-ci.yml`) and Azure Pipelines (`ci-variants/azure-pipelines.yml`).
+- **Expanded `qakit gen test` (`internal/engine/gen.go`, MCP `qakit_gen`):** added test templates for `java-junit`, `java-playwright`, `dotnet-playwright`, and `python-playwright` (all 13 code presets covered).
+- **Supply-chain security in `release.yml`:** added SPDX JSON SBOM generation (`anchore/sbom-action`) and keyless GitHub Artifact Attestations (`actions/attest-build-provenance`) for all release archives, checksums, SBOM, and package-manager manifests.
+- **Release helper CLI (`cmd/bump-version/`):** single-command semver bumper (`go run ./cmd/bump-version [--dry-run] <version>`) updating all 7 versioned text files without rewriting changelog or roadmap history.
+
 ## [1.13.0] — 2026-12-16
 
 ### Added
