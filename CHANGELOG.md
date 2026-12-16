@@ -6,6 +6,23 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-16
+
+### Added
+- **3 new domain presets (15 presets total):**
+  - **`java-junit`** (`assets/presets/java-junit/`): Java 17+ JUnit 5 + REST Assured contract testing scaffold (`pom.xml`, deterministic in-process stub server, `qa-java-junit` skill, `mvn -q -B verify` gate, `java`/`mvn` probes in `qakit doctor`).
+  - **`dotnet-playwright`** (`assets/presets/dotnet-playwright/`): .NET 8 xUnit + Playwright .NET E2E scaffold (deterministic in-process `HttpListener` stub page, `qa-dotnet-playwright` skill, `dotnet build` + `dotnet test --no-build` gates, `dotnet` probe in `qakit doctor`).
+  - **`python-playwright`** (`assets/presets/python-playwright/`): Python 3.11+ `pytest` + `pytest-playwright` E2E scaffold (`ruff` + `mypy --strict` + `pytest` gates via `pyenv.Detect`, deterministic stub server fixture, `qa-python-playwright` skill, stack auto-detection from `playwright` dependency).
+- **Block-level anti-slop rules in `qakit audit` (`internal/engine/audit/blocks.go`):** added `assertion-free-test`, `weak-only-assert`, and multi-line `swallowed-error` across JS/TS, Go, and Python (with `TestMain`/subprocess-helper/helper-delegation guards, typed Python `-> None` & `expect(...)` support, `qakit explain`, and SARIF 2.1.0 output).
+- **Grouped `qakit --help` (`internal/cli/root.go`):** commands are organized into `Setup & Sync`, `Quality Gates`, `Reporting & Diagnostics`, and `AI & MCP` Cobra groups.
+- **Advisory module suggestions in `qakit init` (`internal/engine/detect_modules.go`):** proposes compatible modules (`contract-openapi`, `ci-pipeline`, `ux-wcag`, `site-crawl`, `mutation`) from repository markers without installing them implicitly.
+- **`qakit trace --since <ref>` & always-fail orphaned IDs (`internal/engine/trace.go`, MCP `qakit_trace`):** scopes uncovered-scenario reporting to plan files changed since `<ref>` (PR view), while orphaned scenario IDs referenced in tests always fail.
+- **`qakit check --pr-comment <path>` (`internal/engine/check.go`):** writes one compact PR-ready Markdown block combining stage verdicts, traceability/orphaned IDs, and the flaky/failure delta vs the previous recorded run (`report --compare 1`).
+- **Expanded `qakit gen` (`internal/engine/gen.go`, MCP `qakit_gen`):** added `gen test` support for `web-scraping`, `mobile-e2e`, `llm-evals`, and `pact` (9 presets total), plus `gen screen <Name>` for `mobile-e2e` Screen Objects.
+
+### Changed
+- **Node presets npm 12+ compatibility:** added `"allowScripts": { "esbuild": true }` to all Node/TS preset `package.json` templates so `npm install` runs cleanly without lifecycle-script warnings on npm 12+.
+
 ## [1.12.1] — 2026-12-16
 
 ### Fixed

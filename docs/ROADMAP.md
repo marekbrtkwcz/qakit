@@ -28,9 +28,10 @@ flowchart LR
     V190["v1.9.0 ✅<br/>qakit radar + OSV + MCP, report --html,<br/>explain guides, bug-bash, references/*.md,<br/>Win11 icon, plugin manifests"]
     V1100["v1.10.0 ✅<br/>site-crawl, web-scraping,<br/>mobile-e2e audit + adb + JUnit"]
     V1110["v1.11.0 ✅<br/>init zakłada repo Git,<br/>web-e2e = ESM"]
-    V1120["v1.12.0 ✅<br/>qa-pipeline core orchestrator"]
+    V1120["v1.12.0–1.12.1 ✅<br/>qa-pipeline core orchestrator,<br/>init/web-scraping fixes"]
+    V1130["v1.13.0 ✅<br/>java-junit, dotnet/python-playwright,<br/>block audit, --pr-comment, trace --since"]
 
-    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110 --> V1120
+    V01 --> V01X --> V02 --> V03 --> V04 --> V044 --> V045 --> V048 --> V05 --> V06 --> V08 --> V010 --> V100 --> V110 --> V120 --> V130 --> V140 --> V150 --> V160 --> V170 --> V180 --> V190 --> V1100 --> V1110 --> V1120 --> V1130
 ```
 
 ---
@@ -87,7 +88,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 2,
-  "qakitVersion": "1.12.1",
+  "qakitVersion": "1.13.0",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
@@ -374,5 +375,13 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Backlog (na później — `v1.13.0+`)
-* [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `dotnet-playwright`.
+### Wydanie `v1.13.0` — enterprise presety, blokowy `audit`, PR workflow i UX ✅ *(zrealizowane)*
+* [x] **3 nowe presety (15 łącznie):** `java-junit` (Java 17 + JUnit 5 + REST Assured + Maven), `dotnet-playwright` (.NET 8 + xUnit + Playwright .NET) oraz `python-playwright` (Python 3.11+ + `pytest-playwright` + `ruff`/`mypy`) z integracją `detect`, `doctor`, `verify` i CI.
+* [x] **Blokowe reguły anti-slop w `qakit audit` (`internal/engine/audit/blocks.go`):** `assertion-free-test`, `weak-only-assert` i wieloliniowy `swallowed-error` dla JS/TS, Go i Pythona (z `explain` i SARIF).
+* [x] **UX, PR i generatory:** pogrupowane `qakit --help`, sugestie modułów w `qakit init`, `qakit trace --since <ref>` (i osierocone ID failujące domyślnie), `qakit check --pr-comment <path>` oraz rozszerzone `qakit gen` (`screen` + `web-scraping`/`mobile-e2e`/`llm-evals`/`pact`).
+
+---
+
+### Backlog (na później — `v1.14.0+`)
+* [ ] **Multi-CI w `ci-pipeline`:** warianty szablonów dla GitLab CI (`.gitlab-ci.yml`) oraz Azure Pipelines (`azure-pipelines.yml`).
+* [ ] **Supply-chain security w `release.yml`:** GitHub Artifact Attestations (`actions/attest-build-provenance`) oraz SBOM dla binarek.
