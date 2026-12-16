@@ -1,6 +1,6 @@
 {
   "name": "qakit",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "description": "Portable QA engineering process, skills, domain presets, and deterministic quality gates via qakit MCP.",
   "author": "Marek Bortkiewicz",
   "repository": "https://github.com/marekbrtkwcz/qakit",
