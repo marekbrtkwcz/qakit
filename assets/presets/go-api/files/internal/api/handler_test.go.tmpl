@@ -98,7 +98,11 @@ func FuzzHealthResponseDecode(f *testing.F) {
 		var body api.HealthResponse
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
-		_ = dec.Decode(&body) // Must never panic on malformed input.
+		// Must never panic on malformed input; a successfully decoded payload
+		// must carry the status field.
+		if err := dec.Decode(&body); err == nil && body.Status == "" {
+			t.Error("decoded payload is missing the status field")
+		}
 	})
 }
 

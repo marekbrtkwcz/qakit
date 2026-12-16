@@ -216,6 +216,7 @@ func Check(opts CheckOptions) (CheckResult, error) {
 			Dir:      opts.Dir,
 			PlansDir: opts.TracePlansDir,
 			Strict:   opts.TraceStrict,
+			Since:    opts.Since, // PR view: new plan scenarios must be covered
 		})
 		if terr != nil {
 			recordExit(1)
@@ -376,6 +377,63 @@ func WriteCheckMarkdown(w io.Writer, res CheckResult) error {
 	if res.Verify != nil && len(res.Verify.FlakyGates) > 0 {
 		fmt.Fprintf(&sb, "\n> **Flaky gates:** `%s` (passed in one round and failed in the other — stabilize the test, not product logic).\n", strings.Join(res.Verify.FlakyGates, "`, `"))
 	}
+	_, err := io.WriteString(w, sb.String())
+	return err
+}
+
+// WriteCheckPRComment renders one compact GitHub-Flavored Markdown block for a
+// PR comment: stage verdicts (audit with ratchet, verify green-twice, trace),
+// orphaned scenario IDs, and the flaky/failure delta against the previous
+// recorded run (report --compare 1 semantics). History is optional — without
+// at least 2 recorded runs the delta section says so instead of failing.
+func WriteCheckPRComment(w io.Writer, res CheckResult, dir string) error {
+	verdict := "✅ PASS"
+	if !res.Passed {
+		verdict = fmt.Sprintf("❌ FAIL (exit %d)", res.ExitCode)
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "### 🧪 qakit check — %s\n\n", verdict)
+	sb.WriteString("| Stage | Status | Details |\n| :--- | :--- | :--- |\n")
+	for _, st := range res.Stages {
+		icon := "⏩"
+		switch st.Status {
+		case "pass":
+			icon = "✅"
+		case "fail":
+			icon = "❌"
+		}
+		detail := strings.ReplaceAll(st.Detail, "|", "\\|")
+		fmt.Fprintf(&sb, "| %s `%s` | %s | %s |\n", icon, st.Name, strings.ToUpper(st.Status), detail)
+	}
+
+	if res.Trace != nil {
+		fmt.Fprintf(&sb, "\n**Traceability:** %d/%d scenarios covered (%.1f%%), %d uncovered, %d orphaned ID(s)",
+			res.Trace.CoveredCount, res.Trace.TotalPlanned, res.Trace.CoveragePct, len(res.Trace.Uncovered), len(res.Trace.Orphaned))
+		if res.Trace.Since != "" {
+			fmt.Fprintf(&sb, " (since `%s`)", res.Trace.Since)
+		}
+		sb.WriteString("\n")
+		for _, sc := range res.Trace.Orphaned {
+			fmt.Fprintf(&sb, "- 🚫 orphaned `%s` referenced at %s\n", sc.ID, strings.Join(sc.TestRefs, ", "))
+		}
+	}
+
+	// Flaky delta vs the previous recorded run (report --compare 1).
+	rep, rerr := Report(ReportOptions{Dir: dir, Compare: 1})
+	if rerr == nil && rep.Compare != nil {
+		c := rep.Compare
+		fmt.Fprintf(&sb, "\n**Trend (vs previous run):** pass rate %.1f%% → %.1f%% (%+.1f pp), %d new flaky, %d new failure(s), regressed=%t\n",
+			c.Before.PassRate, c.After.PassRate, c.PassRateDelta, len(c.NewFlaky), len(c.NewFailures), c.Regressed)
+		for _, g := range c.NewFlaky {
+			fmt.Fprintf(&sb, "- ⚠️ new flaky gate: `%s`\n", g)
+		}
+		for _, g := range c.NewFailures {
+			fmt.Fprintf(&sb, "- ❌ new failing gate: `%s`\n", g)
+		}
+	} else {
+		sb.WriteString("\n_Trend: no local history yet (needs ≥2 recorded runs for --compare 1)._\n")
+	}
+
 	_, err := io.WriteString(w, sb.String())
 	return err
 }

@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/marekbrtkwcz/qakit/internal/engine/verify"
 )
 
 // DefaultTracePlansDir is the default directory (relative to Dir) scanned by Trace.
@@ -41,7 +43,11 @@ var traceSkipDirs = map[string]bool{
 type TraceOptions struct {
 	Dir      string
 	PlansDir string // default DefaultTracePlansDir (relative to Dir unless absolute)
-	Strict   bool   // fail on uncovered NB-*/SD-* and orphaned test IDs as well as CP-*
+	Strict   bool   // fail on uncovered NB-*/SD-* scenarios as well as CP-*
+	// Since is one git ref scoping the PR view: only scenarios whose plan file
+	// changed since the ref are reported as uncovered, while orphaned test IDs
+	// (referenced in test code but absent from every plan) are always reported.
+	Since string
 }
 
 // TraceScenario summarizes one scenario ID across test plans and test source files.
@@ -56,6 +62,7 @@ type TraceScenario struct {
 type TraceResult struct {
 	Dir          string          `json:"dir"`
 	PlansDir     string          `json:"plansDir"`
+	Since        string          `json:"since,omitempty"`
 	PlanFiles    int             `json:"planFiles"`
 	TestFiles    int             `json:"testFiles"`
 	TotalPlanned int             `json:"totalPlanned"`
@@ -69,8 +76,10 @@ type TraceResult struct {
 
 // Trace scans markdown test plans under PlansDir (excluding TEMPLATE.md) for
 // scenario IDs (CP-*, NB-*, SD-*) and cross-references them against test files
-// in Dir. Missing CP-* scenarios fail by default; Strict also fails on missing
-// NB-*/SD-* scenarios and orphaned test IDs.
+// in Dir. Missing CP-* scenarios and orphaned test IDs (referenced in tests
+// but absent from every plan) fail by default; Strict also fails on missing
+// NB-*/SD-* scenarios. With Since, only scenarios whose plan file changed
+// since the ref count as uncovered (PR view).
 func Trace(opts TraceOptions) (TraceResult, error) {
 	dir := strings.TrimSpace(opts.Dir)
 	if dir == "" {
@@ -96,10 +105,26 @@ func Trace(opts TraceOptions) (TraceResult, error) {
 	res := TraceResult{
 		Dir:      dir,
 		PlansDir: filepath.ToSlash(plansDir),
+		Since:    strings.TrimSpace(opts.Since),
 		Passed:   true,
 	}
 
+	// With --since, resolve the changed files once: plan files in the diff
+	// scope the "uncovered" report to scenarios this PR touched.
+	var changed map[string]bool
+	if res.Since != "" {
+		files, cerr := verify.ChangedFilesIn(dir, res.Since)
+		if cerr != nil {
+			return TraceResult{}, fmt.Errorf("resolve --since %s: %w", res.Since, cerr)
+		}
+		changed = map[string]bool{}
+		for _, f := range files {
+			changed[filepath.ToSlash(f)] = true
+		}
+	}
+
 	planned := map[string]map[string]bool{} // id -> set of plan rel paths
+	plannedChanged := map[string]bool{}     // id -> any plan file changed since the ref
 	if pInfo, statErr := os.Stat(plansAbs); statErr == nil && pInfo.IsDir() {
 		err = filepath.WalkDir(plansAbs, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -133,6 +158,9 @@ func Trace(opts TraceOptions) (TraceResult, error) {
 					planned[id] = map[string]bool{}
 				}
 				planned[id][relSlash] = true
+				if changed[relSlash] {
+					plannedChanged[id] = true
+				}
 			}
 			return nil
 		})
@@ -199,11 +227,16 @@ func Trace(opts TraceOptions) (TraceResult, error) {
 		if len(sc.TestRefs) > 0 {
 			res.Covered = append(res.Covered, sc)
 			res.CoveredCount++
-		} else {
-			res.Uncovered = append(res.Uncovered, sc)
-			if sc.Prefix == "CP" || opts.Strict {
-				res.Passed = false
-			}
+			continue
+		}
+		// With --since, scenarios from untouched plan files were already
+		// uncovered before this PR — only newly added/changed scenarios count.
+		if changed != nil && !plannedChanged[id] {
+			continue
+		}
+		res.Uncovered = append(res.Uncovered, sc)
+		if sc.Prefix == "CP" || opts.Strict {
+			res.Passed = false
 		}
 	}
 
@@ -218,7 +251,9 @@ func Trace(opts TraceOptions) (TraceResult, error) {
 		})
 	}
 	sort.Slice(res.Orphaned, func(i, j int) bool { return res.Orphaned[i].ID < res.Orphaned[j].ID })
-	if opts.Strict && len(res.Orphaned) > 0 {
+	// Orphaned IDs are broken references (a test points at a scenario that no
+	// plan declares, e.g. removed in this PR) — they always fail.
+	if len(res.Orphaned) > 0 {
 		res.Passed = false
 	}
 

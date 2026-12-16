@@ -259,6 +259,12 @@ func presetDescription(name string) string {
 		return "Portable QA skills, 4 pipeline roles & local AGENTS.md overlay"
 	case "api-only":
 		return "Lightweight Node.js + TypeScript + Zod API & contract testing scaffold"
+	case "java-junit":
+		return "Java 17+ JUnit 5 + REST Assured contract testing scaffold (Maven; Gradle alternative in the skill)"
+	case "dotnet-playwright":
+		return ".NET 8 xUnit + Playwright .NET E2E scaffold (Page Objects, deterministic in-process stub page)"
+	case "python-playwright":
+		return "Python 3.11+ pytest + pytest-playwright E2E scaffold (ruff + mypy gates, deterministic stub page)"
 	case "go-api":
 		return "Go Web API + net/http/httptest contract testing scaffold (zero external deps)"
 	case "llm-evals":

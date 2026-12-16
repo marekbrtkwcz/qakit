@@ -20,11 +20,13 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "gen <kind> <target>",
-		Short: "✨ Generate a single file following the active preset's conventions (test | page | fixture | data)",
+		Short: "✨ Generate a single file following the active preset's conventions (test | page | screen | fixture | data)",
 		Long: "Generate a single file following the active preset's conventions.\n\n" +
-			"  gen test tests/api/login.spec.ts   test file (runner imports, fixtures, correlation headers\n" +
-			"                                     with the ci-diagnostics module)\n" +
+			"  gen test tests/api/login.spec.ts   test file (web-e2e, api-only, vitest, python-pytest, go-api,\n" +
+			"                                     web-scraping, mobile-e2e, llm-evals, pact; runner imports,\n" +
+			"                                     fixtures, correlation headers with the ci-diagnostics module)\n" +
 			"  gen page LoginPage                 web-e2e page object at src/pages/LoginPage.ts\n" +
+			"  gen screen LoginScreen             mobile-e2e screen object at src/screens/LoginScreen.ts\n" +
 			"  gen fixture tests/fixtures/api.ts  web-e2e Playwright fixture (test.extend)\n" +
 			"  gen data tests/data/users.json --seed 42 --count 5   deterministic JSON test data\n\n" +
 			"The test title is derived from the file name unless --name is given. The file is user\n" +

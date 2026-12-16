@@ -107,6 +107,7 @@ test("flaky patterns", async ({ page }) => {
   const timer = setTimeout(() => {}, 100);
   const note = "page.waitForTimeout(999) page.pause() InsecureSkipVerify: true";
   // page.locator("xpath=//comment-only")
+  expect(note.length).toBeGreaterThan(0);
   void timer;
   void note;
 });
@@ -128,6 +129,7 @@ async def test_flaky_py(page):
     breakpoint()
     pdb.set_trace()
     httpx.get("https://example.test", verify=False)
+    assert 1 == 1
 `,
 		"src/retry.py": `import time
 def backoff():
@@ -143,6 +145,7 @@ import (
 func TestClient(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 	_ = &tls.Config{InsecureSkipVerify: true}
+	t.Error("boom")
 	// qakit-waiver: owner=@alice expires=2027-01-01 reason="intentional subprocess hang"
 	time.Sleep(time.Second)
 }
@@ -220,6 +223,7 @@ func TestAuditDetectsHardcodedSecretsAndProdURLs(t *testing.T) {
 			"  await page.goto('https://prod.example.test/checkout');\n" +
 			"  await page.goto('http://localhost:3000');\n" +
 			"  const safe = 'test-token-123';\n" +
+			"  expect(hdr.length).toBeGreaterThan(0);\n" +
 			"  void hdr; void safe;\n" +
 			"});\n",
 		"tests/test_api.py": "def test_secret():\n" +
@@ -275,6 +279,7 @@ func TestAuditDisableFromManifestAndValidation(t *testing.T) {
 	body := `test("legacy", async ({ page }) => {
   await page.locator("xpath=//div[3]/button").click();
   await page.waitForTimeout(500);
+  await expect(page.locator(".row")).toHaveCount(3);
 });
 `
 	if err := os.WriteFile(spec, []byte(body), 0o644); err != nil {
@@ -445,7 +450,7 @@ func TestHardcodedSecretRedactionAndEnvLog(t *testing.T) {
 const auth = "` + rawJWT + `";
 ` + "console." + `log(process.env.API_SECRET_TOKEN);
 `,
-		"tests/test_leak.py": "import os\ndef test_env_leak():\n    " + "pri" + `nt(os.environ["OPENAI_API_KEY"])` + "\n",
+		"tests/test_leak.py": "import os\ndef test_env_leak():\n    " + "pri" + `nt(os.environ["OPENAI_API_KEY"])` + "\n    assert len(\"x\") > 0\n",
 	}
 	for rel, content := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))

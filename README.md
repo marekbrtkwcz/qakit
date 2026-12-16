@@ -18,6 +18,11 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `pact` | Consumer-Driven Contract Testing scaffold with Pact V3 + Vitest (`qa-pact` skill, consumer contract test + `PROVIDER_BASE_URL` provider verifier). |
 | `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, provider adapters for OpenAI-compatible/Anthropic/target endpoints, explicit pass-rate & mean-score thresholds, and a JSON + Markdown report). |
 | `qa-tooling` | Internal QA CLI & test-harness scaffold (`qa-qa-tooling` skill, pure Zod-validated core, flag-first `--json` CLI testable in-process with explicit exit codes). |
+| `java-junit` | Java 17+ JUnit 5 + REST Assured contract testing scaffold (Maven `pom.xml`, deterministic in-process stub server, `qa-java-junit` skill; Gradle alternative documented in the skill). |
+| `dotnet-playwright` | .NET 8 xUnit + Playwright .NET E2E scaffold (Page Objects, deterministic in-process stub page, `qa-dotnet-playwright` skill). |
+| `python-playwright` | Python 3.11+ `pytest` + `pytest-playwright` E2E scaffold (`ruff` + `mypy` + `pytest` gates, deterministic stub page, `qa-python-playwright` skill). |
+
+Node presets ship `"allowScripts": { "esbuild": true }` in their `package.json`: npm 12 blocks install scripts unless allowlisted, and `tsx`/`vitest` pull in esbuild (its postinstall only places the platform binary). Without the field every `npm install` prints a warning on npm 12+.
 
 ## 🧩 Attachable Modules (`qakit add`)
 
@@ -337,7 +342,7 @@ The baseline is applied automatically when `.qakit.audit-baseline.json` exists (
 
 Every scaffold passes its own audit: the configuration-gated probes in `security-reg`, the `llm-evals` live run, and the `pact` provider verification carry `qakit-optin` comments, and a test initializes every preset with every compatible module and audits the result.
 
-Beyond per-line rules, the audit also checks cross-file invariants: **`duplicate-test`** flags a test name that appears in more than one file (runner name-based selection makes duplicates shadow each other), and **`missing-timeout`** flags a Playwright spec with no explicit timeout when no `playwright.config.*` sets one either. Both honor the same adjacent `qakit-waiver` comments and `audit.disable` as every other rule (`qakit explain duplicate-test` / `qakit explain missing-timeout` for details).
+Beyond per-line rules, the audit also checks block-level "lying test" patterns that survive line-based scanning: **`assertion-free-test`** flags a test whose whole body has no assertion (`test`/`it`/`def test_*`/`func Test*`), **`weak-only-assert`** flags a test whose only assertions are `toBeDefined()`/`toBeTruthy()`/`assert x is not None`/`t.Fail()`, and **`swallowed-error`** flags a multi-line `catch { return }` / `except ...: return`. The same applies to cross-file invariants: **`duplicate-test`** flags a test name that appears in more than one file (runner name-based selection makes duplicates shadow each other), and **`missing-timeout`** flags a Playwright spec with no explicit timeout when no `playwright.config.*` sets one either. All honor the same adjacent `qakit-waiver` comments and `audit.disable` as every other rule (`qakit explain <rule>` for details).
 
 The `ci-pipeline` module runs `qakit status` and `qakit audit` in a dedicated `qakit` job for every preset. Set the repository variable `QAKIT_CODE_SCANNING=true` to also upload the audit SARIF to GitHub code scanning (public repositories or GitHub Advanced Security), so findings appear as PR annotations on the offending line; the job holds `security-events: write` only for that upload, and fork PRs skip it.
 

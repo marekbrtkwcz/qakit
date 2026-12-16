@@ -78,6 +78,10 @@ type InitResult struct {
 	// default one unless --preset named the detected preset explicitly.
 	Detected  bool            `json:"detected,omitempty"`
 	Detection *StackDetection `json:"detection,omitempty"`
+	// SuggestedModules lists attachable modules the repository markers imply
+	// (e.g. openapi.yaml -> contract-openapi). Advisory only: never attached
+	// implicitly; attach with --modules or `qakit add <module>`.
+	SuggestedModules []ModuleSuggestion `json:"suggestedModules,omitempty"`
 	// Git reports the Git step: nil when GitInit was not requested.
 	Git *GitInitResult `json:"git,omitempty"`
 }
@@ -190,7 +194,7 @@ func Init(opts InitOptions) (InitResult, error) {
 		warnings = append(warnings, gitWarnings...)
 	}
 
-	return InitResult{
+	res := InitResult{
 		Dir:       opts.Dir,
 		Preset:    preset,
 		Overlay:   overlay,
@@ -203,7 +207,11 @@ func Init(opts InitOptions) (InitResult, error) {
 		Detected:  detection != nil && detection.Preset != "",
 		Detection: detection,
 		Git:       gitRes,
-	}, nil
+	}
+	if opts.DetectPreset {
+		res.SuggestedModules = SuggestModules(opts.Dir, preset)
+	}
+	return res, nil
 }
 
 // loadOptionalManifest returns nil (without error) when .qakit.json does not exist yet.

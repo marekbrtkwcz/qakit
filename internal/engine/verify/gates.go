@@ -70,6 +70,23 @@ func defaultPresetGates(preset string) []GateCommand {
 			{Name: "typecheck", Command: []string{"mypy", "src", "tests"}},
 			{Name: "tests", Command: []string{"pytest", "-q"}},
 		}
+	case "python-playwright":
+		return []GateCommand{
+			{Name: "lint", Command: []string{"ruff", "check", "."}},
+			{Name: "typecheck", Command: []string{"mypy", "tests"}},
+			{Name: "tests", Command: []string{"pytest", "-q"}},
+		}
+	case "java-junit":
+		// One gate: `mvn verify` already runs the test phase, so a separate
+		// `mvn test` gate would execute the suite twice per round.
+		return []GateCommand{
+			{Name: "tests", Command: []string{"mvn", "-q", "-B", "verify"}},
+		}
+	case "dotnet-playwright":
+		return []GateCommand{
+			{Name: "build", Command: []string{"dotnet", "build"}},
+			{Name: "tests", Command: []string{"dotnet", "test", "--no-build"}},
+		}
 	default:
 		// ai-overlay ships skills and roles only; there are no code gates to run.
 		return nil
@@ -104,7 +121,7 @@ func resolvePresetGates(preset, dir string, presetGatesFn func(string) []GateCom
 		presetGatesFn = defaultPresetGates
 	}
 	gates := presetGatesFn(preset)
-	if preset == "python-pytest" && len(gates) > 0 {
+	if (preset == "python-pytest" || preset == "python-playwright") && len(gates) > 0 {
 		// Run ruff/mypy/pytest where the project installed them (uv, Poetry,
 		// .venv) instead of requiring an activated virtual environment.
 		runner := pyenv.Detect(dir, lookPathFn)

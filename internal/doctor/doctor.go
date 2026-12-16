@@ -161,6 +161,48 @@ func DefaultTools() []ToolSpec {
 			},
 		},
 		{
+			// Required for java-junit projects: the preset gates run mvn.
+			Name:           "java",
+			Binary:         "java",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "-version",
+			MinVersion:     "17",
+			InstallHint: map[string]string{
+				"windows": "winget install --id EclipseAdoptium.Temurin.17.JDK -e",
+				"darwin":  "brew install --cask temurin@17",
+				"linux":   "sudo apt-get install -y openjdk-17-jdk",
+			},
+		},
+		{
+			// Required for java-junit projects: the preset gates run mvn.
+			Name:           "mvn",
+			Binary:         "mvn",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			MinVersion:     "3.9",
+			InstallHint: map[string]string{
+				"windows": "winget install --id Apache.Maven -e",
+				"darwin":  "brew install maven",
+				"linux":   "sudo apt-get install -y maven",
+			},
+		},
+		{
+			// Required for dotnet-playwright projects: the preset gates run dotnet.
+			Name:           "dotnet",
+			Binary:         "dotnet",
+			Category:       "runtime",
+			Optional:       true,
+			VersionCommand: "--version",
+			MinVersion:     "8.0",
+			InstallHint: map[string]string{
+				"windows": "winget install --id Microsoft.DotNet.SDK.8 -e",
+				"darwin":  "brew install --cask dotnet-sdk",
+				"linux":   "sudo apt-get install -y dotnet-sdk-8.0",
+			},
+		},
+		{
 			// Required for python-pytest projects locked with uv.lock: verify
 			// runs ruff/mypy/pytest through `uv run --frozen`.
 			Name:           "uv",
@@ -546,6 +588,12 @@ func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
 		tools = append(tools, "node")
 	case "perf-k6":
 		tools = append(tools, "k6", "node")
+	case "java-junit":
+		tools = append(tools, "java", "mvn")
+	case "dotnet-playwright":
+		tools = append(tools, "dotnet")
+	case "python-playwright":
+		tools = append(tools, "python")
 	}
 	return tools, minOverrides
 }

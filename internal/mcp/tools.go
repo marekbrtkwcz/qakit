@@ -190,11 +190,12 @@ func (sess *session) callTool(ctx context.Context, proto protoContext, rawParams
 			Dir    string `json:"dir"`
 			Plans  string `json:"plans"`
 			Strict bool   `json:"strict"`
+			Since  string `json:"since"`
 		}
 		if err := unmarshalOptionalArgs(params.Arguments, &args); err != nil {
 			return CallToolResult{}, err
 		}
-		res, terr := engine.Trace(engine.TraceOptions{Dir: args.Dir, PlansDir: args.Plans, Strict: args.Strict})
+		res, terr := engine.Trace(engine.TraceOptions{Dir: args.Dir, PlansDir: args.Plans, Strict: args.Strict, Since: args.Since})
 		if terr != nil {
 			return toolError(terr), nil
 		}

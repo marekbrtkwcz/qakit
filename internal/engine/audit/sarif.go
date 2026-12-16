@@ -96,6 +96,9 @@ var ruleDescriptions = map[Rule]string{
 	RuleProdURLInTest:     "Hardcoded production URL in a test file instead of environment configuration without a valid qakit-waiver",
 	RuleDuplicateTest:     "Test name duplicated across files without a valid qakit-waiver",
 	RuleMissingTimeout:    "Playwright spec without an explicit timeout (none in the file, none in playwright.config) without a valid qakit-waiver",
+	RuleAssertionFreeTest: "Test body contains no assertion at all (multi-line safe) without a valid qakit-waiver",
+	RuleWeakOnlyAssert:    "Every assertion in the test is weak (toBeDefined/toBeTruthy/toBeNull, assert x is not None, t.Fail) without a valid qakit-waiver",
+	RuleSwallowedError:    "Multi-line catch/except whose body only returns/continues/breaks, silently discarding the error, without a valid qakit-waiver",
 }
 
 var allSARIFRules = []Rule{
@@ -117,6 +120,9 @@ var allSARIFRules = []Rule{
 	RuleProdURLInTest,
 	RuleDuplicateTest,
 	RuleMissingTimeout,
+	RuleAssertionFreeTest,
+	RuleWeakOnlyAssert,
+	RuleSwallowedError,
 }
 
 // WriteSARIF renders an audit as SARIF 2.1.0 for code scanning: every

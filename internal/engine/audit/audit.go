@@ -175,12 +175,18 @@ type rulePattern struct {
 }
 
 var (
-	jsRules = []rulePattern{
+	// jsSkipRule is the named JS skip/focus rule: referenced by name (not by
+	// slice index) in the block scanner and the empty-test dedup below.
+	jsSkipRule = rulePattern{
 		// Direct skips/focus, vitest skipIf/runIf, and node:test / mocha
 		// imperative skips (t.skip(), this.skip()).
-		{rule: RuleSkipTest, re: regexp.MustCompile(`\b(?:test|it|describe|suite)\.(?:skip|fixme|only|skipIf|runIf)\s*\(` +
+		rule: RuleSkipTest,
+		re: regexp.MustCompile(`\b(?:test|it|describe|suite)\.(?:skip|fixme|only|skipIf|runIf)\s*\(` +
 			`|\bx(?:it|test|describe)\s*\(` +
-			`|\b(?:t|this)\.skip\s*\(`)},
+			`|\b(?:t|this)\.skip\s*\(`),
+	}
+	jsRules = []rulePattern{
+		jsSkipRule,
 		// A node:test `skip:` option passed to test/it/describe/suite on the
 		// same line. `{ skip: false }` runs the test; objects such as
 		// `{ skip: 10 }` outside a test call (pagination) are not matched.
@@ -236,13 +242,19 @@ var (
 	// Python rules are tried in order and the first match wins (one finding
 	// per line). "# type: ignore" stays under suppress-lint, where it has
 	// always been reported, so existing audit baselines keep matching it.
-	pyRules = []rulePattern{
+	// pySkipRule is the named Python skip rule: referenced by name (not by
+	// slice index) in the block scanner and the empty-test dedup below.
+	pySkipRule = rulePattern{
 		// Markers (decorators, `pytestmark = ...`, `pytest.param(..., marks=...)`),
 		// imperative skips/xfails, importorskip, and unittest equivalents.
-		{rule: RuleSkipTest, re: regexp.MustCompile(`\bpytest\.mark\.(?:skip(?:if)?|xfail)\b` +
+		rule: RuleSkipTest,
+		re: regexp.MustCompile(`\bpytest\.mark\.(?:skip(?:if)?|xfail)\b` +
 			`|\bpytest\.(?:skip|xfail|importorskip)\s*\(` +
 			`|@unittest\.(?:skip(?:If|Unless)?|expectedFailure)\b` +
-			`|\bunittest\.SkipTest\b|\bself\.skipTest\s*\(`)},
+			`|\bunittest\.SkipTest\b|\bself\.skipTest\s*\(`),
+	}
+	pyRules = []rulePattern{
+		pySkipRule,
 		{rule: RuleSuppressLint, re: regexp.MustCompile(`#\s*(?:noqa|type:\s*ignore)\b` +
 			`|#\s*(?:ruff|flake8)\s*:\s*noqa\b` +
 			`|#\s*pylint\s*:\s*disable\b`)},
@@ -703,7 +715,7 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 			if rp.rule == RuleEmptyTest && matchedRules[RuleSkipTest] {
 				continue
 			}
-			if lang == langPython && rp.rule == RuleEmptyTest && i > 0 && i-1 < len(codeLines) && pyRules[0].re.MatchString(codeLines[i-1]) {
+			if lang == langPython && rp.rule == RuleEmptyTest && i > 0 && i-1 < len(codeLines) && pySkipRule.re.MatchString(codeLines[i-1]) {
 				continue
 			}
 			// Executable skip rules match against codeLines (strings and
@@ -779,11 +791,22 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 		waivers = append(waivers, extraW...)
 		optIns = append(optIns, extraO...)
 	}
+	// Block-level anti-slop rules (assertion-free-test, weak-only-assert,
+	// multi-line swallowed errors) on test files, per language.
+	lower := strings.ToLower(relSlash)
+	if (lang == langJS && isJSTestFile(lower)) ||
+		(lang == langPython && isPyTestFile(lower)) ||
+		(lang == langGo && strings.HasSuffix(lower, "_test.go")) {
+		bf, bw, bo := scanBlocks(relSlash, lines, codeLines, noCommentLines, lang, today)
+		findings = append(findings, bf...)
+		waivers = append(waivers, bw...)
+		optIns = append(optIns, bo...)
+	}
 	return findings, waivers, optIns
 }
 
 var (
-	pyDefTestHeaderRe = regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\([^)]*\)\s*:\s*$`)
+	pyDefTestHeaderRe = regexp.MustCompile(`^\s*(?:async\s+)?def\s+test_\w+\s*\([^)]*\)\s*(?:->\s*[^:]+)?:\s*$`)
 	pyExceptHeaderRe  = regexp.MustCompile(`^\s*except\b[^:]*:\s*$`)
 	pyPassOnlyRe      = regexp.MustCompile(`^\s*(?:pass|\.\.\.)\s*$`)
 )
@@ -795,7 +818,7 @@ func scanPythonMultilineEmpty(relSlash string, lines, codeLines, noCommentLines 
 		case pyDefTestHeaderRe.MatchString(codeLines[i]):
 			// Skip reporting empty-test when the function is already decorated
 			// with a skip/xfail marker on the immediately preceding line.
-			if i > 0 && pyRules[0].re.MatchString(codeLines[i-1]) {
+			if i > 0 && pySkipRule.re.MatchString(codeLines[i-1]) {
 				continue
 			}
 			rule = RuleEmptyTest

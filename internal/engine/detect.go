@@ -71,6 +71,11 @@ func detectPython(dir string, det *StackDetection, markers []string) bool {
 		return false
 	}
 	det.Preset = "python-pytest"
+	// A Python project that depends on Playwright is an E2E suite, not a plain
+	// API/pytest one.
+	if hasPythonPlaywrightMarker(dir) {
+		det.Preset = "python-playwright"
+	}
 	det.Signals = append(det.Signals, found...)
 	switch pyenv.LockfileManager(dir) {
 	case pyenv.KindUV:
@@ -79,6 +84,21 @@ func detectPython(dir string, det *StackDetection, markers []string) bool {
 		det.Notes = append(det.Notes, "poetry.lock found: qakit verify runs ruff, mypy, and pytest through `poetry run`")
 	}
 	return true
+}
+
+// hasPythonPlaywrightMarker reports whether a Python dependency file names
+// playwright, which turns the python-pytest suggestion into python-playwright.
+func hasPythonPlaywrightMarker(dir string) bool {
+	for _, name := range []string{"pyproject.toml", "requirements.txt", "requirements-dev.txt"} {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		if strings.Contains(strings.ToLower(string(raw)), "playwright") {
+			return true
+		}
+	}
+	return false
 }
 
 // packageJSON is the slice of package.json the detector reads.
@@ -136,10 +156,12 @@ func (p packageJSON) hasTSBin() bool {
 // It never fails — unreadable input is reported in Notes — and it only reads a
 // handful of well-known paths, so node_modules is never walked.
 //
-// Precedence: Playwright config, then go.mod, then Python project files
-// (pyproject.toml, uv.lock, poetry.lock, Pipfile, setup.py, setup.cfg, tox.ini,
-// pytest.ini), then package.json tooling (pact > k6 > evals > playwright dep >
-// qa-tooling bin > vitest > node --test), then requirements*.txt.
+// Precedence: Playwright config, then go.mod, then JVM build files (pom.xml,
+// build.gradle), then .NET project files (*.csproj/*.sln), then Python project
+// files (pyproject.toml, uv.lock, poetry.lock, Pipfile, setup.py, setup.cfg,
+// tox.ini, pytest.ini — with a playwright dependency suggesting python-playwright),
+// then package.json tooling (pact > k6 > evals > playwright dep > qa-tooling bin
+// > vitest > node --test), then requirements*.txt.
 func DetectStack(dir string) StackDetection {
 	det := StackDetection{}
 	if strings.TrimSpace(dir) == "" {
@@ -161,6 +183,20 @@ func DetectStack(dir string) StackDetection {
 		det.Preset = "go-api"
 		det.Signals = append(det.Signals, "go.mod")
 		appendSecondaryStackNotes(dir, &det, "go-api")
+		return det
+	}
+
+	// JVM build files propose java-junit (Maven or Gradle).
+	if name := firstExistingFile(dir, []string{"pom.xml", "build.gradle.kts", "build.gradle"}); name != "" {
+		det.Preset = "java-junit"
+		det.Signals = append(det.Signals, name)
+		return det
+	}
+
+	// .NET project/solution files propose dotnet-playwright.
+	if len(globMatches(dir, "*.csproj")) > 0 || len(globMatches(dir, "*.sln")) > 0 {
+		det.Preset = "dotnet-playwright"
+		det.Signals = append(det.Signals, "*.csproj / *.sln")
 		return det
 	}
 

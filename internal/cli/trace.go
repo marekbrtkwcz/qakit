@@ -15,6 +15,7 @@ func newTraceCmd(opts *globalOptions) *cobra.Command {
 		dir      string
 		plansDir string
 		strict   bool
+		since    string
 	)
 
 	cmd := &cobra.Command{
@@ -22,15 +23,19 @@ func newTraceCmd(opts *globalOptions) *cobra.Command {
 		Short: "🔗 Verify traceability between test plans (CP-*, NB-*, SD-*) and test code",
 		Long: "Scans markdown test plans under <dir>/docs/test-plans (excluding TEMPLATE.md) for\n" +
 			"scenario IDs (CP-*, NB-*, SD-*) and cross-references them against test files.\n\n" +
-			"Exits 0 when every critical-path scenario (CP-*) is referenced in test code\n" +
-			"(or with --strict, every planned scenario is covered and no orphaned IDs exist),\n" +
-			"and exits 2 otherwise.",
+			"Exits 0 when every critical-path scenario (CP-*) is referenced in test code and no\n" +
+			"orphaned IDs exist (test IDs absent from every plan always fail; --strict also fails\n" +
+			"on uncovered NB-*/SD-* scenarios), and exits 2 otherwise.\n\n" +
+			"With --since <ref>, only scenarios whose plan file changed since the ref count as\n" +
+			"uncovered — the PR view: new plan scenarios must be covered, and test IDs left\n" +
+			"pointing at removed scenarios are reported as orphaned.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			res, err := engine.Trace(engine.TraceOptions{
 				Dir:      dir,
 				PlansDir: plansDir,
 				Strict:   strict,
+				Since:    since,
 			})
 			if err != nil {
 				return err
@@ -58,12 +63,23 @@ func newTraceCmd(opts *globalOptions) *cobra.Command {
 
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target repository directory")
 	cmd.Flags().StringVar(&plansDir, "plans", engine.DefaultTracePlansDir, "Directory containing markdown test plans (relative to --dir unless absolute)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "Fail on uncovered NB-*/SD-* scenarios and orphaned test IDs (not only CP-*)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "Fail on uncovered NB-*/SD-* scenarios (not only CP-*); orphaned test IDs always fail")
+	cmd.Flags().StringVar(&since, "since", "", "Git ref scoping the PR view: only scenarios whose plan file changed since the ref count as uncovered (orphaned IDs are always reported)")
 	return cmd
 }
 
+func traceSinceSuffix(since string) string {
+	if since == "" {
+		return ""
+	}
+	return " since=" + since
+}
+
 func printTrace(out io.Writer, res engine.TraceResult, plain, strict bool) {
-	fmt.Fprintf(out, "%sqakit trace dir=%s plans=%s\n\n", headerPrefix("🔗", plain), res.Dir, res.PlansDir)
+	fmt.Fprintf(out, "%sqakit trace dir=%s plans=%s%s\n\n", headerPrefix("🔗", plain), res.Dir, res.PlansDir, traceSinceSuffix(res.Since))
+	if res.Since != "" {
+		fmt.Fprintf(out, "  Since:     %s (only changed plan scenarios count as uncovered)\n", res.Since)
+	}
 	if res.PlanFiles == 0 && len(res.Orphaned) == 0 {
 		fmt.Fprintf(out, "%sNo test plan files found under %s (TEMPLATE.md is ignored).\n", headerPrefix("ℹ️", plain), res.PlansDir)
 		return

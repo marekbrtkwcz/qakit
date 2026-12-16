@@ -168,13 +168,22 @@ func newInitCmd(opts *globalOptions) *cobra.Command {
 			}
 			fmt.Fprintf(out, "%sqakit init [%s] preset=%s%s adapters=%s dir=%s\n",
 				headerPrefix(icon, plain), mode, res.Preset, modulesPart, strings.Join(res.Adapters, ","), res.Dir)
+			sep := "—"
+			if plain {
+				sep = "-"
+			}
 			if res.Detected && res.Detection != nil {
-				sep := "—"
-				if plain {
-					sep = "-"
-				}
 				fmt.Fprintf(out, "%sdetected %s from %s %s suggested only, not installed; re-run with --preset %s to install it (--no-detect silences this)\n",
 					headerPrefix("🔍", plain), res.Detection.Preset, strings.Join(res.Detection.Signals, ", "), sep, res.Detection.Preset)
+			}
+			if len(res.SuggestedModules) > 0 {
+				var names, reasons []string
+				for _, s := range res.SuggestedModules {
+					names = append(names, s.Module)
+					reasons = append(reasons, s.Module+" ("+s.Reason+")")
+				}
+				fmt.Fprintf(out, "%ssuggested modules: %s %s attach with --modules %s or 'qakit add <module>' (--no-detect silences this)\n",
+					headerPrefix("💡", plain), strings.Join(reasons, "; "), sep, strings.Join(names, ","))
 			}
 			fmt.Fprintln(out)
 

@@ -46,6 +46,18 @@ func TestGenTestPerPreset(t *testing.T) {
 		{"go-api", "internal/auth/login_flow_test.go", []string{
 			"package auth_test", "func TestLoginFlow(t *testing.T)",
 		}},
+		{"web-scraping", "tests/extractor_extra.test.ts", []string{
+			`from "node:test"`, `from "../src/extractor.ts"`, `test("extractor extra"`,
+		}},
+		{"mobile-e2e", "tests/mobile/login.spec.ts", []string{
+			`from "@wdio/globals"`, `from "../../src/screens/HomeScreen.js"`, `describe("Login"`,
+		}},
+		{"llm-evals", "tests/login.eval.test.ts", []string{
+			`from "vitest"`, `from "../src/graders/deterministic.js"`, "gradeDeterministic",
+		}},
+		{"pact", "tests/consumer/login.pact.test.ts", []string{
+			"PactV3", `from "vitest"`, `from "../../src/client.js"`, `path: "/login-pact"`,
+		}},
 	}
 	for _, c := range cases {
 		dir := genTestRepo(t, c.preset, nil)
@@ -194,5 +206,30 @@ func TestGenPageFixtureData(t *testing.T) {
 	other := genTestRepo(t, "vitest", nil)
 	if _, err := Gen(GenOptions{Dir: other, Kind: "page", Path: "LoginPage"}); err == nil {
 		t.Fatal("gen page on vitest must be rejected")
+	}
+}
+
+func TestGenScreenMobileE2E(t *testing.T) {
+	dir := genTestRepo(t, "mobile-e2e", nil)
+	res, err := Gen(GenOptions{Dir: dir, Kind: "screen", Path: "LoginScreen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Path != "src/screens/LoginScreen.ts" || res.Kind != "screen" {
+		t.Fatalf("unexpected screen result: %+v", res)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "src", "screens", "LoginScreen.ts"))
+	for _, want := range []string{"export class LoginScreen", `$("~login-title")`, "waitForDisplayed", "export const login = new LoginScreen();"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("screen template is missing %q:\n%s", want, data)
+		}
+	}
+	if _, err := Gen(GenOptions{Dir: dir, Kind: "screen", Path: "login-screen"}); err == nil {
+		t.Fatal("non-PascalCase screen name must be rejected")
+	}
+	// screen is mobile-e2e only.
+	web := genTestRepo(t, "web-e2e", nil)
+	if _, err := Gen(GenOptions{Dir: web, Kind: "screen", Path: "LoginScreen"}); err == nil {
+		t.Fatal("gen screen on web-e2e must be rejected")
 	}
 }

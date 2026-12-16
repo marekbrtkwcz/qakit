@@ -37,6 +37,7 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 		timeout       time.Duration
 		sarifPath     string
 		summaryPath   string
+		prCommentPath string
 		githubSummary bool
 		record        bool
 		recursive     bool
@@ -124,6 +125,15 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 					return fmt.Errorf("write Markdown summary: %w", err)
 				}
 			}
+			if prCommentPath != "" {
+				// Written after the history record so the trend delta compares
+				// this run against the previous one (report --compare 1).
+				if err := writeReportFile(prCommentPath, func(w io.Writer) error {
+					return engine.WriteCheckPRComment(w, res, dir)
+				}); err != nil {
+					return fmt.Errorf("write PR comment: %w", err)
+				}
+			}
 			if githubSummary {
 				if ghPath := strings.TrimSpace(os.Getenv("GITHUB_STEP_SUMMARY")); ghPath != "" {
 					var buf bytes.Buffer
@@ -193,10 +203,12 @@ func newCheckCmd(opts *globalOptions) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Per-gate timeout for the verify stage (e.g. 2m)")
 	cmd.Flags().StringVar(&sarifPath, "sarif", "", "Write a combined SARIF 2.1.0 report (audit + verify) to this path")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Write a GitHub-Flavored Markdown summary to this path")
+	cmd.Flags().StringVar(&prCommentPath, "pr-comment", "", "Write one compact Markdown block for a PR comment (stages + trace orphans + flaky delta vs the previous run) to this path")
 	cmd.Flags().BoolVar(&githubSummary, "github-summary", false, "Append the Markdown summary to $GITHUB_STEP_SUMMARY when set")
 	cmd.Flags().BoolVar(&record, "record", false, "Append check metrics to local .qakit/history.jsonl (auto-enabled once the file exists; zero network)")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "Run the full check pipeline in the monorepo root and every workspace from the root .qakit.json \"workspaces\" globs (or auto-discovered sub-repositories)")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "summary")
+	cmd.MarkFlagsMutuallyExclusive("recursive", "pr-comment")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "github-summary")
 	cmd.MarkFlagsMutuallyExclusive("recursive", "record")
 

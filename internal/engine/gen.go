@@ -48,10 +48,11 @@ type GenResult struct {
 var genPresets = map[string]bool{
 	"web-e2e": true, "api-only": true, "vitest": true,
 	"python-pytest": true, "go-api": true,
+	"web-scraping": true, "mobile-e2e": true, "llm-evals": true, "pact": true,
 }
 
 // genKinds lists the supported artifact kinds.
-var genKinds = map[string]bool{"test": true, "page": true, "fixture": true, "data": true}
+var genKinds = map[string]bool{"test": true, "page": true, "fixture": true, "data": true, "screen": true}
 
 // Gen renders one file following the active preset's conventions and writes it
 // into the repository. The file is never tracked in .qakit.json — it is user
@@ -63,7 +64,7 @@ func Gen(opts GenOptions) (GenResult, error) {
 	}
 	kind := strings.ToLower(strings.TrimSpace(opts.Kind))
 	if !genKinds[kind] {
-		return GenResult{}, fmt.Errorf("gen: unsupported kind %q (supported: test, page, fixture, data)", opts.Kind)
+		return GenResult{}, fmt.Errorf("gen: unsupported kind %q (supported: test, page, fixture, data, screen)", opts.Kind)
 	}
 
 	m, err := manifest.Load(dir)
@@ -139,6 +140,14 @@ func validateGenSuffix(preset, rel string) error {
 			strings.HasSuffix(base, "_test.py")
 	case "go-api":
 		ok = strings.HasSuffix(base, "_test.go")
+	case "web-scraping":
+		ok = strings.HasSuffix(base, ".test.ts") || strings.HasSuffix(base, ".test.js")
+	case "mobile-e2e":
+		ok = strings.HasSuffix(base, ".spec.ts") || strings.HasSuffix(base, ".spec.js") ||
+			strings.HasSuffix(base, ".test.ts") || strings.HasSuffix(base, ".test.js")
+	case "llm-evals", "pact":
+		ok = strings.HasSuffix(base, ".test.ts") || strings.HasSuffix(base, ".test.js") ||
+			strings.HasSuffix(base, ".spec.ts")
 	}
 	if !ok {
 		return fmt.Errorf("gen: %s test files must match the preset %q naming convention (got %q)", preset, preset, rel)
@@ -288,6 +297,94 @@ func renderTestTemplate(preset, rel, title, suite string, modules []string, dir 
 		b.WriteString("\tassert response.json() == {\"ok\": True}\n")
 		return b.String(), nil
 
+	case "web-scraping":
+		extractor := relImport(rel, "src/extractor.ts", ".ts")
+		var b strings.Builder
+		b.WriteString("import assert from \"node:assert/strict\";\n")
+		b.WriteString("import test from \"node:test\";\n")
+		fmt.Fprintf(&b, "import { extractPage } from %q;\n", extractor)
+		b.WriteString("\n")
+		fmt.Fprintf(&b, "test(%q, () => {\n", title)
+		b.WriteString("\t// TODO: load a real fixture (see tests/fixtures/sample.html) instead of inline HTML.\n")
+		b.WriteString("\tconst html = `<html><head><title>Example</title></head><body><main></main></body></html>`;\n")
+		fmt.Fprintf(&b, "\tconst res = extractPage(html, \"https://example.com/%s\");\n", slug(title))
+		b.WriteString("\tassert.equal(res.pageTitle, \"Example\");\n")
+		b.WriteString("});\n")
+		return b.String(), nil
+
+	case "mobile-e2e":
+		home := relImport(rel, "src/screens/HomeScreen.ts", ".js")
+		var b strings.Builder
+		b.WriteString("import { expect } from \"@wdio/globals\";\n")
+		fmt.Fprintf(&b, "import { homeScreen } from %q;\n", home)
+		b.WriteString("\n")
+		fmt.Fprintf(&b, "describe(%q, () => {\n", suite)
+		fmt.Fprintf(&b, "\tit(%q, async () => {\n", title)
+		b.WriteString("\t\tawait homeScreen.waitForDisplayed();\n")
+		b.WriteString("\t\tawait expect(homeScreen.title).toBeDisplayed();\n")
+		b.WriteString("\t});\n")
+		b.WriteString("});\n")
+		return b.String(), nil
+
+	case "llm-evals":
+		graders := relImport(rel, "src/graders/deterministic.ts", ".js")
+		var b strings.Builder
+		b.WriteString("import { describe, expect, test } from \"vitest\";\n")
+		fmt.Fprintf(&b, "import { gradeDeterministic, type EvalCase, type EvalOutput } from %q;\n", graders)
+		b.WriteString("\n")
+		fmt.Fprintf(&b, "describe(%q, () => {\n", suite+" eval")
+		fmt.Fprintf(&b, "\ttest(%q, () => {\n", title)
+		b.WriteString("\t\tconst evalCase: EvalCase = {\n")
+		fmt.Fprintf(&b, "\t\t\tid: %q,\n", slugSnake(title))
+		fmt.Fprintf(&b, "\t\t\tinput: %q,\n", title)
+		b.WriteString("\t\t\trequiredTerms: [],\n")
+		b.WriteString("\t\t\tforbiddenTerms: [],\n")
+		b.WriteString("\t\t};\n")
+		b.WriteString("\t\t// TODO: replace with the real target call (see src/graders/live.ts).\n")
+		b.WriteString("\t\tconst output: EvalOutput = { text: \"\", latencyMs: 0 };\n")
+		b.WriteString("\t\tconst result = gradeDeterministic(evalCase, output);\n")
+		b.WriteString("\t\texpect(result.passed).toBe(true);\n")
+		b.WriteString("\t});\n")
+		b.WriteString("});\n")
+		return b.String(), nil
+
+	case "pact":
+		client := relImport(rel, "src/client.ts", ".js")
+		var b strings.Builder
+		b.WriteString("import path from \"node:path\";\n")
+		b.WriteString("import { MatchersV3, PactV3 } from \"@pact-foundation/pact\";\n")
+		b.WriteString("import { describe, expect, test } from \"vitest\";\n")
+		fmt.Fprintf(&b, "import { fetchHealth } from %q;\n", client)
+		b.WriteString("\n")
+		b.WriteString("const provider = new PactV3({\n")
+		b.WriteString("  consumer: \"qa-consumer\",\n")
+		b.WriteString("  provider: \"qa-provider\",\n")
+		b.WriteString("  dir: path.resolve(\"pacts\"),\n")
+		b.WriteString("});\n\n")
+		fmt.Fprintf(&b, "describe(%q, () => {\n", suite+" consumer contract")
+		fmt.Fprintf(&b, "\ttest(%q, async () => {\n", title)
+		b.WriteString("\t\tprovider\n")
+		b.WriteString("\t\t\t.given(\"the resource exists\")\n")
+		b.WriteString("\t\t\t.uponReceiving(\"a request\")\n")
+		b.WriteString("\t\t\t.withRequest({\n")
+		b.WriteString("\t\t\t\tmethod: \"GET\",\n")
+		fmt.Fprintf(&b, "\t\t\t\tpath: \"/%s\",\n", slug(title))
+		b.WriteString("\t\t\t\theaders: { Accept: \"application/json\" },\n")
+		b.WriteString("\t\t\t})\n")
+		b.WriteString("\t\t\t.willRespondWith({\n")
+		b.WriteString("\t\t\t\tstatus: 200,\n")
+		b.WriteString("\t\t\t\theaders: { \"Content-Type\": \"application/json\" },\n")
+		b.WriteString("\t\t\t\tbody: { status: MatchersV3.like(\"ok\") },\n")
+		b.WriteString("\t\t\t});\n\n")
+		b.WriteString("\t\tawait provider.executeTest(async (mockServer) => {\n")
+		b.WriteString("\t\t\t// TODO: call the real client function against mockServer.url.\n")
+		b.WriteString("\t\t\tconst health = await fetchHealth(mockServer.url);\n")
+		b.WriteString("\t\t\texpect(health.status).toBe(\"ok\");\n")
+		b.WriteString("\t\t});\n")
+		b.WriteString("\t});\n")
+		b.WriteString("});\n")
+		return b.String(), nil
+
 	case "go-api":
 		pkg := goPackageName(path.Dir(rel))
 		testFn := "Test" + goPascal(title)
@@ -364,7 +461,7 @@ func renderGenArtifact(kind, preset string, opts GenOptions, modules []string, d
 	switch kind {
 	case "test":
 		if !genPresets[preset] {
-			return "", "", "", fmt.Errorf("gen: preset %q has no test template (supported: api-only, go-api, python-pytest, vitest, web-e2e)", preset)
+			return "", "", "", fmt.Errorf("gen: preset %q has no test template (supported: api-only, go-api, llm-evals, mobile-e2e, pact, python-pytest, vitest, web-e2e, web-scraping)", preset)
 		}
 		rel, err := cleanGenPath(opts.Path)
 		if err != nil {
@@ -407,6 +504,17 @@ func renderGenArtifact(kind, preset string, opts GenOptions, modules []string, d
 		}
 		name := titleFromFileName(rel)
 		return rel, name, renderFixtureTemplate(name), nil
+
+	case "screen":
+		if preset != "mobile-e2e" {
+			return "", "", "", fmt.Errorf("gen screen: only the mobile-e2e preset has screen objects (current preset: %q)", preset)
+		}
+		name := strings.TrimSpace(opts.Path) // for screen the target argument is the class name
+		if !isPascalName(name) {
+			return "", "", "", fmt.Errorf("gen screen: %q must be a PascalCase class name (e.g. LoginScreen)", name)
+		}
+		rel := "src/screens/" + name + ".ts"
+		return rel, name, renderScreenTemplate(name), nil
 
 	case "data":
 		rel, err := cleanGenPath(opts.Path)
@@ -466,6 +574,30 @@ func renderPageTemplate(name string) string {
 	fmt.Fprintf(&b, "    await this.page.goto(%q);\n", route)
 	b.WriteString("  }\n")
 	b.WriteString("}\n")
+	return b.String()
+}
+
+// renderScreenTemplate follows the preset's HomeScreen screen-object
+// convention: accessibility-id locators, never XPath or index selectors.
+func renderScreenTemplate(name string) string {
+	base := strings.TrimSuffix(name, "Screen")
+	if base == name {
+		base = name + "Screen"
+	}
+	camel := strings.ToLower(base[:1]) + base[1:]
+	id := "~" + slug(strings.TrimSuffix(name, "Screen")) + "-title"
+	var b strings.Builder
+	b.WriteString("/**\n")
+	fmt.Fprintf(&b, " * Screen object for the %s screen. Locators use accessibility ids / test\n", strings.TrimSuffix(name, "Screen"))
+	b.WriteString(" * tags — never brittle XPath or index-based selectors.\n")
+	b.WriteString(" */\n")
+	fmt.Fprintf(&b, "export class %s {\n", name)
+	fmt.Fprintf(&b, "  get title() {\n    return $(\"%s\");\n  }\n\n", id)
+	b.WriteString("  async waitForDisplayed(): Promise<void> {\n")
+	b.WriteString("    await this.title.waitForDisplayed({ timeout: 30_000 });\n")
+	b.WriteString("  }\n")
+	b.WriteString("}\n\n")
+	fmt.Fprintf(&b, "export const %s = new %s();\n", camel, name)
 	return b.String()
 }
 

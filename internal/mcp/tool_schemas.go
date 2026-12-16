@@ -128,7 +128,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_trace",
-			Description: "Verify traceability between markdown test plans (CP-*, NB-*, SD-* under docs/test-plans, excluding TEMPLATE.md) and test code. Read-only; reports covered, uncovered, and orphaned scenario IDs.",
+			Description: "Verify traceability between markdown test plans (CP-*, NB-*, SD-* under docs/test-plans, excluding TEMPLATE.md) and test code. Read-only; reports covered, uncovered, and orphaned scenario IDs. Uncovered CP-* scenarios and orphaned IDs (referenced in tests but absent from every plan) always fail; strict additionally fails on uncovered NB-*/SD-*.",
 			Annotations: readOnlyAnnotations(),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
@@ -136,7 +136,8 @@ func (s *Server) listTools() []Tool {
 				"properties": map[string]any{
 					"dir":    map[string]any{"type": "string", "description": "Target repository directory (defaults to '.')."},
 					"plans":  map[string]any{"type": "string", "description": "Directory containing markdown test plans relative to dir (defaults to 'docs/test-plans')."},
-					"strict": map[string]any{"type": "boolean", "description": "When true, uncovered NB-*/SD-* scenarios and orphaned test IDs also fail the check (default: only uncovered CP-* fail)."},
+					"strict": map[string]any{"type": "boolean", "description": "When true, uncovered NB-*/SD-* scenarios also fail the check (default: only uncovered CP-* fail; orphaned IDs always fail)."},
+					"since":  map[string]any{"type": "string", "description": "Git ref scoping the PR view: only scenarios whose plan file changed since the ref count as uncovered (e.g. 'HEAD~1', a branch, a commit SHA). Orphaned IDs are always reported."},
 				},
 			},
 		},
@@ -339,7 +340,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_gen",
-			Description: "Generate a single test file following the active preset's conventions (web-e2e, api-only, vitest, python-pytest, go-api): runner imports, fixtures, and with the ci-diagnostics module attached, deterministic X-Request-ID/traceparent correlation headers. The path must be relative, stay inside the repository, and match the preset's test suffix; an existing file is refused unless force=true. The generated file is user code and is never tracked in .qakit.json.",
+			Description: "Generate a single file following the active preset's conventions (test for web-e2e, api-only, vitest, python-pytest, go-api, web-scraping, mobile-e2e, llm-evals, pact; page for web-e2e; screen for mobile-e2e; fixture for web-e2e; data for any preset): runner imports, fixtures, and with the ci-diagnostics module attached, deterministic X-Request-ID/traceparent correlation headers. The path must be relative, stay inside the repository, and match the preset's test suffix; an existing file is refused unless force=true. The generated file is user code and is never tracked in .qakit.json.",
 			Annotations: mutatingAnnotations(false),
 			InputSchema: map[string]any{
 				"additionalProperties": false,
@@ -347,7 +348,7 @@ func (s *Server) listTools() []Tool {
 				"required":             []string{"path"},
 				"properties": map[string]any{
 					"dir":     map[string]any{"type": "string", "description": "Target repository directory containing .qakit.json (defaults to '.')."},
-					"kind":    map[string]any{"type": "string", "enum": []string{"test", "page", "fixture", "data"}, "description": "Artifact kind (default \"test\"). page/fixture require the web-e2e preset; page takes a PascalCase class name as path."},
+					"kind":    map[string]any{"type": "string", "enum": []string{"test", "page", "screen", "fixture", "data"}, "description": "Artifact kind (default \"test\"). page/fixture require the web-e2e preset; screen requires mobile-e2e; page/screen take a PascalCase class name as path."},
 					"path":    map[string]any{"type": "string", "description": "Repository-relative target file, e.g. tests/api/login.spec.ts (for kind=page: the PascalCase class name, e.g. LoginPage)."},
 					"name":    map[string]any{"type": "string", "description": "Optional test title (defaults to a title derived from the file name)."},
 					"seed":    map[string]any{"type": "integer", "description": "Seed for kind=data (default 1; same seed produces byte-identical JSON)."},

@@ -65,6 +65,13 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "Emit machine-readable JSON output")
 	root.PersistentFlags().BoolVar(&opts.yes, "yes", false, "Approve prompts and non-interactive confirmations without asking (remote overlays, git hooks, quarantine changes)")
 
+	root.AddGroup(
+		&cobra.Group{ID: "setup", Title: "Setup & Sync:"},
+		&cobra.Group{ID: "gates", Title: "Quality Gates:"},
+		&cobra.Group{ID: "reporting", Title: "Reporting & Diagnostics:"},
+		&cobra.Group{ID: "ai", Title: "AI & MCP:"},
+	)
+
 	root.AddCommand(
 		newAddCmd(opts),
 		newAuditCmd(opts),
@@ -91,5 +98,41 @@ func NewRootCmd() *cobra.Command {
 		newWatchCmd(opts),
 	)
 
+	// Assign every command to its help group; commands left unmapped (e.g.
+	// upgrade) stay in cobra's "Additional Commands" section.
+	for name, group := range commandGroups {
+		for _, c := range root.Commands() {
+			if c.Name() == name {
+				c.GroupID = group
+			}
+		}
+	}
+
 	return root
+}
+
+// commandGroups maps command names to the --help group IDs declared above.
+var commandGroups = map[string]string{
+	"add":        "setup",
+	"init":       "setup",
+	"overlay":    "setup",
+	"remove":     "setup",
+	"sync":       "setup",
+	"uninstall":  "setup",
+	"audit":      "gates",
+	"check":      "gates",
+	"gen":        "gates",
+	"mutation":   "gates",
+	"quarantine": "gates",
+	"trace":      "gates",
+	"verify":     "gates",
+	"watch":      "gates",
+	"diff":       "reporting",
+	"doctor":     "reporting",
+	"explain":    "reporting",
+	"list":       "reporting",
+	"radar":      "reporting",
+	"report":     "reporting",
+	"status":     "reporting",
+	"mcp":        "ai",
 }

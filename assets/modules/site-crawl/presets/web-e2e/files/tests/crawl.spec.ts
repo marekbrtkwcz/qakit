@@ -49,16 +49,15 @@ test.describe("Site smoke-crawl @crawl", () => {
 
     // Seed from sitemap.xml when available, always including the root URL.
     enqueue(origin.toString(), 0);
-    try {
-      const sm = await request.get(new URL("/sitemap.xml", origin).toString(), { timeout: 5_000 });
-      if (sm.ok()) {
-        const xml = await sm.text();
-        for (const match of xml.matchAll(/<loc>([^<]+)<\/loc>/gi)) {
-          enqueue(match[1].trim(), 0);
-        }
+    // Optional sitemap.xml; a missing one must not fail the crawl — BFS from root still runs.
+    const sm = await request
+      .get(new URL("/sitemap.xml", origin).toString(), { timeout: 5_000 })
+      .catch(() => null);
+    if (sm?.ok()) {
+      const xml = await sm.text();
+      for (const match of xml.matchAll(/<loc>([^<]+)<\/loc>/gi)) {
+        enqueue(match[1].trim(), 0);
       }
-    } catch {
-      // Optional sitemap.xml; BFS from root still runs.
     }
 
     const results: CrawlPageResult[] = [];

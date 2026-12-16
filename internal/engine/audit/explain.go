@@ -181,6 +181,33 @@ var ruleExplanations = map[Rule]RuleExplanation{
 		GoodExample:   "test.describe(\"checkout\", () => { test.setTimeout(30_000); ... });",
 		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="long-running soak spec covered by the CI job timeout"`,
 	},
+	RuleAssertionFreeTest: {
+		Rule:          RuleAssertionFreeTest,
+		Summary:       ruleDescriptions[RuleAssertionFreeTest],
+		Why:           "A test whose body contains no assertion (`test(...)` with only a `page.goto`, `def test_x` with only a call, `func TestX` without `t.Error`) always passes — even when the code under test is completely broken. Splitting the body across lines dodges the single-line empty-test rule, so this rule scans the whole block.",
+		Fix:           "Assert a real observable outcome inside the test body (response status/body, UI state, side effect, returned value).",
+		BadExample:    "test(\"login\", async ({ page }) => {\n  await page.goto(\"/login\");\n  await page.click(\"button\");\n});",
+		GoodExample:   "test(\"login\", async ({ page }) => {\n  await page.goto(\"/login\");\n  await page.click(\"button\");\n  await expect(page).toHaveURL(/\\/dashboard/);\n});",
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="smoke stub until the endpoint ships"`,
+	},
+	RuleWeakOnlyAssert: {
+		Rule:          RuleWeakOnlyAssert,
+		Summary:       ruleDescriptions[RuleWeakOnlyAssert],
+		Why:           "Assertions like `expect(x).toBeDefined()`, `expect(x).toBeTruthy()`, `assert res is not None`, or a bare `t.Fail()` pass for almost any non-crashing behavior — the test looks green while verifying nothing meaningful.",
+		Fix:           "Assert the concrete expected value or state (toBe/toEqual on the real payload, assertEqual on fields, t.Fatalf with a message on the failure branch).",
+		BadExample:    "test(\"creates invoice\", () => {\n  expect(createInvoice(cart)).toBeDefined();\n});",
+		GoodExample:   "test(\"creates invoice\", () => {\n  expect(createInvoice(cart).total).toBe(4200);\n});",
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="interim smoke check during migration"`,
+	},
+	RuleSwallowedError: {
+		Rule:          RuleSwallowedError,
+		Summary:       ruleDescriptions[RuleSwallowedError],
+		Why:           "A multi-line `catch { return }` / `except ...: return` discards the error entirely: the failure path looks like a success path, and the test stays green while the operation failed. Single-line empty catches are caught by empty-catch; this rule catches the split-across-lines variant.",
+		Fix:           "Assert the expected error (`expect(...).rejects.toThrow(...)`, `pytest.raises(...)`) or at minimum log/record it; never silently return from an error handler in a test.",
+		BadExample:    "try {\n  await submit();\n} catch (e) {\n  return;\n}",
+		GoodExample:   "await expect(submit()).rejects.toThrow(/validation failed/);",
+		WaiverExample: `// qakit-waiver: owner=@alice expires=2026-12-31 reason="best-effort cleanup in teardown"`,
+	},
 }
 
 // ExplainAllRules returns explanations for every audit rule in canonical order.
