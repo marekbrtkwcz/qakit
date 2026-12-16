@@ -23,7 +23,9 @@ variables:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     # jq is not guaranteed in slim images; parse the manifest with sed.
-    - VERSION="${QAKIT_VERSION:-v$(sed -n 's/.*"qakitVersion": *"\([^"]*\)".*/\1/p' .qakit.json)}"
+    # Folded scalar (>-): backslashes in the sed pattern are literal YAML here.
+    - >-
+      VERSION="${QAKIT_VERSION:-v$(sed -n 's/.*"qakitVersion": *"\([^"]*\)".*/\1/p' .qakit.json)}"
     - curl -fsSL "https://github.com/${QAKIT_REPO}/releases/download/${VERSION}/qakit_${VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin
     - qakit --version
 
