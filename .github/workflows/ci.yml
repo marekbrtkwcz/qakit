@@ -546,7 +546,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
 
       - name: Setup .NET (dotnet-playwright verify gates run dotnet)
         if: matrix.preset == 'dotnet-playwright'
