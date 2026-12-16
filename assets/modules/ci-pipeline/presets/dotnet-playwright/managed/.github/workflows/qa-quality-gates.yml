@@ -1,0 +1,64 @@
+name: QA Quality Gates (dotnet-playwright)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-playwright-gates:
+    name: dotnet build + test (2x) with Playwright Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.0
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build
+        run: dotnet build
+      - name: Install Playwright Chromium (matching the pinned Microsoft.Playwright version)
+        run: pwsh ./bin/Debug/net8.0/playwright.ps1 install --with-deps chromium
+      - name: Tests (green twice in a row)
+        run: |
+          dotnet test --no-build
+          dotnet test --no-build
+
+  qakit:
+    name: qakit drift & silent-skip audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Only used by the opt-in code-scanning upload below.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+      - name: Install qakit
+        env:
+          QAKIT_VERSION: ${{ vars.QAKIT_VERSION }}
+        run: |
+          VERSION="${QAKIT_VERSION:-v$(jq -r '.qakitVersion' .qakit.json)}"
+          case "$VERSION" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "::error::.qakit.json qakitVersion is not a released version ($VERSION)."
+              echo "::error::Set the QAKIT_VERSION repository variable to a tagged qakit release (e.g. v0.4.6)."
+              exit 1
+              ;;
+          esac
+          go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"
+      - name: Managed files match .qakit.json (no drift)
+        run: qakit status --plain
+      - name: No silent skips, suppressions, or expired waivers
+        run: qakit audit --plain --sarif qakit-audit.sarif
+      - name: Upload audit findings to code scanning
+        if: ${{ always() && vars.QAKIT_CODE_SCANNING == 'true' && hashFiles('qakit-audit.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: qakit-audit.sarif
+          category: qakit-audit

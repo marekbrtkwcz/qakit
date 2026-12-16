@@ -40,6 +40,12 @@ var (
 	// like `assert is_valid(x)` / `assert user.is_active()` are strong.
 	pyWeakAssertRe  = regexp.MustCompile(`^\s*assert\s+.+?\s+is\s+not\s+None\s*$|^\s*assert\s+[\w.\[\]]+\s*$`)
 	pySwallowOnlyRe = regexp.MustCompile(`^\s*(?:return\b[^#]*|continue\b|break\b|pass\b|\.\.\.)\s*$`)
+	javaTestAttrRe  = regexp.MustCompile(`^\s*@(?:Test|ParameterizedTest|RepeatedTest)\b`)
+	javaStrongRe    = regexp.MustCompile(`\b(?:assertEquals|assertNotEquals|assertTrue|assertFalse|assertThrows|assertDoesNotThrow|assertArrayEquals|assertIterableEquals|assertSame|assertNotSame|assertAll|assertThat|fail)\s*\(|\bAssertions\.(?:assertEquals|assertNotEquals|assertTrue|assertFalse|assertThrows|assertAll|fail)\s*\(|\bverify\s*\(|\.\s*(?:statusCode|body|header|contentType)\s*\(`)
+	javaWeakRe      = regexp.MustCompile(`\b(?:Assertions\.)?assert(?:Not)?Null\s*\(`)
+	csTestAttrRe    = regexp.MustCompile(`^\s*\[\s*(?:Fact|Theory|Test|TestCase)\b`)
+	csStrongRe      = regexp.MustCompile(`\bAssert\.(?:Equal|NotEqual|True|False|Throws|ThrowsAsync|Contains|DoesNotContain|Empty|NotEmpty|Single|InRange|Matches|Same|NotSame|StrictEqual|That|Fail)\s*(?:<[^>]+>)?\s*\(|\b(?:Assertions\.)?Expect\s*\(|\.\s*Should\s*\(`)
+	csWeakRe        = regexp.MustCompile(`\bAssert\.(?:Not)?Null\s*\(`)
 )
 
 // blockSpan is a 0-based inclusive line range of a test body.
@@ -112,6 +118,12 @@ func scanBlocks(relSlash string, lines, codeLines, noCommentLines []string, lang
 	case langPython:
 		spans := em.scanPyTests(relSlash, codeLines)
 		em.scanPyExcepts(relSlash, codeLines, spans)
+	case langJava:
+		spans := em.scanAnnotatedBraceTests(relSlash, code, codeLines, offsets, javaTestAttrRe, javaSkipRule.re, javaStrongRe, javaWeakRe)
+		em.scanJSCatches(relSlash, code, offsets, spans)
+	case langCSharp:
+		spans := em.scanAnnotatedBraceTests(relSlash, code, codeLines, offsets, csTestAttrRe, csharpSkipRule.re, csStrongRe, csWeakRe)
+		em.scanJSCatches(relSlash, code, offsets, spans)
 	}
 	return em.findings, em.waivers, em.optIns
 }
@@ -383,6 +395,82 @@ func (e *blockEmitter) scanPyExcepts(relSlash string, codeLines []string, spans 
 			e.emit(relSlash, i, RuleSwallowedError, e.lines[i])
 		}
 	}
+}
+
+// scanAnnotatedBraceTests scans Java (@Test) and C# ([Fact]/[Theory]/[Test])
+// test methods whose body opens with '{' on the signature line or a following
+// line (Allman style in C#). Adjacent skip annotations prevent double-reporting
+// alongside skip-test.
+func (e *blockEmitter) scanAnnotatedBraceTests(relSlash, code string, codeLines []string, offsets []int, attrRe, skipRe, strongRe, weakRe *regexp.Regexp) []blockSpan {
+	var spans []blockSpan
+	for i := 0; i < len(codeLines); i++ {
+		if !attrRe.MatchString(codeLines[i]) {
+			continue
+		}
+		// Skip attribute on the same line (e.g. [Fact(Skip = "...")]).
+		if skipRe.MatchString(codeLines[i]) {
+			continue
+		}
+		// Check adjacent preceding annotations (e.g. @Disabled above @Test).
+		skipped := false
+		for back := i - 1; back >= 0 && back >= i-3; back-- {
+			t := strings.TrimSpace(codeLines[back])
+			if t == "" {
+				continue
+			}
+			if skipRe.MatchString(codeLines[back]) {
+				skipped = true
+				break
+			}
+			if !strings.HasPrefix(t, "@") && !strings.HasPrefix(t, "[") {
+				break
+			}
+		}
+		if skipped {
+			continue
+		}
+		// Scan forward up to 6 lines for the method opening '{' (skipping
+		// sibling annotations like @DisplayName or [InlineData]).
+		openBrace := -1
+		for j := i + 1; j < len(codeLines) && j <= i+6; j++ {
+			if skipRe.MatchString(codeLines[j]) {
+				skipped = true
+				break
+			}
+			if idx := strings.IndexByte(codeLines[j], '{'); idx >= 0 {
+				openBrace = offsets[j] + idx
+				break
+			}
+		}
+		if skipped || openBrace < 0 {
+			continue
+		}
+		closeBrace := matchDelim(code, openBrace)
+		if closeBrace < 0 {
+			continue
+		}
+		body := code[openBrace+1 : closeBrace]
+		endLine := lineOfOffset(offsets, closeBrace)
+		spans = append(spans, blockSpan{start: i, end: endLine})
+		strong := 0
+		weak := 0
+		for _, l := range strings.Split(body, "\n") {
+			switch {
+			case strongRe.MatchString(l):
+				strong++
+			case weakRe.MatchString(l):
+				weak++
+			}
+		}
+		switch {
+		case strong == 0 && weak == 0:
+			e.emit(relSlash, i, RuleAssertionFreeTest, e.lines[i])
+		case strong == 0:
+			e.emit(relSlash, i, RuleWeakOnlyAssert, e.lines[i])
+		}
+		i = endLine
+	}
+	return spans
 }
 
 // pyBodyLines returns the non-blank body lines of the block opened at header

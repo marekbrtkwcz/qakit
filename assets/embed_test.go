@@ -7,7 +7,7 @@ import (
 )
 
 func TestAvailablePresetsAndModules(t *testing.T) {
-	wantPresets := []string{"ai-overlay", "api-only", "dotnet-playwright", "go-api", "java-junit", "llm-evals", "mobile-e2e", "pact", "perf-k6", "python-playwright", "python-pytest", "qa-tooling", "vitest", "web-e2e", "web-scraping"}
+	wantPresets := []string{"ai-overlay", "api-only", "dotnet-playwright", "go-api", "java-junit", "java-playwright", "llm-evals", "mobile-e2e", "pact", "perf-k6", "python-playwright", "python-pytest", "qa-tooling", "vitest", "web-e2e", "web-scraping"}
 	presets := AvailablePresets()
 	if len(presets) != len(wantPresets) {
 		t.Errorf("preset count = %d (%v), want %d (%v)", len(presets), presets, len(wantPresets), wantPresets)

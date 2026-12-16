@@ -267,7 +267,8 @@ func auditDisableRegressions(baseRaw, curRaw []byte) []Finding {
 
 func isRatchetTestFile(relSlash string) bool {
 	lower := strings.ToLower(relSlash)
-	return isJSTestFile(lower) || isPyTestFile(lower) || strings.HasSuffix(lower, "_test.go")
+	return isJSTestFile(lower) || isPyTestFile(lower) || strings.HasSuffix(lower, "_test.go") ||
+		isJavaTestFile(lower) || isCSharpTestFile(lower)
 }
 
 func countTestsInSource(relSlash string, data []byte) int {
@@ -285,6 +286,14 @@ func countTestsInSource(relSlash string, data []byte) int {
 			}
 		case langGo:
 			if goTestDefRe.MatchString(line) {
+				count++
+			}
+		case langJava:
+			if javaTestAttrRe.MatchString(line) {
+				count++
+			}
+		case langCSharp:
+			if csTestAttrRe.MatchString(line) {
 				count++
 			}
 		}

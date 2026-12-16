@@ -19,6 +19,7 @@ Portable QA engineering process, skills, domain presets, and AI client adapters 
 | `llm-evals` | Prompt, agent & RAG evaluation suite (`qa-llm-evals` skill, JSONL golden datasets, Tier-1 deterministic graders, provider adapters for OpenAI-compatible/Anthropic/target endpoints, explicit pass-rate & mean-score thresholds, and a JSON + Markdown report). |
 | `qa-tooling` | Internal QA CLI & test-harness scaffold (`qa-qa-tooling` skill, pure Zod-validated core, flag-first `--json` CLI testable in-process with explicit exit codes). |
 | `java-junit` | Java 17+ JUnit 5 + REST Assured contract testing scaffold (Maven `pom.xml`, deterministic in-process stub server, `qa-java-junit` skill; Gradle alternative documented in the skill). |
+| `java-playwright` | Java 17+ JUnit 5 + Playwright Java E2E scaffold (Page Objects, `BrowserContext` isolation, deterministic in-process stub page, `qa-java-playwright` skill; Gradle alternative documented in the skill). |
 | `dotnet-playwright` | .NET 8 xUnit + Playwright .NET E2E scaffold (Page Objects, deterministic in-process stub page, `qa-dotnet-playwright` skill). |
 | `python-playwright` | Python 3.11+ `pytest` + `pytest-playwright` E2E scaffold (`ruff` + `mypy` + `pytest` gates, deterministic stub page, `qa-python-playwright` skill). |
 

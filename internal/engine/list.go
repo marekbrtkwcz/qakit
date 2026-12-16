@@ -261,6 +261,8 @@ func presetDescription(name string) string {
 		return "Lightweight Node.js + TypeScript + Zod API & contract testing scaffold"
 	case "java-junit":
 		return "Java 17+ JUnit 5 + REST Assured contract testing scaffold (Maven; Gradle alternative in the skill)"
+	case "java-playwright":
+		return "Java 17+ JUnit 5 + Playwright Java E2E scaffold (Page Objects, BrowserContext isolation, deterministic in-process stub)"
 	case "dotnet-playwright":
 		return ".NET 8 xUnit + Playwright .NET E2E scaffold (Page Objects, deterministic in-process stub page)"
 	case "python-playwright":

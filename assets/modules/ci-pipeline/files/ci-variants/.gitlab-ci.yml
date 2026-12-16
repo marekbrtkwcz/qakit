@@ -1,0 +1,49 @@
+# GitLab CI variant of the qakit quality gates (copy to the repository root as
+# .gitlab-ci.yml and adjust the runner image to one that provides your preset's
+# toolchain — qakit itself is downloaded as a prebuilt binary from the release
+# pinned in .qakit.json, so the image needs no Go toolchain).
+#
+# The pipeline runs the same contract as the GitHub Actions workflow shipped by
+# this module: drift check, silent-skip audit, and the preset's verify gates
+# (green twice in a row).
+stages:
+  - qa
+
+variables:
+  QAKIT_VERSION: "" # optional override, e.g. "v1.13.0"; default: .qakit.json
+  QAKIT_REPO: "marekbrtkwcz/qakit"
+
+.qakit-base:
+  stage: qa
+  # Default image; jobs below may override it with a toolchain image. Any
+  # Debian-based image works — qakit arrives as a static binary.
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    # jq is not guaranteed in slim images; parse the manifest with sed.
+    - VERSION="${QAKIT_VERSION:-v$(sed -n 's/.*"qakitVersion": *"\([^"]*\)".*/\1/p' .qakit.json)}"
+    - curl -fsSL "https://github.com/${QAKIT_REPO}/releases/download/${VERSION}/qakit_${VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin
+    - qakit --version
+
+qakit-drift:
+  extends: .qakit-base
+  script:
+    - qakit status --plain
+
+qakit-audit:
+  extends: .qakit-base
+  script:
+    - qakit audit --plain
+
+# Runs the preset's own gates twice (green twice in a row). The runner image
+# must contain the preset toolchain, e.g.:
+#   image: node:24                        # web-e2e, vitest, api-only, web-scraping, ...
+#   image: maven:3.9-eclipse-temurin-17   # java-junit, java-playwright
+#   image: mcr.microsoft.com/dotnet/sdk:8.0   # dotnet-playwright
+#   image: python:3.12                    # python-pytest, python-playwright
+qakit-verify:
+  extends: .qakit-base
+  script:
+    - qakit verify --plain --rounds 2

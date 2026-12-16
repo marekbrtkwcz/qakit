@@ -22,9 +22,11 @@ func newGenCmd(opts *globalOptions) *cobra.Command {
 		Use:   "gen <kind> <target>",
 		Short: "✨ Generate a single file following the active preset's conventions (test | page | screen | fixture | data)",
 		Long: "Generate a single file following the active preset's conventions.\n\n" +
-			"  gen test tests/api/login.spec.ts   test file (web-e2e, api-only, vitest, python-pytest, go-api,\n" +
-			"                                     web-scraping, mobile-e2e, llm-evals, pact; runner imports,\n" +
-			"                                     fixtures, correlation headers with the ci-diagnostics module)\n" +
+			"  gen test tests/api/login.spec.ts   test file (all 13 code presets: web-e2e, api-only, vitest,\n" +
+			"                                     python-pytest, go-api, web-scraping, mobile-e2e, llm-evals,\n" +
+			"                                     pact, java-junit, java-playwright, dotnet-playwright,\n" +
+			"                                     python-playwright; runner imports, fixtures, correlation\n" +
+			"                                     headers with the ci-diagnostics module)\n" +
 			"  gen page LoginPage                 web-e2e page object at src/pages/LoginPage.ts\n" +
 			"  gen screen LoginScreen             mobile-e2e screen object at src/screens/LoginScreen.ts\n" +
 			"  gen fixture tests/fixtures/api.ts  web-e2e Playwright fixture (test.extend)\n" +

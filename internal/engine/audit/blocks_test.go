@@ -241,3 +241,153 @@ def test_weak_none_check() -> None:
 		t.Errorf("only the `assert res is not None` test is weak-only, got %+v", res.Findings)
 	}
 }
+
+func TestAuditJavaLineAndBlockRules(t *testing.T) {
+	res := runAuditOnFiles(t, map[string]string{
+		"src/test/java/com/example/qa/SampleTest.java": `package com.example.qa;
+
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+class SampleTest {
+    @Test
+    void cleanJUnitAndPlaywright() {
+        assertEquals("ok", status());
+        assertThat(page).hasTitle("QA Home");
+    }
+
+    @Test
+    void noAssertions() {
+        doSomething();
+    }
+
+    @Test
+    void weakOnly() {
+        assertNotNull(fetch());
+    }
+
+    @Disabled("flaky")
+    @Test
+    void skippedNotDoubleReported() {
+        doSomething();
+    }
+
+    @Test
+    void sleepAndSwallow() throws Exception {
+        Thread.sleep(500);
+        try {
+            submit();
+        } catch (Exception e) {
+            return;
+        }
+        assertEquals(200, code());
+    }
+
+    // qakit-waiver: owner=@alice expires=2027-01-01 reason="migration stub"
+    @Test
+    void waivedEmpty() {
+        doSomething();
+    }
+}
+`,
+	})
+	got := rulesOf(res)
+	if got[RuleAssertionFreeTest] != 1 {
+		t.Errorf("want 1 Java assertion-free-test, got %d (%+v)", got[RuleAssertionFreeTest], res.Findings)
+	}
+	if got[RuleWeakOnlyAssert] != 1 {
+		t.Errorf("want 1 Java weak-only-assert, got %d (%+v)", got[RuleWeakOnlyAssert], res.Findings)
+	}
+	if got[RuleSkipTest] != 1 {
+		t.Errorf("want 1 Java skip-test, got %d (%+v)", got[RuleSkipTest], res.Findings)
+	}
+	if got[RuleHardSleep] != 1 {
+		t.Errorf("want 1 Java hard-sleep, got %d (%+v)", got[RuleHardSleep], res.Findings)
+	}
+	if got[RuleSwallowedError] != 1 {
+		t.Errorf("want 1 Java swallowed-error, got %d (%+v)", got[RuleSwallowedError], res.Findings)
+	}
+	if len(res.Waivers) != 1 || res.Waivers[0].Rule != RuleAssertionFreeTest {
+		t.Errorf("expected waiver above @Test to cover assertion-free-test, got waivers=%+v", res.Waivers)
+	}
+}
+
+func TestAuditCSharpLineAndBlockRules(t *testing.T) {
+	res := runAuditOnFiles(t, map[string]string{
+		"Tests/SampleTests.cs": `using Microsoft.Playwright;
+using Xunit;
+
+namespace QaTests.Tests;
+
+public class SampleTests
+{
+    [Fact]
+    public async Task CleanPlaywrightTest()
+    {
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Welcome");
+    }
+
+    [Fact]
+    public void NoAssertions()
+    {
+        DoSomething();
+    }
+
+    [Fact]
+    public void WeakOnly()
+    {
+        Assert.NotNull(Fetch());
+    }
+
+    [Fact(Skip = "flaky")]
+    public void SkippedNotDoubleReported()
+    {
+        DoSomething();
+    }
+
+    [Fact]
+    public async Task DelayAndSwallow()
+    {
+        await Task.Delay(500);
+        try
+        {
+            await SubmitAsync();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        Assert.Equal(200, Code());
+    }
+
+    // qakit-waiver: owner=@alice expires=2027-01-01 reason="migration stub"
+    [Fact]
+    public void WaivedEmpty()
+    {
+        DoSomething();
+    }
+}
+`,
+	})
+	got := rulesOf(res)
+	if got[RuleAssertionFreeTest] != 1 {
+		t.Errorf("want 1 C# assertion-free-test, got %d (%+v)", got[RuleAssertionFreeTest], res.Findings)
+	}
+	if got[RuleWeakOnlyAssert] != 1 {
+		t.Errorf("want 1 C# weak-only-assert, got %d (%+v)", got[RuleWeakOnlyAssert], res.Findings)
+	}
+	if got[RuleSkipTest] != 1 {
+		t.Errorf("want 1 C# skip-test, got %d (%+v)", got[RuleSkipTest], res.Findings)
+	}
+	if got[RuleHardSleep] != 1 {
+		t.Errorf("want 1 C# hard-sleep, got %d (%+v)", got[RuleHardSleep], res.Findings)
+	}
+	if got[RuleSwallowedError] != 1 {
+		t.Errorf("want 1 C# swallowed-error, got %d (%+v)", got[RuleSwallowedError], res.Findings)
+	}
+	if len(res.Waivers) != 1 || res.Waivers[0].Rule != RuleAssertionFreeTest {
+		t.Errorf("expected waiver above [Fact] to cover assertion-free-test, got waivers=%+v", res.Waivers)
+	}
+}

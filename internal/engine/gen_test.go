@@ -58,6 +58,18 @@ func TestGenTestPerPreset(t *testing.T) {
 		{"pact", "tests/consumer/login.pact.test.ts", []string{
 			"PactV3", `from "vitest"`, `from "../../src/client.js"`, `path: "/login-pact"`,
 		}},
+		{"java-junit", "src/test/java/com/example/qa/LoginTest.java", []string{
+			"class LoginTest", "void loginTest()", "assertEquals",
+		}},
+		{"java-playwright", "src/test/java/com/example/qa/LoginTest.java", []string{
+			"Playwright.create()", "hasText(\"LoginTest\")",
+		}},
+		{"dotnet-playwright", "Tests/LoginTests.cs", []string{
+			"public class LoginTests", "ToHaveTextAsync(\"LoginTests\")",
+		}},
+		{"python-playwright", "tests/test_login.py", []string{
+			"from playwright.sync_api import Page, expect", "def test_login(", "expect(page.get_by_role",
+		}},
 	}
 	for _, c := range cases {
 		dir := genTestRepo(t, c.preset, nil)

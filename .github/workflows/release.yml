@@ -8,6 +8,8 @@ on:
 permissions:
   contents: write
   id-token: write
+  # Required by actions/attest-build-provenance for the artifact attestations.
+  attestations: write
   # Read workflow runs so the release can wait for the CI run of the tagged commit.
   actions: read
 
@@ -108,6 +110,30 @@ jobs:
             --bundle checksums.txt.sigstore.json \
             checksums.txt
 
+      - name: Generate SBOM (SPDX JSON) for the release artifacts
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: dist/
+          artifact-name: qakit-sbom.spdx.json
+          output-file: dist/qakit-sbom.spdx.json
+          format: spdx-json
+
+      - name: Attest release artifacts (GitHub Artifact Attestations)
+        # Keyless provenance attestation (id-token: write is already granted
+        # above) so consumers can verify each archive against this tag via
+        # `gh attestation verify`.
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/checksums.txt
+            dist/checksums.txt.sigstore.json
+            dist/qakit-sbom.spdx.json
+            dist/packaging/qakit.rb
+            dist/packaging/qakit.json
+            dist/packaging/qakit-winget-manifests.zip
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
@@ -117,6 +143,7 @@ jobs:
             dist/*.tar.gz
             dist/checksums.txt
             dist/checksums.txt.sigstore.json
+            dist/qakit-sbom.spdx.json
             dist/packaging/qakit.rb
             dist/packaging/qakit.json
             dist/packaging/qakit-winget-manifests.zip

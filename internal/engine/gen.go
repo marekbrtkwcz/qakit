@@ -49,6 +49,7 @@ var genPresets = map[string]bool{
 	"web-e2e": true, "api-only": true, "vitest": true,
 	"python-pytest": true, "go-api": true,
 	"web-scraping": true, "mobile-e2e": true, "llm-evals": true, "pact": true,
+	"java-junit": true, "java-playwright": true, "dotnet-playwright": true, "python-playwright": true,
 }
 
 // genKinds lists the supported artifact kinds.
@@ -148,6 +149,13 @@ func validateGenSuffix(preset, rel string) error {
 	case "llm-evals", "pact":
 		ok = strings.HasSuffix(base, ".test.ts") || strings.HasSuffix(base, ".test.js") ||
 			strings.HasSuffix(base, ".spec.ts")
+	case "java-junit", "java-playwright":
+		ok = strings.HasSuffix(base, "Test.java")
+	case "dotnet-playwright":
+		ok = strings.HasSuffix(base, "Test.cs") || strings.HasSuffix(base, "Tests.cs")
+	case "python-playwright":
+		ok = strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py") ||
+			strings.HasSuffix(base, "_test.py")
 	}
 	if !ok {
 		return fmt.Errorf("gen: %s test files must match the preset %q naming convention (got %q)", preset, preset, rel)
@@ -385,6 +393,70 @@ func renderTestTemplate(preset, rel, title, suite string, modules []string, dir 
 		b.WriteString("});\n")
 		return b.String(), nil
 
+	case "java-junit":
+		pascal := suiteFromTitle(title)
+		camel := strings.ToLower(pascal[:1]) + pascal[1:]
+		var b strings.Builder
+		b.WriteString("package com.example.qa;\n\n")
+		b.WriteString("import org.junit.jupiter.api.Test;\n\n")
+		b.WriteString("import static org.junit.jupiter.api.Assertions.assertEquals;\n\n")
+		fmt.Fprintf(&b, "class %sTest {\n", pascal)
+		fmt.Fprintf(&b, "\t@Test\n\tvoid %s() {\n", camel)
+		b.WriteString("\t\t// TODO: exercise the unit under test and assert on the real result.\n")
+		b.WriteString("\t\tassertEquals(4, 2 + 2, \"placeholder check - replace with a real assertion\");\n")
+		b.WriteString("\t}\n}\n")
+		return b.String(), nil
+
+	case "java-playwright":
+		pascal := suiteFromTitle(title)
+		camel := strings.ToLower(pascal[:1]) + pascal[1:]
+		var b strings.Builder
+		b.WriteString("package com.example.qa;\n\n")
+		b.WriteString("import com.microsoft.playwright.Browser;\n")
+		b.WriteString("import com.microsoft.playwright.Page;\n")
+		b.WriteString("import com.microsoft.playwright.Playwright;\n")
+		b.WriteString("import org.junit.jupiter.api.Test;\n\n")
+		b.WriteString("import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;\n\n")
+		fmt.Fprintf(&b, "class %sTest {\n", pascal)
+		fmt.Fprintf(&b, "\t@Test\n\tvoid %sLoads() {\n", camel)
+		// data: URL keeps the generated test deterministic — no server needed.
+		fmt.Fprintf(&b, "\t\ttry (Playwright playwright = Playwright.create()) {\n")
+		b.WriteString("\t\t\tBrowser browser = playwright.chromium().launch();\n")
+		b.WriteString("\t\t\tPage page = browser.newPage();\n")
+		fmt.Fprintf(&b, "\t\t\tpage.navigate(\"data:text/html,<h1>%s</h1>\");\n", title)
+		fmt.Fprintf(&b, "\t\t\tassertThat(page.locator(\"h1\")).hasText(\"%s\");\n", title)
+		b.WriteString("\t\t\tbrowser.close();\n")
+		b.WriteString("\t\t}\n")
+		b.WriteString("\t}\n}\n")
+		return b.String(), nil
+
+	case "dotnet-playwright":
+		pascal := suiteFromTitle(title)
+		var b strings.Builder
+		b.WriteString("using Microsoft.Playwright;\nusing Xunit;\n\n")
+		b.WriteString("namespace QaPlaywrightTests.Tests;\n\n")
+		fmt.Fprintf(&b, "public class %sTests\n{\n", pascal)
+		b.WriteString("\t[Fact]\n")
+		fmt.Fprintf(&b, "\tpublic async Task %s_Loads()\n\t{\n", pascal)
+		// data: URL keeps the generated test deterministic — no server needed.
+		b.WriteString("\t\tusing var playwright = await Playwright.CreateAsync();\n")
+		b.WriteString("\t\tawait using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });\n")
+		b.WriteString("\t\tvar page = await browser.NewPageAsync();\n")
+		fmt.Fprintf(&b, "\t\tawait page.GotoAsync(\"data:text/html,<h1>%s</h1>\");\n", title)
+		fmt.Fprintf(&b, "\t\tawait Assertions.Expect(page.Locator(\"h1\")).ToHaveTextAsync(\"%s\");\n", title)
+		b.WriteString("\t}\n}\n")
+		return b.String(), nil
+
+	case "python-playwright":
+		funcName := "test_" + slugSnake(title)
+		var b strings.Builder
+		fmt.Fprintf(&b, "\"\"\"Playwright E2E for %s (deterministic stub page from conftest).\"\"\"\n\n", title)
+		b.WriteString("from playwright.sync_api import Page, expect\n\n\n")
+		fmt.Fprintf(&b, "def %s(page: Page, stub_server: str) -> None:\n", funcName)
+		b.WriteString("    page.goto(stub_server)\n")
+		fmt.Fprintf(&b, "    expect(page.get_by_role(\"heading\", name=%q)).to_be_visible()\n", title)
+		return b.String(), nil
+
 	case "go-api":
 		pkg := goPackageName(path.Dir(rel))
 		testFn := "Test" + goPascal(title)
@@ -461,7 +533,7 @@ func renderGenArtifact(kind, preset string, opts GenOptions, modules []string, d
 	switch kind {
 	case "test":
 		if !genPresets[preset] {
-			return "", "", "", fmt.Errorf("gen: preset %q has no test template (supported: api-only, go-api, llm-evals, mobile-e2e, pact, python-pytest, vitest, web-e2e, web-scraping)", preset)
+			return "", "", "", fmt.Errorf("gen: preset %q has no test template (supported: api-only, dotnet-playwright, go-api, java-junit, java-playwright, llm-evals, mobile-e2e, pact, python-playwright, python-pytest, vitest, web-e2e, web-scraping)", preset)
 		}
 		rel, err := cleanGenPath(opts.Path)
 		if err != nil {

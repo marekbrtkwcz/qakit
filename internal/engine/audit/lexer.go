@@ -16,6 +16,8 @@ const (
 	langJS
 	langGo
 	langPython
+	langJava
+	langCSharp
 )
 
 func langForFile(relSlash string) sourceLang {
@@ -26,6 +28,10 @@ func langForFile(relSlash string) sourceLang {
 		return langGo
 	case ".py":
 		return langPython
+	case ".java":
+		return langJava
+	case ".cs":
+		return langCSharp
 	default:
 		return langNone
 	}
@@ -92,7 +98,7 @@ func maskSource(src string, lang sourceLang) (codeOnly, noComments []string) {
 	for i < n {
 		c := src[i]
 		switch lang {
-		case langJS, langGo:
+		case langJS, langGo, langJava, langCSharp:
 			// Line comment: // ...
 			if c == '/' && i+1 < n && src[i+1] == '/' {
 				for i < n && src[i] != '\n' {

@@ -278,3 +278,17 @@ func TestDetectStackIgnoresNodeModules(t *testing.T) {
 		t.Fatalf("node_modules must not drive detection, got %+v", det)
 	}
 }
+
+func TestDetectStackJavaJUnitVsJavaPlaywright(t *testing.T) {
+	junitDir := t.TempDir()
+	writeStackFile(t, junitDir, "pom.xml", `<project><dependencies><dependency><artifactId>rest-assured</artifactId></dependency></dependencies></project>`)
+	if det := DetectStack(junitDir); det.Preset != "java-junit" {
+		t.Fatalf("plain pom.xml should detect java-junit, got %+v", det)
+	}
+
+	pwDir := t.TempDir()
+	writeStackFile(t, pwDir, "pom.xml", `<project><dependencies><dependency><groupId>com.microsoft.playwright</groupId><artifactId>playwright</artifactId></dependency></dependencies></project>`)
+	if det := DetectStack(pwDir); det.Preset != "java-playwright" {
+		t.Fatalf("pom.xml with playwright should detect java-playwright, got %+v", det)
+	}
+}

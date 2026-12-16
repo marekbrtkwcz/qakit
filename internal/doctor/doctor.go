@@ -588,7 +588,7 @@ func RequiredToolsForPreset(preset string) ([]string, map[string]string) {
 		tools = append(tools, "node")
 	case "perf-k6":
 		tools = append(tools, "k6", "node")
-	case "java-junit":
+	case "java-junit", "java-playwright":
 		tools = append(tools, "java", "mvn")
 	case "dotnet-playwright":
 		tools = append(tools, "dotnet")

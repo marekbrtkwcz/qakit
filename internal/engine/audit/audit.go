@@ -218,6 +218,40 @@ var (
 	goInsecureRule = rulePattern{
 		rule: RuleInsecureClient, re: regexp.MustCompile(`\bInsecureSkipVerify\s*:\s*true\b`),
 	}
+	javaSkipRule = rulePattern{
+		rule: RuleSkipTest,
+		re:   regexp.MustCompile(`@(?:Disabled|Ignore)\b|\bAssumptions\.assume(?:True|False)\s*\(`),
+	}
+	javaRules = []rulePattern{
+		javaSkipRule,
+		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*(?:NOPMD|CHECKSTYLE:OFF|NOSONAR)\b`)},
+		{rule: RuleDebugLeftover, re: regexp.MustCompile(`\bpage\.pause\s*\(\s*\)`)},
+		{rule: RuleInsecureClient, re: regexp.MustCompile(`\brelaxedHTTPSValidation\s*\(\s*\)|\bsetIgnoreHTTPSErrors\s*\(\s*true\s*\)`)},
+	}
+	javaTestExtraRules = []rulePattern{
+		{rule: RuleHardSleep, re: regexp.MustCompile(`\bThread\.sleep\s*\(|\bpage\.waitForTimeout\s*\(`)},
+		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bcatch\s*\([^)]*\)\s*\{\s*\}`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.(?:locator|findElement)\s*\(\s*"(?:xpath=|//)`), matchStrings: true},
+		hardcodedSecretRule,
+		prodURLInTestRule,
+	}
+	csharpSkipRule = rulePattern{
+		rule: RuleSkipTest,
+		re:   regexp.MustCompile(`\[\s*(?:Fact|Theory|Test)\s*\([^)]*\bSkip\s*=|\[\s*Ignore\b|\bAssert\.Ignore\s*\(`),
+	}
+	csharpRules = []rulePattern{
+		csharpSkipRule,
+		{rule: RuleSuppressLint, re: regexp.MustCompile(`(?://|/\*)\s*NOSONAR\b`)},
+		{rule: RuleDebugLeftover, re: regexp.MustCompile(`\bPauseAsync\s*\(\s*\)|\bDebugger\.Break\s*\(\s*\)`)},
+		{rule: RuleInsecureClient, re: regexp.MustCompile(`\bIgnoreHTTPSErrors\s*=\s*true\b`)},
+	}
+	csharpTestExtraRules = []rulePattern{
+		{rule: RuleHardSleep, re: regexp.MustCompile(`\b(?:Thread\.Sleep|Task\.Delay)\s*\(|\bWaitForTimeoutAsync\s*\(`)},
+		{rule: RuleEmptyCatch, re: regexp.MustCompile(`\bcatch(?:\s*\([^)]*\))?\s*\{\s*\}`)},
+		{rule: RuleFragileSelector, re: regexp.MustCompile(`\.Locator\s*\(\s*\$?@?"(?:xpath=|//)`), matchStrings: true},
+		hardcodedSecretRule,
+		prodURLInTestRule,
+	}
 	hardcodedSecretValueRe = regexp.MustCompile(`Bearer\s+eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?` +
 		`|\bAKIA[0-9A-Z]{16}\b` +
 		`|\bgh[pousr]_[A-Za-z0-9]{20,}\b` +
@@ -557,6 +591,20 @@ func isPyTestFile(lower string) bool {
 	return strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py")
 }
 
+func isJavaTestFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.HasSuffix(base, "test.java") || strings.HasSuffix(base, "tests.java") ||
+		strings.HasSuffix(base, "it.java") || strings.HasPrefix(base, "test") ||
+		strings.Contains(lower, "/src/test/") || strings.HasPrefix(lower, "src/test/")
+}
+
+func isCSharpTestFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.HasSuffix(base, "test.cs") || strings.HasSuffix(base, "tests.cs") ||
+		strings.HasSuffix(base, "spec.cs") ||
+		strings.Contains(lower, "/tests/") || strings.HasPrefix(lower, "tests/")
+}
+
 func isRunnerConfigFile(lower string) bool {
 	base := path.Base(lower)
 	switch base {
@@ -599,6 +647,16 @@ func rulesForFile(relSlash string) []rulePattern {
 			return append(append([]rulePattern(nil), pyRules...), pyTestExtraRules...)
 		}
 		return pyRules
+	case ".java":
+		if isJavaTestFile(lower) {
+			return append(append([]rulePattern(nil), javaRules...), javaTestExtraRules...)
+		}
+		return javaRules
+	case ".cs":
+		if isCSharpTestFile(lower) {
+			return append(append([]rulePattern(nil), csharpRules...), csharpTestExtraRules...)
+		}
+		return csharpRules
 	default:
 		return nil
 	}
@@ -796,7 +854,9 @@ func scanFile(relSlash string, data []byte, rules []rulePattern, today time.Time
 	lower := strings.ToLower(relSlash)
 	if (lang == langJS && isJSTestFile(lower)) ||
 		(lang == langPython && isPyTestFile(lower)) ||
-		(lang == langGo && strings.HasSuffix(lower, "_test.go")) {
+		(lang == langGo && strings.HasSuffix(lower, "_test.go")) ||
+		(lang == langJava && isJavaTestFile(lower)) ||
+		(lang == langCSharp && isCSharpTestFile(lower)) {
 		bf, bw, bo := scanBlocks(relSlash, lines, codeLines, noCommentLines, lang, today)
 		findings = append(findings, bf...)
 		waivers = append(waivers, bw...)

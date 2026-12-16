@@ -340,7 +340,7 @@ func (s *Server) listTools() []Tool {
 		},
 		{
 			Name:        "qakit_gen",
-			Description: "Generate a single file following the active preset's conventions (test for web-e2e, api-only, vitest, python-pytest, go-api, web-scraping, mobile-e2e, llm-evals, pact; page for web-e2e; screen for mobile-e2e; fixture for web-e2e; data for any preset): runner imports, fixtures, and with the ci-diagnostics module attached, deterministic X-Request-ID/traceparent correlation headers. The path must be relative, stay inside the repository, and match the preset's test suffix; an existing file is refused unless force=true. The generated file is user code and is never tracked in .qakit.json.",
+			Description: "Generate a single file following the active preset's conventions (test for all 13 code presets: web-e2e, api-only, vitest, python-pytest, go-api, web-scraping, mobile-e2e, llm-evals, pact, java-junit, java-playwright, dotnet-playwright, python-playwright; page for web-e2e; screen for mobile-e2e; fixture for web-e2e; data for any preset): runner imports, fixtures, and with the ci-diagnostics module attached, deterministic X-Request-ID/traceparent correlation headers. The path must be relative, stay inside the repository, and match the preset's test suffix; an existing file is refused unless force=true. The generated file is user code and is never tracked in .qakit.json.",
 			Annotations: mutatingAnnotations(false),
 			InputSchema: map[string]any{
 				"additionalProperties": false,

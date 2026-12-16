@@ -1,0 +1,42 @@
+# Azure Pipelines variant of the qakit quality gates (copy to the repository
+# root as azure-pipelines.yml and adjust the vmImage / pool to one that provides
+# your preset's toolchain — qakit itself is installed from the version pinned
+# in .qakit.json).
+#
+# The pipeline runs the same contract as the GitHub Actions workflow shipped by
+# this module: drift check, silent-skip audit, and the preset's verify gates
+# (green twice in a row).
+trigger:
+  - main
+pr:
+  - '*'
+
+variables:
+  QAKIT_VERSION: '' # optional override, e.g. 'v1.13.0'; default: .qakit.json
+
+jobs:
+  # Runner image must contain the preset toolchain, e.g.:
+  #   vmImage: 'ubuntu-latest' + steps below for node/python
+  #   vmImage: 'windows-latest' with setup-dotnet for dotnet-playwright
+  #   vmImage: 'ubuntu-latest' with setup-java for java-junit / java-playwright
+  - job: qakit_gates
+    displayName: 'qakit drift, audit & verify (2x)'
+    pool:
+      vmImage: 'ubuntu-latest'
+    steps:
+      - checkout: self
+      - task: UseGoTool@0
+        inputs:
+          version: 'stable'
+      - bash: |
+          set -e
+          VERSION="${QAKIT_VERSION:-v$(jq -r '.qakitVersion' .qakit.json)}"
+          go install "github.com/marekbrtkwcz/qakit/cmd/qakit@${VERSION}"
+          echo "##vso[task.prependpath]$(go env GOPATH)/bin"
+        displayName: 'Install qakit (pinned in .qakit.json)'
+      - bash: qakit status --plain
+        displayName: 'Managed files match .qakit.json (no drift)'
+      - bash: qakit audit --plain
+        displayName: 'No silent skips, suppressions, or expired waivers'
+      - bash: qakit verify --plain --rounds 2
+        displayName: "Preset verify gates (green twice in a row)"

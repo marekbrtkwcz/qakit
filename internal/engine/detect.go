@@ -186,9 +186,14 @@ func DetectStack(dir string) StackDetection {
 		return det
 	}
 
-	// JVM build files propose java-junit (Maven or Gradle).
+	// JVM build files propose java-playwright when Playwright is declared,
+	// otherwise java-junit (Maven or Gradle).
 	if name := firstExistingFile(dir, []string{"pom.xml", "build.gradle.kts", "build.gradle"}); name != "" {
 		det.Preset = "java-junit"
+		if raw, err := os.ReadFile(filepath.Join(dir, name)); err == nil &&
+			strings.Contains(strings.ToLower(string(raw)), "playwright") {
+			det.Preset = "java-playwright"
+		}
 		det.Signals = append(det.Signals, name)
 		return det
 	}

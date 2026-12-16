@@ -507,6 +507,7 @@ jobs:
           - dotnet-playwright
           - go-api
           - java-junit
+          - java-playwright
           - llm-evals
           - mobile-e2e
           - pact
@@ -539,8 +540,8 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
-      - name: Setup Java + Maven (java-junit verify gates run mvn)
-        if: matrix.preset == 'java-junit'
+      - name: Setup Java + Maven (java-junit/java-playwright verify gates run mvn)
+        if: matrix.preset == 'java-junit' || matrix.preset == 'java-playwright'
         uses: actions/setup-java@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           distribution: temurin
@@ -588,12 +589,16 @@ jobs:
         working-directory: ${{ env.SCAFFOLD }}
         run: npx playwright install --with-deps chromium
 
-      - name: Install Playwright browsers (dotnet-playwright / python-playwright E2E gates)
-        if: matrix.preset == 'dotnet-playwright' || matrix.preset == 'python-playwright'
+      - name: Install Playwright browsers (dotnet-playwright / java-playwright / python-playwright E2E gates)
+        if: matrix.preset == 'dotnet-playwright' || matrix.preset == 'java-playwright' || matrix.preset == 'python-playwright'
         working-directory: ${{ env.SCAFFOLD }}
         run: |
           if [ "${{ matrix.preset }}" = "python-playwright" ]; then
             python -m playwright install --with-deps chromium
+          elif [ "${{ matrix.preset }}" = "java-playwright" ]; then
+            # Use the Java Playwright CLI so the browser revision matches the
+            # pinned com.microsoft.playwright artifact.
+            mvn -q exec:java -e -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
           else
             # Use the .NET Playwright driver so the browser revision matches the
             # pinned Microsoft.Playwright package (npx would fetch the npm one).

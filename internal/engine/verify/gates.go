@@ -76,7 +76,7 @@ func defaultPresetGates(preset string) []GateCommand {
 			{Name: "typecheck", Command: []string{"mypy", "tests"}},
 			{Name: "tests", Command: []string{"pytest", "-q"}},
 		}
-	case "java-junit":
+	case "java-junit", "java-playwright":
 		// One gate: `mvn verify` already runs the test phase, so a separate
 		// `mvn test` gate would execute the suite twice per round.
 		return []GateCommand{
