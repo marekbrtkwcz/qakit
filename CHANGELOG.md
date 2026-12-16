@@ -6,6 +6,11 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **Git init guards (`internal/engine/gitinit.go`, `internal/engine/engine.go`):** `qakit init` now skips creating a Git repository when conflicts are reported (exit code 3) or when no files were written on a re-init (preventing a partial or `.qakit.json`-only initial commit).
+- **`web-scraping` preset (`scripts/scrape.ts`, `qakit init --install`):** `scripts/scrape.ts` now loads validated settings from `config/env.ts` (`getConfig()`) and enforces `RATE_LIMIT_MS` before fetching; `qakit init --install` and the interactive TUI wizard now also run `npx playwright install chromium` for `web-scraping`.
+- **`qa-pipeline` skill & docs/MCP contracts (`assets/core/skills/qa-pipeline/SKILL.md`, `docs/CONTRACTS.md`, `internal/mcp/tool_schemas.go`, `README.md`, `AGENTS.md`, `docs/ROADMAP.md`):** clarified optional `bug-triage` fallback and read-only `qa-planner` plan persistence; documented offline guides in `qakit explain` / `qakit_explain`, `qakit_radar` / `qakit_gen` in MCP contracts, all 6 core roles, and updated `qakit doctor --check` examples.
+
 ## [1.12.0] — 2026-12-15
 
 ### Added

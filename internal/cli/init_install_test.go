@@ -99,6 +99,12 @@ func TestInitInstallFlagSkippedOnDryRunAndNonJSPreset(t *testing.T) {
 			wantNPM: 1,
 			wantPW:  0,
 		},
+		{
+			name:    "web-scraping with --install runs npm and playwright",
+			args:    []string{"init", "--preset", "web-scraping", "--adapters", "agy", "--install", "--plain"},
+			wantNPM: 1,
+			wantPW:  1,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			npmCalls, pwCalls = 0, 0

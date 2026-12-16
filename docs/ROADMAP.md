@@ -374,5 +374,5 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 
 ---
 
-### Backlog (na później — `v1.9.0+`)
+### Backlog (na później — `v1.13.0+`)
 * [ ] **Nowe presety:** `java-junit` (JUnit 5 + Maven/Gradle + RestAssured) oraz `dotnet-playwright`.
