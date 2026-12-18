@@ -55,6 +55,7 @@ func quarantineExpiry(days int) string {
 }
 
 func TestQuarantineMutationsRefuseNonTTYWithoutYes(t *testing.T) {
+	t.Parallel()
 	dir := quarantineCLIRepo(t, "tests")
 	file := filepath.Join(dir, verify.QuarantineFileName)
 
@@ -80,6 +81,7 @@ func TestQuarantineMutationsRefuseNonTTYWithoutYes(t *testing.T) {
 }
 
 func TestQuarantineCLIAddListRemoveWithYes(t *testing.T) {
+	t.Parallel()
 	dir := quarantineCLIRepo(t, "tests")
 	expires := quarantineExpiry(7)
 
@@ -132,6 +134,7 @@ func TestQuarantineCLIAddListRemoveWithYes(t *testing.T) {
 }
 
 func TestQuarantineCLIPruneAndValidation(t *testing.T) {
+	t.Parallel()
 	dir := quarantineCLIRepo(t, "tests", "vet")
 	seeded := `{
   "schemaVersion": 1,

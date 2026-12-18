@@ -11,6 +11,7 @@ import (
 )
 
 func TestMCPCommandOverStdio(t *testing.T) {
+	t.Parallel()
 	in := strings.NewReader(strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,

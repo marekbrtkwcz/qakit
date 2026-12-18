@@ -13,6 +13,7 @@ import (
 // TestListCommandPlainOutput verifies that `qakit list --plain` emits
 // ASCII-only section headers and entries without emoji.
 func TestListCommandPlainOutput(t *testing.T) {
+	t.Parallel()
 	stdout, _, err := runCLI("list", "--plain")
 	if err != nil {
 		t.Fatalf("list --plain failed: %v", err)
@@ -36,6 +37,7 @@ func TestListCommandPlainOutput(t *testing.T) {
 
 // TestListCommandJSON verifies the JSON output shape of `qakit list --json`.
 func TestListCommandJSON(t *testing.T) {
+	t.Parallel()
 	stdout, _, err := runCLI("list", "--json")
 	if err != nil {
 		t.Fatalf("list --json failed: %v", err)
@@ -52,6 +54,7 @@ func TestListCommandJSON(t *testing.T) {
 // TestDiffCommandNoDrift verifies that `qakit diff --plain` on a clean repo
 // reports no drift.
 func TestDiffCommandNoDrift(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)
@@ -68,6 +71,7 @@ func TestDiffCommandNoDrift(t *testing.T) {
 // TestDiffCommandWithDrift verifies that `qakit diff --plain` shows drift
 // when a managed file is modified.
 func TestDiffCommandWithDrift(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)
@@ -91,6 +95,7 @@ func TestDiffCommandWithDrift(t *testing.T) {
 
 // TestDiffCommandJSON verifies `qakit diff --json` output shape.
 func TestDiffCommandJSON(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)
@@ -111,6 +116,7 @@ func TestDiffCommandJSON(t *testing.T) {
 // TestOverlayStatusLocalOverlay verifies `qakit overlay status --plain`
 // for a local (non-git) overlay reports the local directory message.
 func TestOverlayStatusLocalOverlay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	overlayDir := writeLocalOverlay(t, "team-local", "---\nname: team-local\ndescription: local.\n---\n")
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--overlay", overlayDir, "--plain"); err != nil {
@@ -127,6 +133,7 @@ func TestOverlayStatusLocalOverlay(t *testing.T) {
 
 // TestOverlayStatusJSON verifies `qakit overlay status --json` output.
 func TestOverlayStatusJSON(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	overlayDir := writeLocalOverlay(t, "team-json", "---\nname: team-json\ndescription: local.\n---\n")
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--overlay", overlayDir, "--plain"); err != nil {
@@ -148,6 +155,7 @@ func TestOverlayStatusJSON(t *testing.T) {
 // TestOverlayUpdateAlreadyUpToDate verifies the "up to date" path of
 // `qakit overlay update` for a local overlay.
 func TestOverlayUpdateLocalPlain(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	overlayDir := writeLocalOverlay(t, "team-upd", "---\nname: team-upd\ndescription: local.\n---\n")
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--overlay", overlayDir, "--plain"); err != nil {
@@ -164,6 +172,7 @@ func TestOverlayUpdateLocalPlain(t *testing.T) {
 
 // TestStatusCommandPlain verifies `qakit status --plain` on a clean repo.
 func TestStatusCommandPlainClean(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)
@@ -179,6 +188,7 @@ func TestStatusCommandPlainClean(t *testing.T) {
 
 // TestStatusCommandJSON verifies `qakit status --json` output shape.
 func TestStatusCommandJSON(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestRuntimeErrorsSilenceUsage(t *testing.T) {
+	t.Parallel()
 	emptyDir := t.TempDir()
 
 	cases := []struct {
@@ -54,6 +55,7 @@ func TestRuntimeErrorsSilenceUsage(t *testing.T) {
 }
 
 func TestUnknownFlagPrintsUsage(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	cmd := cli.NewRootCmd()
 	cmd.SetOut(&stdout)

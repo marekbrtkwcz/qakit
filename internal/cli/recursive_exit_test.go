@@ -48,6 +48,7 @@ func mkdir(t *testing.T, dir string) {
 // Regression: init --recursive --json counted failures and conflicts only in
 // the text branch, so JSON consumers always got exit code 0.
 func TestInitRecursiveJSONExitCodes(t *testing.T) {
+	t.Parallel()
 	t.Run("failed workspace exits 1 in --json", func(t *testing.T) {
 		root := newMonorepoRoot(t, "services/*")
 		mkdir(t, filepath.Join(root, "services", "api"))
@@ -84,6 +85,7 @@ func TestInitRecursiveJSONExitCodes(t *testing.T) {
 // Regression: a workspace that failed to sync was counted as a conflict, so
 // the user got exit 3 and the useless advice to re-run with --force.
 func TestSyncRecursiveFailureIsNotAConflict(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	mkdir(t, ws)

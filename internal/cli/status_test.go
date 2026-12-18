@@ -12,6 +12,7 @@ import (
 )
 
 func TestStatusCmdCleanExitsZero(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	if _, err := engine.Init(engine.InitOptions{
@@ -42,6 +43,7 @@ func TestStatusCmdCleanExitsZero(t *testing.T) {
 }
 
 func TestStatusCmdDriftReturnsErrorForCI(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	if _, err := engine.Init(engine.InitOptions{

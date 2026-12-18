@@ -11,6 +11,7 @@ import (
 )
 
 func TestAuditCLICleanAndFindings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cleanFile := filepath.Join(dir, "ok.spec.ts")
 	if err := os.WriteFile(cleanFile, []byte("test('ok', () => { expect(status).toBe(200); });\n"), 0o644); err != nil {
@@ -64,6 +65,7 @@ it.fixme("expired", () => {});
 // `audit --prune-expired` removes expired waiver comments and is mutually
 // exclusive with the scanning/baseline flags.
 func TestAuditCLIPruneExpired(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	f := filepath.Join(dir, "bad.spec.ts")
 	content := `// qakit-waiver: owner=@alice expires=2020-01-01 reason="expired"

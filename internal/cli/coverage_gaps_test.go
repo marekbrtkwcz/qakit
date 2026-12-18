@@ -11,6 +11,7 @@ import (
 
 // CP-04: audit --plain renders ASCII badges, the summary, and the waiver hint.
 func TestAuditPlainRendersFindings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	content := `test.skip("unwaived", () => {});
 // qakit-waiver: owner=@alice expires=2020-01-01 reason="expired"
@@ -36,6 +37,7 @@ it.fixme("expired", () => {});
 
 // NB-01: diff on a directory without .qakit.json fails without printing usage.
 func TestDiffWithoutManifestErrors(t *testing.T) {
+	t.Parallel()
 	stdout, stderr, err := runQakit(t, "diff", "--dir", t.TempDir(), "--plain")
 	if err == nil {
 		t.Fatalf("expected an error for a dir without manifest, stdout:\n%s", stdout)
@@ -50,6 +52,7 @@ func TestDiffWithoutManifestErrors(t *testing.T) {
 
 // NB-02: list and diff reject positional arguments.
 func TestListAndDiffRejectPositionalArgs(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"list", "diff"} {
 		t.Run(command, func(t *testing.T) {
 			_, _, err := runQakit(t, command, "extra", "--plain")
@@ -63,6 +66,7 @@ func TestListAndDiffRejectPositionalArgs(t *testing.T) {
 // audit --sarif writes the report even when findings make the command exit 2,
 // because CI uploads it precisely in that case.
 func TestAuditSARIFWrittenOnFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "bad.spec.ts"), []byte("test.skip(\"x\", () => {});\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -85,6 +89,7 @@ func TestAuditSARIFWrittenOnFailure(t *testing.T) {
 // --write-baseline accepts current findings (exit 0); a later audit fails only
 // on new findings and reports the baseline in its summary.
 func TestAuditWriteBaselineThenOnlyNewFindingsFail(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "old.spec.ts"), []byte("test.skip(\"old\", () => {});\n"), 0o644); err != nil {
 		t.Fatal(err)

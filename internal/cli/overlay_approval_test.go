@@ -12,6 +12,7 @@ import (
 // refused unless --yes is passed — and the refusal must go to stderr so --json
 // stdout stays machine-readable.
 func TestCLIOverlayApprovalNonInteractive(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	err := manifest.Save(dir, manifest.Manifest{
 		SchemaVersion: manifest.SchemaVersion,

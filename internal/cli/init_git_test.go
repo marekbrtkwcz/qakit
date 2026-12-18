@@ -35,6 +35,7 @@ func requireGitCLI(t *testing.T) {
 }
 
 func TestInitCLICreatesGitRepositoryByDefault(t *testing.T) {
+	t.Parallel()
 	requireGitCLI(t)
 	dir := t.TempDir()
 
@@ -48,6 +49,7 @@ func TestInitCLICreatesGitRepositoryByDefault(t *testing.T) {
 }
 
 func TestInitCLINoGitFlagLeavesDirectoryWithoutRepository(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	stdout := runInitForGit(t, "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain", "--no-git")
@@ -60,6 +62,7 @@ func TestInitCLINoGitFlagLeavesDirectoryWithoutRepository(t *testing.T) {
 }
 
 func TestInitCLIDryRunPlansGitWithoutCreatingIt(t *testing.T) {
+	t.Parallel()
 	requireGitCLI(t)
 	dir := t.TempDir()
 
@@ -73,6 +76,7 @@ func TestInitCLIDryRunPlansGitWithoutCreatingIt(t *testing.T) {
 }
 
 func TestInitCLIJSONReportsGitObject(t *testing.T) {
+	t.Parallel()
 	requireGitCLI(t)
 	dir := t.TempDir()
 
@@ -97,6 +101,7 @@ func TestInitCLIJSONReportsGitObject(t *testing.T) {
 }
 
 func TestInitCLIJSONOmitsGitWithNoGit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	stdout := runInitForGit(t, "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--json", "--no-git")

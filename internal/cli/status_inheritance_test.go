@@ -13,6 +13,7 @@ import (
 // An extending workspace whose chain defines no gates and no excludes must
 // say so instead of printing an empty "verify gates from ," line.
 func TestStatusInheritanceLineNamesMissingSources(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	ws := filepath.Join(root, "api")
 	if err := os.MkdirAll(ws, 0o755); err != nil {

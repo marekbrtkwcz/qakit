@@ -25,6 +25,7 @@ func writeInitFile(t *testing.T, dir, rel, content string) {
 // at, prints the evidence, and keeps the ai-overlay default installed —
 // detection never lands starter files implicitly.
 func TestCLIInitDetectsPresetFromStack(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeInitFile(t, dir, "package.json", `{"devDependencies":{"@playwright/test":"^1.45.0"}}`)
 	writeInitFile(t, dir, "playwright.config.ts", "export default {};\n")
@@ -65,6 +66,7 @@ func TestCLIInitDetectsPresetFromStack(t *testing.T) {
 // The suggestion is machine-readable too: JSON consumers see which preset was
 // installed and which was merely suggested, with the evidence.
 func TestCLIInitDetectedPresetInJSON(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeInitFile(t, dir, "go.mod", "module example.com/acme\n\ngo 1.24\n")
 

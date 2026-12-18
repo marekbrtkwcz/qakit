@@ -11,6 +11,7 @@ import (
 )
 
 func TestInitWebE2EAndAddUXWCAGViaCLI(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	// 1. qakit init --preset web-e2e --adapters agy,claude --dir <dir> --plain

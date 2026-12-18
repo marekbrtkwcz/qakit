@@ -55,6 +55,7 @@ func workspaceByDir[T any](t *testing.T, entries []T, dirOf func(T) string, dir 
 }
 
 func TestStatusRecursiveOutputAndDriftExit(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -92,6 +93,7 @@ func TestStatusRecursiveOutputAndDriftExit(t *testing.T) {
 }
 
 func TestAuditRecursiveOutputAndWorkspaceError(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -148,6 +150,7 @@ func TestAuditRecursiveOutputAndWorkspaceError(t *testing.T) {
 // TestRecursiveGateHelper is not a real test: TestVerifyRecursiveOutputAndFailureExit
 // re-executes the test binary as a verify gate and reads the outcome from env.
 func TestRecursiveGateHelper(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("QAKIT_CLI_GATE_HELPER") != "1" {
 		return
 	}
@@ -180,6 +183,7 @@ func setWorkspaceGate(t *testing.T, dir string, failing bool) {
 }
 
 func TestVerifyRecursiveOutputAndFailureExit(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -234,6 +238,7 @@ func TestVerifyRecursiveOutputAndFailureExit(t *testing.T) {
 // `qakit verify` on the same directory exits 0 with a "nothing was verified"
 // note.
 func TestVerifyRecursiveSkipsWorkspacesWithoutGates(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	initWorkspaceRepo(t, filepath.Join(root, "services", "api"))
 
@@ -257,6 +262,7 @@ func TestVerifyRecursiveSkipsWorkspacesWithoutGates(t *testing.T) {
 }
 
 func TestCheckRecursiveOutputAndDriftExit(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -316,6 +322,7 @@ func TestCheckRecursiveOutputAndDriftExit(t *testing.T) {
 }
 
 func TestDiffRecursiveOutputStaysExitClean(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -373,6 +380,7 @@ func TestDiffRecursiveOutputStaysExitClean(t *testing.T) {
 }
 
 func TestReportRecursiveAggregatesWorkspaceHistory(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "services/*")
 	ws := filepath.Join(root, "services", "api")
 	initWorkspaceRepo(t, ws)
@@ -438,6 +446,7 @@ func runGitCLI(t *testing.T, dir string, args ...string) {
 // --json reports skipped workspaces explicitly (skipped + note), and the
 // plain report prints a "-> skipped:" line instead of implying a green run.
 func TestCLIVerifyRecursiveChangedSkipsUntouchedWorkspaces(t *testing.T) {
+	t.Parallel()
 	root := newMonorepoRoot(t, "api", "util")
 	api := filepath.Join(root, "api")
 	util := filepath.Join(root, "util")

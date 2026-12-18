@@ -23,6 +23,7 @@ func runCLI(args ...string) (string, string, error) {
 }
 
 func TestCLIListRemoveDiffAndJSON(t *testing.T) {
+	t.Parallel()
 	// 1. qakit list --json
 	listOut, _, err := runCLI("list", "--json")
 	if err != nil {
@@ -128,6 +129,7 @@ func TestCLIListRemoveDiffAndJSON(t *testing.T) {
 // (no --preset) must inherit the preset from .qakit.json instead of silently
 // switching to ai-overlay and deleting the web-e2e skill.
 func TestCLIReinitInheritsPresetFromManifest(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	if _, _, err := runCLI("init", "--preset", "web-e2e", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
@@ -156,6 +158,7 @@ func TestCLIReinitInheritsPresetFromManifest(t *testing.T) {
 // Exit codes must be distinguishable in CI: 2 for drift, 3 for sync conflicts,
 // 1 for runtime errors.
 func TestCLIExitCodes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
@@ -269,6 +272,7 @@ func TestCLIExitCodes(t *testing.T) {
 // qakit verify runs the preset gates twice; a preset without gates exits 0
 // with a note, and verify failure exits 4.
 func TestCLIVerify(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := runCLI("init", "--preset", "ai-overlay", "--adapters", "agy", "--dir", dir, "--plain"); err != nil {
 		t.Fatalf("init failed: %v", err)

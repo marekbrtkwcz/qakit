@@ -7,6 +7,7 @@ import (
 
 // `explain <preset>` and `explain <module>` work like `explain <audit-rule>`.
 func TestCLIExplainPresetAndModule(t *testing.T) {
+	t.Parallel()
 	out, _, err := runCLI("explain", "web-e2e", "--plain")
 	if err != nil {
 		t.Fatalf("explain web-e2e: %v", err)

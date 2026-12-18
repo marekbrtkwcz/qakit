@@ -28,6 +28,7 @@ func genCLIRepo(t *testing.T, preset string) string {
 }
 
 func TestCLIGenTest(t *testing.T) {
+	t.Parallel()
 	dir := genCLIRepo(t, "web-e2e")
 
 	out, _, err := runCLI("gen", "test", "tests/api/login.spec.ts", "--dir", dir, "--plain")

@@ -12,6 +12,7 @@ import (
 )
 
 func TestUninstallCLIConflictExitCodeAndJSON(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, err := engine.Init(engine.InitOptions{Dir: dir, Preset: "ai-overlay", Adapters: []string{"claude"}}); err != nil {
 		t.Fatalf("Init: %v", err)
