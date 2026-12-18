@@ -178,6 +178,13 @@ func Watch(opts WatchOptions) error {
 		return wr, nil
 	}
 
+	// Capture the baseline snapshot before the initial run so edits made while
+	// run 1 is executing are never silently dropped.
+	snap, err := SnapshotFiles(dir)
+	if err != nil {
+		return fmt.Errorf("snapshot %s: %w", dir, err)
+	}
+
 	runs := 0
 	if _, err := runOnce(1); err != nil {
 		return err
@@ -187,10 +194,6 @@ func Watch(opts WatchOptions) error {
 		return nil
 	}
 
-	snap, err := SnapshotFiles(dir)
-	if err != nil {
-		return fmt.Errorf("snapshot %s: %w", dir, err)
-	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {

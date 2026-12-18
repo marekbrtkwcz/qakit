@@ -85,10 +85,14 @@ jobs:
           done <<'FLOORS'
           internal/adapter 98
           internal/engine 82
+          internal/engine/audit 85
           internal/engine/verify 90
           internal/lockfile 89
           internal/cli 74
+          internal/doctor 83
           internal/manifest 77
+          internal/mcp 78
+          internal/toolradar 78
           FLOORS
           exit $fail
 
@@ -534,10 +538,18 @@ jobs:
         if: matrix.preset == 'perf-k6'
         uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
 
-      - name: Install Maestro (mobile-e2e smoke gate runs 'maestro test --dry-run')
+      - name: Install Maestro (pinned cli-2.14.0 with SHA-256 verification)
         if: matrix.preset == 'mobile-e2e'
         run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          MAESTRO_TAG="cli-2.14.0"
+          MAESTRO_SHA256="8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500"
+          TMPDIR="$(mktemp -d)"
+          curl -fsSL -o "$TMPDIR/maestro.zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/${MAESTRO_TAG}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $TMPDIR/maestro.zip" | sha256sum -c -
+          unzip -qo "$TMPDIR/maestro.zip" -d "$TMPDIR"
+          mkdir -p "$HOME/.maestro"
+          cp -rf "$TMPDIR/maestro/." "$HOME/.maestro/"
+          rm -rf "$TMPDIR"
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Setup Java + Maven (java-junit/java-playwright verify gates run mvn)

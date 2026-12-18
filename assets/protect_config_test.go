@@ -11,11 +11,7 @@ import (
 
 func TestProtectQAConfigHook(t *testing.T) {
 	t.Parallel()
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (bash not on PATH); hook script tested on Linux/macOS/Git Bash CI"
-		t.Skipf("bash not available: %v", err)
-	}
+	bash := bashPath(t)
 	script, err := FS.ReadFile("modules/hooks/managed/.claude/hooks/protect-qa-config.sh")
 	if err != nil {
 		t.Fatalf("read embedded protect-qa-config.sh: %v", err)
@@ -53,7 +49,7 @@ func TestProtectQAConfigHook(t *testing.T) {
 	}
 
 	runHookInDir := func(cwd, payload string, extraEnv ...string) (int, string, string) {
-		cmd := exec.Command(bash, scriptPath)
+		cmd := exec.Command(bash, filepath.ToSlash(scriptPath))
 		cmd.Dir = cwd
 		cmd.Stdin = strings.NewReader(payload)
 		cmd.Env = append(os.Environ(), extraEnv...)

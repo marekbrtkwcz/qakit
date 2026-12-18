@@ -112,23 +112,27 @@ func TestWatchRerunsOnChange(t *testing.T) {
 
 	var mu sync.Mutex
 	var runs []WatchRun
-	go func() {
-		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="trigger file modification after watch polling loop starts"
-		time.Sleep(300 * time.Millisecond)
-		_ = os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("v2\n"), 0o644)
-	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 
 	err := Watch(WatchOptions{
 		Dir:      dir,
 		Base:     "HEAD",
-		Interval: 100 * time.Millisecond,
-		Debounce: 50 * time.Millisecond,
+		Interval: 50 * time.Millisecond,
+		Debounce: 25 * time.Millisecond,
 		MaxRuns:  2,
-		Context:  context.Background(),
+		Context:  ctx,
 		OnRun: func(wr WatchRun) {
 			mu.Lock()
 			runs = append(runs, wr)
 			mu.Unlock()
+			if wr.Run == 1 {
+				// Modify with a different byte length so change detection does
+				// not depend on filesystem mtime granularity.
+				if werr := os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("v2-changed\n"), 0o644); werr != nil {
+					t.Errorf("modify src/app.ts: %v", werr)
+				}
+			}
 		},
 	})
 	if err != nil {

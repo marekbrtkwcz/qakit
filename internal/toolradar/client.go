@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,17 +20,21 @@ import (
 const (
 	defaultNPMBaseURL    = "https://registry.npmjs.org"
 	defaultPyPIBaseURL   = "https://pypi.org/pypi"
+	defaultMavenBaseURL  = "https://repo1.maven.org/maven2"
+	defaultNuGetBaseURL  = "https://api.nuget.org/v3-flatcontainer"
 	defaultGitHubBaseURL = "https://api.github.com"
 	defaultOSVBaseURL    = "https://api.osv.dev"
 	defaultConcurrency   = 6
 	maxNotesChars        = 600
 )
 
-// Client queries npm, PyPI, GitHub Releases, and optionally OSV.dev.
+// Client queries npm, PyPI, Maven Central, NuGet, GitHub Releases, and optionally OSV.dev.
 type Client struct {
 	HTTPClient    *http.Client
 	NPMBaseURL    string
 	PyPIBaseURL   string
+	MavenBaseURL  string
+	NuGetBaseURL  string
 	GitHubBaseURL string
 	OSVBaseURL    string
 	GitHubToken   string
@@ -47,6 +52,8 @@ func NewClient(timeout time.Duration, githubToken string, fetchNotes bool) *Clie
 		HTTPClient:    &http.Client{Timeout: timeout},
 		NPMBaseURL:    defaultNPMBaseURL,
 		PyPIBaseURL:   defaultPyPIBaseURL,
+		MavenBaseURL:  defaultMavenBaseURL,
+		NuGetBaseURL:  defaultNuGetBaseURL,
 		GitHubBaseURL: defaultGitHubBaseURL,
 		OSVBaseURL:    defaultOSVBaseURL,
 		GitHubToken:   strings.TrimSpace(githubToken),
@@ -140,6 +147,22 @@ func (c *Client) CheckOne(ctx context.Context, t Target) Result {
 		} else if err == nil {
 			res.ReleaseURL = fmt.Sprintf("https://pypi.org/project/%s/#history", t.Name)
 		}
+	case SourceMaven:
+		res.Latest, err = c.fetchMavenLatest(ctx, t.Name)
+		if err == nil && t.Repo != "" {
+			res.ReleaseURL = fmt.Sprintf("https://github.com/%s/releases", t.Repo)
+		} else if err == nil {
+			if g, a, ok := strings.Cut(t.Name, ":"); ok {
+				res.ReleaseURL = fmt.Sprintf("https://central.sonatype.com/artifact/%s/%s", g, a)
+			}
+		}
+	case SourceNuGet:
+		res.Latest, err = c.fetchNuGetLatest(ctx, t.Name)
+		if err == nil && t.Repo != "" {
+			res.ReleaseURL = fmt.Sprintf("https://github.com/%s/releases", t.Repo)
+		} else if err == nil {
+			res.ReleaseURL = fmt.Sprintf("https://www.nuget.org/packages/%s", t.Name)
+		}
 	case SourceGitHub:
 		var rel githubRelease
 		rel, err = c.fetchGitHubLatest(ctx, t.Repo)
@@ -224,6 +247,81 @@ func (c *Client) fetchPyPILatest(ctx context.Context, pkg string) (string, error
 		return "", fmt.Errorf("pypi response missing version for %s", pkg)
 	}
 	return normalizeVersion(payload.Info.Version), nil
+}
+
+func (c *Client) fetchMavenLatest(ctx context.Context, coord string) (string, error) {
+	groupID, artifactID, ok := strings.Cut(coord, ":")
+	if !ok || strings.TrimSpace(groupID) == "" || strings.TrimSpace(artifactID) == "" {
+		return "", fmt.Errorf("invalid maven coordinate %q (expected groupId:artifactId)", coord)
+	}
+	base := strings.TrimRight(c.MavenBaseURL, "/")
+	if base == "" {
+		base = defaultMavenBaseURL
+	}
+	groupParts := strings.Split(strings.TrimSpace(groupID), ".")
+	for i, part := range groupParts {
+		groupParts[i] = url.PathEscape(part)
+	}
+	endpoint := fmt.Sprintf("%s/%s/%s/maven-metadata.xml", base, strings.Join(groupParts, "/"), url.PathEscape(strings.TrimSpace(artifactID)))
+	var meta struct {
+		Versioning struct {
+			Latest   string   `xml:"latest"`
+			Release  string   `xml:"release"`
+			Versions []string `xml:"versions>version"`
+		} `xml:"versioning"`
+	}
+	if err := c.getXML(ctx, endpoint, &meta); err != nil {
+		return "", err
+	}
+	// Prefer latest stable release (without prerelease suffix like -M1, -RC1, -alpha).
+	if v := strings.TrimSpace(meta.Versioning.Release); v != "" && !isPrerelease(v) {
+		return normalizeVersion(v), nil
+	}
+	for i := len(meta.Versioning.Versions) - 1; i >= 0; i-- {
+		v := strings.TrimSpace(meta.Versioning.Versions[i])
+		if v != "" && !isPrerelease(v) {
+			return normalizeVersion(v), nil
+		}
+	}
+	for _, fallback := range []string{meta.Versioning.Release, meta.Versioning.Latest} {
+		if v := strings.TrimSpace(fallback); v != "" {
+			return normalizeVersion(v), nil
+		}
+	}
+	if len(meta.Versioning.Versions) > 0 {
+		if v := strings.TrimSpace(meta.Versioning.Versions[len(meta.Versioning.Versions)-1]); v != "" {
+			return normalizeVersion(v), nil
+		}
+	}
+	return "", fmt.Errorf("maven metadata missing version for %s", coord)
+}
+
+func (c *Client) fetchNuGetLatest(ctx context.Context, pkg string) (string, error) {
+	base := strings.TrimRight(c.NuGetBaseURL, "/")
+	if base == "" {
+		base = defaultNuGetBaseURL
+	}
+	endpoint := fmt.Sprintf("%s/%s/index.json", base, url.PathEscape(strings.ToLower(strings.TrimSpace(pkg))))
+	var payload struct {
+		Versions []string `json:"versions"`
+	}
+	if err := c.getJSON(ctx, endpoint, nil, &payload); err != nil {
+		return "", err
+	}
+	if len(payload.Versions) == 0 {
+		return "", fmt.Errorf("nuget response missing versions for %s", pkg)
+	}
+	for i := len(payload.Versions) - 1; i >= 0; i-- {
+		v := strings.TrimSpace(payload.Versions[i])
+		if v != "" && !isPrerelease(v) {
+			return normalizeVersion(v), nil
+		}
+	}
+	return normalizeVersion(payload.Versions[len(payload.Versions)-1]), nil
+}
+
+func isPrerelease(v string) bool {
+	return strings.Contains(v, "-")
 }
 
 type githubRelease struct {
@@ -318,6 +416,10 @@ func (c *Client) checkOSVBatch(ctx context.Context, results []Result) {
 			eco = "npm"
 		case SourcePyPI:
 			eco = "PyPI"
+		case SourceMaven:
+			eco = "Maven"
+		case SourceNuGet:
+			eco = "NuGet"
 		default:
 			continue
 		}
@@ -410,6 +512,35 @@ func (c *Client) getJSON(ctx context.Context, endpoint string, headers map[strin
 	}
 
 	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+func (c *Client) getXML(ctx context.Context, endpoint string, dst any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "qakit-toolradar")
+
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		msg := strings.TrimSpace(string(body))
+		if msg != "" {
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
+		}
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+
+	return xml.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(dst)
 }
 
 var semverExtract = regexp.MustCompile(`(\d+)(?:\.(\d+))?(?:\.(\d+))?`)

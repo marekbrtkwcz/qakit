@@ -392,4 +392,4 @@ Jedna binarka, drugi interfejs — serwer MCP po `stdio` oparty na tym samym sil
 ---
 
 ### Backlog (na później — `v1.15.0+`)
-* [ ] **Rozszerzenie `qakit radar` o Maven / NuGet:** skanowanie najnowszych wersji artefaktów w `pom.xml.tmpl` i `*.csproj.tmpl`.
+* [x] **Rozszerzenie `qakit radar` o Maven / NuGet:** skanowanie najnowszych wersji artefaktów w `pom.xml.tmpl` / `pom.xml` (Maven Central) i `*.csproj.tmpl` / `*.csproj` (NuGet v3) oraz zapytań OSV.dev (`Maven` / `NuGet`).

@@ -1,9 +1,10 @@
 // Package toolradar inspects QA tools and dependencies pinned across qakit
-// presets and runtimes, queries upstream registries (npm, PyPI, GitHub
-// Releases), and reports available upgrades with release links and notes.
+// presets and runtimes, queries upstream registries (npm, PyPI, Maven Central,
+// NuGet, GitHub Releases), and reports available upgrades with release links
+// and notes.
 //
-// It is a maintainer/developer utility (invoked via `go run ./cmd/toolradar`)
-// and is intentionally not linked into the offline-first `qakit` binary.
+// It is a maintainer/developer utility (invoked via `qakit radar` or
+// `go run ./cmd/toolradar`).
 package toolradar
 
 import "time"
@@ -14,6 +15,8 @@ type Source string
 const (
 	SourceNPM    Source = "npm"
 	SourcePyPI   Source = "pypi"
+	SourceMaven  Source = "maven"
+	SourceNuGet  Source = "nuget"
 	SourceGitHub Source = "github"
 )
 

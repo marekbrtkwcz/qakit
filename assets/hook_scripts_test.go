@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,12 +29,50 @@ func hookScript(t *testing.T, modules []string, scriptPath string) string {
 
 func bashPath(t *testing.T) string {
 	t.Helper()
-	p, err := exec.LookPath("bash")
-	if err != nil {
-		// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (bash not on PATH); hook scripts tested on Linux/macOS/Git Bash CI"
-		t.Skipf("bash not available on this machine: %v", err)
+	if runtime.GOOS != "windows" {
+		p, err := exec.LookPath("bash")
+		if err != nil {
+			// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (bash not on PATH); hook scripts tested on Linux/macOS/Git Bash CI"
+			t.Skipf("bash not available on this machine: %v", err)
+		}
+		return p
 	}
-	return p
+	// On Windows, exec.LookPath("bash") often resolves to WSL's stub
+	// (System32\bash.exe or Microsoft\WindowsApps\bash.exe), which expects
+	// /mnt/<drive>/... paths rather than Windows paths. Prefer Git Bash / MSYS2.
+	if p, err := exec.LookPath("bash"); err == nil && !isWSLBash(p) {
+		return p
+	}
+	var candidates []string
+	if gitExe, err := exec.LookPath("git"); err == nil {
+		gitRoot := filepath.Dir(filepath.Dir(gitExe))
+		candidates = append(candidates,
+			filepath.Join(gitRoot, "bin", "bash.exe"),
+			filepath.Join(gitRoot, "usr", "bin", "bash.exe"),
+		)
+	}
+	for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")} {
+		if root == "" {
+			continue
+		}
+		candidates = append(candidates,
+			filepath.Join(root, "Git", "bin", "bash.exe"),
+			filepath.Join(root, "Git", "usr", "bin", "bash.exe"),
+		)
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			return c
+		}
+	}
+	// qakit-waiver: owner=@marekbrtkwcz expires=2027-12-31 reason="platform capability missing (non-WSL Git Bash not installed on Windows); hook scripts tested on Linux/macOS/Git Bash CI"
+	t.Skip("Git Bash not available on Windows (only WSL bash stub found)")
+	return ""
+}
+
+func isWSLBash(p string) bool {
+	lower := strings.ToLower(filepath.Clean(p))
+	return strings.Contains(lower, `\system32\bash.exe`) || strings.Contains(lower, `\windowsapps\bash.exe`)
 }
 
 // pathWithoutQakit strips every PATH entry that provides a qakit binary, so

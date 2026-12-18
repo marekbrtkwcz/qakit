@@ -3,6 +3,7 @@ package engine_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/marekbrtkwcz/qakit/internal/engine"
@@ -238,7 +239,11 @@ func setVerifyGate(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
-	m.Verify = &manifest.VerifyConfig{Gates: []manifest.VerifyGate{{Name: "true-gate", Command: []string{"true"}}}}
+	cmd := []string{"true"}
+	if runtime.GOOS == "windows" {
+		cmd = []string{"cmd", "/c", "exit", "0"}
+	}
+	m.Verify = &manifest.VerifyConfig{Gates: []manifest.VerifyGate{{Name: "true-gate", Command: cmd}}}
 	if err := manifest.Save(dir, m); err != nil {
 		t.Fatalf("save manifest: %v", err)
 	}

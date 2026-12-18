@@ -2,6 +2,7 @@ package toolradar
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,8 +11,9 @@ import (
 	"strings"
 )
 
-// knownRepos maps npm/PyPI package names to their upstream GitHub owner/repo
-// so the radar can link directly to release notes and optionally fetch them.
+// knownRepos maps npm, PyPI, Maven, and NuGet package names to their upstream
+// GitHub owner/repo so the radar can link directly to release notes and
+// optionally fetch them.
 var knownRepos = map[string]string{
 	"@axe-core/playwright":  "dequelabs/axe-core-npm",
 	"@biomejs/biome":        "biomejs/biome",
@@ -27,19 +29,30 @@ var knownRepos = map[string]string{
 	"@wdio/appium-service":  "webdriverio/webdriverio",
 	"appium":                "appium/appium",
 	"cheerio":               "cheeriojs/cheerio",
-	"dotenv":                "motdotla/dotenv",
-	"httpx":                 "encode/httpx",
-	"mypy":                  "python/mypy",
-	"openai":                "openai/openai-node",
-	"playwright":            "microsoft/playwright",
-	"pytest":                "pytest-dev/pytest",
-	"pytest-cov":            "pytest-dev/pytest-cov",
-	"ruff":                  "astral-sh/ruff",
-	"tsx":                   "privatenumber/tsx",
-	"typescript":            "microsoft/TypeScript",
-	"vitest":                "vitest-dev/vitest",
-	"webdriverio":           "webdriverio/webdriverio",
-	"zod":                   "colinhacks/zod",
+	"com.fasterxml.jackson.core:jackson-databind": "FasterXML/jackson-databind",
+	"com.microsoft.playwright:playwright":         "microsoft/playwright-java",
+	"dotenv":                                      "motdotla/dotenv",
+	"httpx":                                       "encode/httpx",
+	"io.rest-assured:rest-assured":                "rest-assured/rest-assured",
+	"Microsoft.NET.Test.Sdk":                      "microsoft/vstest",
+	"Microsoft.Playwright":                        "microsoft/playwright-dotnet",
+	"mypy":                                        "python/mypy",
+	"openai":                                      "openai/openai-node",
+	"org.apache.maven.plugins:maven-surefire-plugin": "apache/maven-surefire",
+	"org.codehaus.mojo:exec-maven-plugin":            "mojohaus/exec-maven-plugin",
+	"org.junit.jupiter:junit-jupiter":                "junit-team/junit5",
+	"playwright":                                     "microsoft/playwright",
+	"pytest":                                         "pytest-dev/pytest",
+	"pytest-cov":                                     "pytest-dev/pytest-cov",
+	"pytest-playwright":                              "microsoft/playwright-pytest",
+	"ruff":                                           "astral-sh/ruff",
+	"tsx":                                            "privatenumber/tsx",
+	"typescript":                                     "microsoft/TypeScript",
+	"vitest":                                         "vitest-dev/vitest",
+	"webdriverio":                                    "webdriverio/webdriverio",
+	"xunit":                                          "xunit/xunit",
+	"xunit.runner.visualstudio":                      "xunit/xunit",
+	"zod":                                            "colinhacks/zod",
 }
 
 // runtimeTools tracks key standalone CLI binaries referenced by qakit presets
@@ -190,6 +203,19 @@ func DiscoverTargets(root string) ([]Target, error) {
 		return nil, err
 	}
 	targets = append(targets, pyTargets...)
+
+	mavenTargets, err := discoverMavenTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	targets = append(targets, mavenTargets...)
+
+	nugetTargets, err := discoverNuGetTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	targets = append(targets, nugetTargets...)
+
 	targets = append(targets, runtimeTools()...)
 
 	sortTargets(targets)
@@ -268,7 +294,47 @@ func DiscoverProjectTargets(dir string) ([]Target, error) {
 		return nil, fmt.Errorf("read %s: %w", pyPath, err)
 	}
 
-	// 3. Matching runtime binaries from .qakit.json preset/modules (or go.mod).
+	// 3. pom.xml (Maven)
+	pomPath := filepath.Join(dir, "pom.xml")
+	if data, err := os.ReadFile(pomPath); err == nil {
+		parsed, err := parseMavenDeps(data, "pom.xml", presetLabel)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", pomPath, err)
+		}
+		for _, t := range parsed {
+			if seen["maven:"+t.Name] {
+				continue
+			}
+			seen["maven:"+t.Name] = true
+			targets = append(targets, t)
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read %s: %w", pomPath, err)
+	}
+
+	// 4. *.csproj (NuGet)
+	csprojFiles, _ := filepath.Glob(filepath.Join(dir, "*.csproj"))
+	sort.Strings(csprojFiles)
+	for _, csprojPath := range csprojFiles {
+		data, err := os.ReadFile(csprojPath)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", csprojPath, err)
+		}
+		rel := filepath.Base(csprojPath)
+		parsed, err := parseNuGetDeps(data, rel, presetLabel)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", csprojPath, err)
+		}
+		for _, t := range parsed {
+			if seen["nuget:"+t.Name] {
+				continue
+			}
+			seen["nuget:"+t.Name] = true
+			targets = append(targets, t)
+		}
+	}
+
+	// 5. Matching runtime binaries from .qakit.json preset/modules (or go.mod).
 	activeTags := make(map[string]bool)
 	if manifest.Preset != "" {
 		activeTags[manifest.Preset] = true
@@ -462,16 +528,268 @@ func fileExists(p string) bool {
 }
 
 func discoverPythonTargets(root string) ([]Target, error) {
-	relPath := filepath.ToSlash(filepath.Join("assets", "presets", "python-pytest", "files", "pyproject.toml.tmpl"))
-	fullPath := filepath.Join(root, filepath.FromSlash(relPath))
-	data, err := os.ReadFile(fullPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	matches, _ := filepath.Glob(filepath.Join(root, "assets", "presets", "*", "files", "pyproject.toml.tmpl"))
+	sort.Strings(matches)
+
+	byName := make(map[string]*Target)
+	versions := make(map[string]map[string]struct{})
+	for _, fullPath := range matches {
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", fullPath, err)
 		}
-		return nil, fmt.Errorf("read %s: %w", fullPath, err)
+		preset := filepath.Base(filepath.Dir(filepath.Dir(fullPath)))
+		relPath, rerr := filepath.Rel(root, fullPath)
+		if rerr != nil {
+			relPath = fullPath
+		}
+		relPath = filepath.ToSlash(relPath)
+		for _, dep := range parsePythonDeps(string(data), relPath, preset) {
+			mergeDiscoveredTarget(byName, versions, dep)
+		}
 	}
-	return parsePythonDeps(string(data), relPath, "python-pytest"), nil
+	return finalizeDiscoveredTargets(byName, versions), nil
+}
+
+func discoverMavenTargets(root string) ([]Target, error) {
+	var matches []string
+	for _, pat := range []string{"pom.xml.tmpl", "pom.xml"} {
+		m, _ := filepath.Glob(filepath.Join(root, "assets", "presets", "*", "files", pat))
+		matches = append(matches, m...)
+	}
+	sort.Strings(matches)
+
+	byName := make(map[string]*Target)
+	versions := make(map[string]map[string]struct{})
+	for _, fullPath := range matches {
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", fullPath, err)
+		}
+		preset := filepath.Base(filepath.Dir(filepath.Dir(fullPath)))
+		relPath, rerr := filepath.Rel(root, fullPath)
+		if rerr != nil {
+			relPath = fullPath
+		}
+		relPath = filepath.ToSlash(relPath)
+		deps, err := parseMavenDeps(data, relPath, preset)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", fullPath, err)
+		}
+		for _, dep := range deps {
+			mergeDiscoveredTarget(byName, versions, dep)
+		}
+	}
+	return finalizeDiscoveredTargets(byName, versions), nil
+}
+
+func discoverNuGetTargets(root string) ([]Target, error) {
+	var matches []string
+	for _, pat := range []string{"*.csproj.tmpl", "*.csproj"} {
+		m, _ := filepath.Glob(filepath.Join(root, "assets", "presets", "*", "files", pat))
+		matches = append(matches, m...)
+	}
+	sort.Strings(matches)
+
+	byName := make(map[string]*Target)
+	versions := make(map[string]map[string]struct{})
+	for _, fullPath := range matches {
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", fullPath, err)
+		}
+		preset := filepath.Base(filepath.Dir(filepath.Dir(fullPath)))
+		relPath, rerr := filepath.Rel(root, fullPath)
+		if rerr != nil {
+			relPath = fullPath
+		}
+		relPath = filepath.ToSlash(relPath)
+		deps, err := parseNuGetDeps(data, relPath, preset)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", fullPath, err)
+		}
+		for _, dep := range deps {
+			mergeDiscoveredTarget(byName, versions, dep)
+		}
+	}
+	return finalizeDiscoveredTargets(byName, versions), nil
+}
+
+func mergeDiscoveredTarget(byName map[string]*Target, versions map[string]map[string]struct{}, dep Target) {
+	t, ok := byName[dep.Name]
+	if !ok {
+		cp := dep
+		cp.Presets = append([]string(nil), dep.Presets...)
+		cp.Files = append([]string(nil), dep.Files...)
+		byName[dep.Name] = &cp
+		versions[dep.Name] = map[string]struct{}{dep.Current: {}}
+		return
+	}
+	for _, p := range dep.Presets {
+		t.Presets = appendUnique(t.Presets, p)
+	}
+	for _, f := range dep.Files {
+		t.Files = appendUnique(t.Files, f)
+	}
+	versions[dep.Name][dep.Current] = struct{}{}
+	if compareSemver(dep.Current, t.Current) < 0 {
+		t.Current = dep.Current
+	}
+}
+
+func finalizeDiscoveredTargets(byName map[string]*Target, versions map[string]map[string]struct{}) []Target {
+	out := make([]Target, 0, len(byName))
+	for name, t := range byName {
+		sort.Strings(t.Presets)
+		sort.Strings(t.Files)
+		if len(versions[name]) > 1 {
+			vers := make([]string, 0, len(versions[name]))
+			for v := range versions[name] {
+				vers = append(vers, v)
+			}
+			sort.Strings(vers)
+			t.Notes = fmt.Sprintf("version drift across presets: %s", strings.Join(vers, ", "))
+		}
+		out = append(out, *t)
+	}
+	return out
+}
+
+type mavenProperties map[string]string
+
+func (p *mavenProperties) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	props := make(map[string]string)
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return err
+		}
+		switch el := tok.(type) {
+		case xml.StartElement:
+			var val string
+			if err := d.DecodeElement(&val, &el); err != nil {
+				return err
+			}
+			props[el.Name.Local] = strings.TrimSpace(val)
+		case xml.EndElement:
+			if el.Name == start.Name {
+				*p = props
+				return nil
+			}
+		}
+	}
+}
+
+type mavenProject struct {
+	Properties   mavenProperties `xml:"properties"`
+	Dependencies []struct {
+		GroupID    string `xml:"groupId"`
+		ArtifactID string `xml:"artifactId"`
+		Version    string `xml:"version"`
+	} `xml:"dependencies>dependency"`
+	Plugins []struct {
+		GroupID    string `xml:"groupId"`
+		ArtifactID string `xml:"artifactId"`
+		Version    string `xml:"version"`
+	} `xml:"build>plugins>plugin"`
+}
+
+func resolveMavenProperty(raw string, props mavenProperties) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "${") && strings.HasSuffix(s, "}") {
+		key := s[2 : len(s)-1]
+		if v, ok := props[key]; ok {
+			return strings.TrimSpace(v)
+		}
+		return ""
+	}
+	return s
+}
+
+func parseMavenDeps(data []byte, relPath, preset string) ([]Target, error) {
+	var pom mavenProject
+	if err := xml.Unmarshal(data, &pom); err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var out []Target
+	add := func(groupID, artifactID, rawVer string) {
+		g := strings.TrimSpace(groupID)
+		a := strings.TrimSpace(artifactID)
+		if g == "" || a == "" || strings.Contains(g, "{{") || strings.Contains(a, "{{") {
+			return
+		}
+		ver := resolveMavenProperty(rawVer, pom.Properties)
+		if ver == "" {
+			return
+		}
+		coord := g + ":" + a
+		if seen[coord] {
+			return
+		}
+		seen[coord] = true
+		out = append(out, Target{
+			Name:      coord,
+			Source:    SourceMaven,
+			Ecosystem: "java",
+			Current:   normalizeVersion(ver),
+			Presets:   []string{preset},
+			Files:     []string{relPath},
+			Repo:      knownRepos[coord],
+		})
+	}
+	for _, d := range pom.Dependencies {
+		add(d.GroupID, d.ArtifactID, d.Version)
+	}
+	for _, p := range pom.Plugins {
+		add(p.GroupID, p.ArtifactID, p.Version)
+	}
+	return out, nil
+}
+
+type csprojProject struct {
+	ItemGroups []struct {
+		PackageReferences []struct {
+			Include        string `xml:"Include,attr"`
+			VersionAttr    string `xml:"Version,attr"`
+			VersionElement string `xml:"Version"`
+		} `xml:"PackageReference"`
+	} `xml:"ItemGroup"`
+}
+
+func parseNuGetDeps(data []byte, relPath, preset string) ([]Target, error) {
+	var proj csprojProject
+	if err := xml.Unmarshal(data, &proj); err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var out []Target
+	for _, ig := range proj.ItemGroups {
+		for _, pr := range ig.PackageReferences {
+			name := strings.TrimSpace(pr.Include)
+			rawVer := strings.TrimSpace(pr.VersionAttr)
+			if rawVer == "" {
+				rawVer = strings.TrimSpace(pr.VersionElement)
+			}
+			if name == "" || rawVer == "" || strings.Contains(rawVer, "$(") {
+				continue
+			}
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, Target{
+				Name:      name,
+				Source:    SourceNuGet,
+				Ecosystem: "dotnet",
+				Current:   normalizeVersion(rawVer),
+				Presets:   []string{preset},
+				Files:     []string{relPath},
+				Repo:      knownRepos[name],
+			})
+		}
+	}
+	return out, nil
 }
 
 func parsePythonDeps(content, relPath, preset string) []Target {
