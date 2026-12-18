@@ -11,6 +11,7 @@ to semantic versioning.
 
 ### Fixed
 - **`ci-pipeline` Java workflows:** `java-junit` and `java-playwright` templates pinned `actions/setup-java` to a nonexistent commit, so generated workflows failed at setup. An offline test now requires each pinned action to use one SHA across CI and templates.
+- **Release helper (`cmd/bump-version/`):** accept flags after the version (`v1.14.0 --dry-run`), compute all 7 files before writing any, fail when a file lacks the current version or `[Unreleased]` heading, replace whole version tokens only, preserve CRLF, and state that the `.syso` resources need manual regeneration. Added tests and an 85% CI coverage floor.
 
 ## [1.14.2] — 2026-12-18
 
