@@ -10,9 +10,9 @@
 // Updated files (text): .qakit.json, CHANGELOG.md, docs/CONTRACTS.md,
 // docs/ROADMAP.md, .claude-plugin/plugin.json, .cursor-plugin/plugin.json,
 // cmd/qakit/winres/winres.json (both "X.Y.Z" and "X.Y.Z.0" forms).
-// The two committed rsrc_windows_*.syso binaries are NOT text-edited; they are
-// regenerated from winres.json by the Windows resource build (go generate /
-// goversioninfo) during the release build.
+// The two committed rsrc_windows_*.syso binaries are NOT updated by this tool or
+// by the release workflow; regenerate them manually from winres.json before
+// releasing.
 package main
 
 import (
@@ -56,7 +56,7 @@ var versionFiles = []versionFile{
 	{rel: "cmd/qakit/winres/winres.json", kind: kindPlain},
 }
 
-// binaryVersionFiles are regenerated from winres.json at build time.
+// binaryVersionFiles must be regenerated manually from winres.json.
 var binaryVersionFiles = []string{
 	"cmd/qakit/rsrc_windows_amd64.syso",
 	"cmd/qakit/rsrc_windows_arm64.syso",
