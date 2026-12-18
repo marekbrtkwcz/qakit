@@ -6,6 +6,12 @@ to semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+- **GitHub Actions pins:** `setup-java` v6.3.0, `setup-dotnet` v6.1.0, and `setup-python` v7.1.0 in CI and `ci-pipeline` templates; `attest-build-provenance` v4.2.2 and a newer `action-gh-release` v3 in `release.yml`.
+
+### Fixed
+- **`ci-pipeline` Java workflows:** `java-junit` and `java-playwright` templates pinned `actions/setup-java` to a nonexistent commit, so generated workflows failed at setup. An offline test now requires each pinned action to use one SHA across CI and templates.
+
 ## [1.14.2] — 2026-12-18
 
 ### Fixed
