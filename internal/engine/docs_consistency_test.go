@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -270,5 +271,58 @@ func TestPluginManifestVersionsMatchChangelog(t *testing.T) {
 		if !strings.Contains(repoFile(t, p), want) {
 			t.Errorf("%s missing %s (CHANGELOG release %s)", p, want, version)
 		}
+	}
+}
+
+var pinnedActionRe = regexp.MustCompile(`(?m)^\s*(?:-\s+)?uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\b`)
+
+// TestWorkflowActionPinsConsistent guarantees that every SHA-pinned action
+// uses a single SHA across the repo's own workflows and the workflow templates
+// embedded under assets/, so a template can never ship a pin that CI does not
+// exercise (or one that does not exist upstream).
+func TestWorkflowActionPinsConsistent(t *testing.T) {
+	root := filepath.Join("..", "..")
+	pins := map[string]map[string][]string{} // action -> sha -> files
+	total := 0
+	for _, dir := range []string{".github/workflows", "assets"} {
+		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || (!strings.HasSuffix(p, ".yml") && !strings.HasSuffix(p, ".yaml")) {
+				return nil
+			}
+			data, rerr := os.ReadFile(p)
+			if rerr != nil {
+				return rerr
+			}
+			rel, _ := filepath.Rel(root, p)
+			rel = filepath.ToSlash(rel)
+			for _, m := range pinnedActionRe.FindAllStringSubmatch(string(data), -1) {
+				if pins[m[1]] == nil {
+					pins[m[1]] = map[string][]string{}
+				}
+				pins[m[1]][m[2]] = append(pins[m[1]][m[2]], rel)
+				total++
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", dir, err)
+		}
+	}
+	if total == 0 {
+		t.Fatal("found no SHA-pinned actions in .github/workflows or assets; test would pass vacuously")
+	}
+	for action, shas := range pins {
+		if len(shas) < 2 {
+			continue
+		}
+		var parts []string
+		for sha, files := range shas {
+			parts = append(parts, sha+" in "+strings.Join(files, ", "))
+		}
+		sort.Strings(parts)
+		t.Errorf("action %s is pinned to %d different SHAs:\n  %s", action, len(shas), strings.Join(parts, "\n  "))
 	}
 }
