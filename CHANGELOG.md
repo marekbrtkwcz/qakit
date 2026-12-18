@@ -6,6 +6,8 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.14.3] — 2026-12-18
+
 ### Changed
 - **GitHub Actions pins:** `setup-java` v6.3.0, `setup-dotnet` v6.1.0, and `setup-python` v7.1.0 in CI and `ci-pipeline` templates; `attest-build-provenance` v4.2.2 and a newer `action-gh-release` v3 in `release.yml`.
 

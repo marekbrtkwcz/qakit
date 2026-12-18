@@ -89,7 +89,7 @@ flowchart LR
 ```json
 {
   "schemaVersion": 2,
-  "qakitVersion": "1.14.2",
+  "qakitVersion": "1.14.3",
   "preset": "ai-overlay",
   "modules": ["bug-triage"],
   "overlay": "https://github.com/acme/qa-overlay.git#main",
