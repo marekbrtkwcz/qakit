@@ -93,6 +93,7 @@ jobs:
           internal/manifest 77
           internal/mcp 78
           internal/toolradar 78
+          cmd/bump-version 85
           FLOORS
           exit $fail
 
