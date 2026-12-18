@@ -6,6 +6,11 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.14.2] — 2026-12-18
+
+### Fixed
+- **CLI test isolation (`internal/cli/radar_test.go`):** clear `NO_COLOR` via `t.Setenv("NO_COLOR", "")` in `TestRadarCLIProjectMode` so default emoji-mode assertions pass deterministically in environments where `NO_COLOR` is set.
+
 ## [1.14.1] — 2026-12-18
 
 ### Added
