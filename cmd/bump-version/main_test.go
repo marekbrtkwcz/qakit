@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -303,21 +304,13 @@ func TestRunNoPartialWrites(t *testing.T) {
 	assertUnchanged(t, root, files)
 }
 
-func TestRunWriteFailureReported(t *testing.T) {
+func TestWriteAllReportsFailingFile(t *testing.T) {
 	t.Parallel()
-	files := fixtureContents("\n")
-	root := writeFixture(t, files)
-	p := filepath.Join(root, ".claude-plugin", "plugin.json")
-	if err := os.Chmod(p, 0o444); err != nil {
-		t.Skip(err)
-	}
-	if f, err := os.OpenFile(p, os.O_WRONLY, 0); err == nil {
-		_ = f.Close()
-		t.Skip("read-only attribute not enforced")
-	}
-	code, _, stderr := runBump(root, "1.15.0")
-	if code != 1 || !strings.Contains(stderr, "write") {
-		t.Errorf("exit %d stderr %q", code, stderr)
+	// A path inside a missing directory fails on every OS and for every user.
+	path := filepath.Join(t.TempDir(), "missing", "plugin.json")
+	err := writeAll([]plannedWrite{{rel: "sub/plugin.json", path: path, content: "x"}})
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "write sub/plugin.json") {
+		t.Errorf("got %v, want a not-exist error naming the file", err)
 	}
 }
 

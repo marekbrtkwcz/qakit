@@ -171,11 +171,9 @@ func run(root string, args []string, now time.Time, stdout, stderr io.Writer) in
 
 	// Phase 2: write.
 	if !*dryRun {
-		for _, w := range plan {
-			if err := os.WriteFile(w.path, []byte(w.content), 0o644); err != nil {
-				fmt.Fprintf(stderr, "error: write %s: %v\n", w.rel, err)
-				return 1
-			}
+		if err := writeAll(plan); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
 		}
 	}
 	for _, rel := range binaryVersionFiles {
@@ -186,6 +184,16 @@ func run(root string, args []string, now time.Time, stdout, stderr io.Writer) in
 	}
 	fmt.Fprintf(stdout, "bumped %d file(s): %s -> %s\n", len(plan), oldV, newV)
 	return 0
+}
+
+// writeAll writes the planned files in order, stopping at the first failure.
+func writeAll(plan []plannedWrite) error {
+	for _, w := range plan {
+		if err := os.WriteFile(w.path, []byte(w.content), 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", w.rel, err)
+		}
+	}
+	return nil
 }
 
 func isDigit(b byte) bool { return b >= '0' && b <= '9' }
