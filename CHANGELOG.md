@@ -6,6 +6,19 @@ to semantic versioning.
 
 ## [Unreleased]
 
+## [1.14.1] — 2026-12-18
+
+### Added
+- **Maven Central & NuGet support in `qakit radar` (`internal/toolradar/`):** added `SourceMaven` and `SourceNuGet` registry fetchers (Maven Central `maven-metadata.xml` and NuGet v3 flat container `index.json`, skipping prerelease versions), XML discovery for `pom.xml(.tmpl)` (resolving `<properties>` and build plugins) and `*.csproj(.tmpl)`, multi-preset `pyproject.toml.tmpl` discovery (including `python-playwright`), and OSV.dev batch vulnerability queries for `"Maven"` and `"NuGet"`.
+
+### Changed
+- **CI hardening (`.github/workflows/ci.yml`):** pinned Maestro CLI installation in `mobile-e2e` to release `cli-2.14.0` (`maestro.zip`) with SHA-256 verification instead of piping `get.maestro.mobile.dev` to `bash`; added per-package coverage floors for `internal/engine/audit` (85%), `internal/doctor` (83%), `internal/mcp` (78%), and `internal/toolradar` (78%).
+- **Faster CLI test suite (`internal/cli/`):** added `t.Parallel()` across 53 isolated CLI tests in 18 test files.
+
+### Fixed
+- **`qakit watch` baseline snapshot race (`internal/engine/watch.go`, `internal/engine/watch_test.go`):** capture the initial directory snapshot before run 1 so edits saved during the initial run are never silently dropped, and make `TestWatchRerunsOnChange` deterministic with a bounded context timeout.
+- **Windows test portability (`assets/hook_scripts_test.go`, `assets/protect_config_test.go`, `internal/engine/workspaces_test.go`):** skip WSL `System32`/`WindowsApps` `bash.exe` stubs in favor of Git Bash on Windows (leaving Linux/macOS behavior unchanged), and use `cmd /c exit 0` instead of Unix `true` in Windows workspace tests.
+
 ## [1.14.0] — 2026-12-16
 
 ### Added

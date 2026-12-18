@@ -9,7 +9,7 @@
       "0409": {
         "identity": {
           "name": "qakit",
-          "version": "1.14.0.0"
+          "version": "1.14.1.0"
         },
         "description": "Portable QA engineering process, skills, and AI client adapters CLI",
         "minimum-os": "win10",
@@ -33,20 +33,20 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.14.0.0",
-          "product_version": "1.14.0.0"
+          "file_version": "1.14.1.0",
+          "product_version": "1.14.1.0"
         },
         "info": {
           "0409": {
             "Comments": "Portable QA engineering process, skills, and AI client adapters",
             "CompanyName": "qakit",
             "FileDescription": "qakit — Portable QA Engineering CLI",
-            "FileVersion": "1.14.0",
+            "FileVersion": "1.14.1",
             "InternalName": "qakit",
             "LegalCopyright": "Copyright (c) qakit contributors",
             "OriginalFilename": "qakit.exe",
             "ProductName": "qakit",
-            "ProductVersion": "1.14.0"
+            "ProductVersion": "1.14.1"
           }
         }
       }
