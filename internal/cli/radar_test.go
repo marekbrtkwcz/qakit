@@ -62,6 +62,7 @@ func TestRadarCLIProjectMode(t *testing.T) {
 	t.Cleanup(func() { newRadarClient = origFactory })
 
 	// 1. Default terminal table with --outdated-only --notes (emoji mode via in-memory buffer)
+	t.Setenv("NO_COLOR", "")
 	var out bytes.Buffer
 	cmd := NewRootCmd()
 	cmd.SetOut(&out)
